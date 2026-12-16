@@ -173,10 +173,8 @@ def social_image(theme):
     glow.add_color_stop_rgba(1, 0.2, 0.28, 0.36, 0)
     cr.set_source(glow)
     cr.paint()
-    back = panel_of(demo_state(theme, "attacks", 30.0), theme, 1.35, hover=True)
-    front = panel_of(demo_state(theme, "damage", 30.0), theme, 1.35)
-    shadowed(cr, back, 760, 336)
-    shadowed(cr, front, 690, 62)
+    front = panel_of(demo_state(theme, "damage", 30.0), theme, 1.55)
+    shadowed(cr, front, 660, (h - front.get_height()) // 2)
     font = "Archivo Meter Condensed"
     text(cr, TITLE, 100, 200, font, 96, (0.95, 0.96, 0.97))
     cr.set_source_rgb(0.36, 0.72, 0.62)
