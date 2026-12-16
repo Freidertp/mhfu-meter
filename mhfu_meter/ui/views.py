@@ -11,10 +11,12 @@ from ..ammo import short as ammo_short
 from ..areas import area_label
 from . import food as food_ui
 from .paint import (
+    WHITE,
     K,
     fmt_time,
     fnum,
     hp_color,
+    lerp,
     set_rgba,
     src_color,
 )
@@ -410,11 +412,114 @@ def _ident(lab: dict[str, Any], src: str) -> str:
     return e.get("name") or e.get("label") or src
 
 
+def quest_summary(st: State, cx: Ctx) -> bool:
+    return st["snap"].get("status") == "ended" and not cx.saved and not cx.is_session and not st.get("drill")
+
+
+def _banner_word(q: dict[str, Any]) -> str:
+    if q.get("outcome") == "clear" and q.get("captured"):
+        return "Captured"
+    return {"clear": "Quest clear", "fail": "Quest failed"}.get(str(q.get("outcome")), "Quest ended")
+
+
+def _summary_head(p: Painter, st: State, cx: Ctx, y: float) -> float:
+    snap = st["snap"]
+    q = _as_dict(snap.get("quest"))
+    outcome = q.get("outcome")
+    if outcome == "clear":
+        fill, fa = K.tag_green, 0.9
+    elif outcome == "fail":
+        fill, fa = K.tag_red, 0.9
+    else:
+        fill, fa = K.track, K.track_alpha
+    W = p.W
+    p.rect(K.pad, y, W - 2 * K.pad, K.row_h, fill, fa, 0)
+    p.text(_banner_word(q), K.pad + 4, y, K.row_h, 13, True, WHITE)
+    elapsed = fnum(q.get("elapsed_s"))
+    p.text(_mmss(elapsed), W - K.pad - 4, y, K.row_h, 13, True, WHITE, align="r")
+    y += K.row_h + K.row_gap
+    mons = [m for m in _as_list(snap.get("monsters")) if m.get("large", True)] or _as_list(snap.get("monsters"))
+    names = ", ".join(str(m.get("name") or "?") for m in mons)
+    x = K.pad + 4
+    right = W - K.pad - 4
+    vb = None
+    if mons and outcome == "clear":
+        vb = A.best_delta_excluding(
+            elapsed,
+            st.get("history_all") or st.get("history") or [],
+            mons[0].get("species"),
+            q.get("id"),
+            q.get("started"),
+        )
+    msg, mcol, mbold = "", K.dim, False
+    if vb:
+        d = vb["delta_s"]
+        if d < 0:
+            msg, mcol, mbold = f"New best - {_mmss(abs(d))} faster", K.accent, True
+        else:
+            msg = f"{_mmss(d)} slower than best {_mmss(vb['best_s'])}"
+    mw = p.measure(msg, 10.5, mbold) + 2 if msg else 0
+    carts = int(fnum(q.get("carts")))
+    ctxt = f"Carts {carts}" if carts > 0 else ""
+    cw = p.measure(ctxt, 10.5, True) + 8 if ctxt else 0
+    nmax = right - x - mw - cw - (8 if msg else 0)
+    p.text(names, x, y, 14, 10.5, False, K.txt, w=max(20, nmax))
+    x += min(p.measure(names, 10.5, False) + 2, max(20, nmax)) + 8
+    if ctxt:
+        p.text(ctxt, x, y, 14, 10.5, True, K.red)
+    if msg:
+        p.text(msg, right, y, 14, 10.5, mbold, mcol, align="r")
+    return y + 14 + 4
+
+
+def _summary_highlights(p: Painter, st: State, cx: Ctx, y: float, rows: list[dict[str, Any]]) -> float:
+    ns = len(A.stuns(cx.log, None) or [])
+    nb = sum(1 for r in (A.parts(cx.log, cx.seg) or []) if r.get("broken"))
+    x = K.pad + 4
+    y += 3
+    for lab, val, who in A.quest_highlights(rows, cx.labels, ns, nb):
+        text = cx.n(val) + (f" ({who})" if who else "")
+        p.text(lab, x, y, 16, 10.5, False, K.dim)
+        x += p.measure(lab, 10.5, False) + 4
+        p.text(text, x, y, 16, 10.5, True, K.txt)
+        x += p.measure(text, 10.5, True) + 12
+    return y + 16
+
+
+def _damage_row(
+    p: Painter, cx: Ctx, y: float, r: dict[str, Any], top: float, cols: Sequence[float], any_icon: bool
+) -> float:
+    t = "~" if r["est"] else ""
+    extra: dict[str, Any] = {}
+    if not r.get("rank"):
+        extra = {"dim": True, "color": lerp(src_color(r.get("id")), K.track, 0.45)}
+    y += p.row(
+        y,
+        _spec(
+            cx,
+            r,
+            weapon=r.get("weapon") or _glyph(r),
+            frac=r["damage"] / top if top else 0,
+            act=("drill", ("attacks", r["id"])),
+            cells=[t + cx.n(r["damage"]), "{:.1f}%".format(r["pct"]), "{}{:.1f}".format(t, r["dps"])],
+            **extra,
+        ),
+        cols,
+        any_icon=any_icon,
+    )
+    _player_tip(p, cx, r)
+    return y
+
+
 def view_damage(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
         return _damage_session(p, st, cx, y)
+    summary = quest_summary(st, cx)
+    if summary:
+        y = _summary_head(p, st, cx, y)
     tbl = cx.memo("damage", lambda: A.damage_table(cx.log, cx.seg, cx.labels), cx.seg) or {"rows": [], "total": {}}
-    rows = tbl["rows"][:MAX_ROWS]
+    all_rows = A.hunters_first(tbl["rows"], cx.labels)
+    rows = all_rows[:MAX_ROWS]
     if not rows:
         return y + p.message("No damage yet", y + 2)
     cols = (54, 42, 38)
@@ -422,24 +527,9 @@ def view_damage(p: Painter, st: State, cx: Ctx, y: float) -> float:
     any_icon = any(r.get("weapon") or _glyph(r) for r in rows)
     y += p.header(y, ["Dmg", "%", "DPS"], cols)
     for r in rows:
-        act = ("drill", ("attacks", r["id"]))
-        t = "~" if r["est"] else ""
-        y += p.row(
-            y,
-            _spec(
-                cx,
-                r,
-                weapon=r.get("weapon") or _glyph(r),
-                frac=r["damage"] / top if top else 0,
-                act=act,
-                cells=[t + cx.n(r["damage"]), "{:.1f}%".format(r["pct"]), "{}{:.1f}".format(t, r["dps"])],
-            ),
-            cols,
-            any_icon=any_icon,
-        )
-        _player_tip(p, cx, r)
+        y = _damage_row(p, cx, y, r, top, cols, any_icon)
     tot = tbl["total"]
-    if cx.show_total:
+    if cx.show_total or summary:
         p.row(
             y,
             {
@@ -470,6 +560,8 @@ def view_damage(p: Painter, st: State, cx: Ctx, y: float) -> float:
                 ("Link", _link_value(st, cx)),
             ],
         )
+    if summary:
+        y = _summary_highlights(p, st, cx, y, all_rows)
     return y
 
 
@@ -536,13 +628,14 @@ def _damage_session(p: Painter, st: State, cx: Ctx, y: float) -> Any:
     cols = (54, 42, 38)
     top = _top([r["damage"] for r in rows])
     y += p.header(y, ["Dmg", "%", "DPS"], cols)
-    for r in rows:
+    for i, r in enumerate(rows):
         act = ("row", r["label"])
         y += p.row(
             y,
             {
                 "label": r["label"],
                 "local": r["local"],
+                "rank": i + 1,
                 "color": K.src_colors["h0"] if r["local"] else K.src_colors["h1"],
                 "frac": r["damage"] / top if top else 0,
                 "act": act,

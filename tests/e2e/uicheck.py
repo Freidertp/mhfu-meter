@@ -67,6 +67,8 @@ def split(key):
     return mode, seg, None if drill == "-" else drill
 
 
+OUTCOME_CHIPS = ("CLEAR", "CAPTURED", "FAIL", "ENDED", "ABANDONED", "PARTIAL")
+BANNER_WORDS = ("Quest clear", "Quest failed", "Captured", "Quest ended")
 MERGED = re.compile(r"^(~?[\d,]+(?:\.\d)?[kM]?) \((.*)\)$")
 RANK = re.compile(r"^\d+\. ")
 
@@ -241,7 +243,11 @@ class UI:
                 self.ck("ui.title.mode", bool(top) and top[0].lower() == title.lower(), title, top[:1], key)
                 if mode not in ("history", "hits"):
                     self.ck("ui.title.segment", len(top) > 1 and top[1] != "", "a segment label", top[1:2], key)
+            summary = self.live and self.p.get("status") == "ended" and mode == "damage" and not drill
             chips = [i.text for i in items if i.chip]
+            if summary and _seg != "session":
+                self.banner(items, key)
+                continue
             cart_chips = [c for c in chips if c.startswith("Carts ")]
             want_chip = [f"Carts {carts}"] if carts > 0 and not drill else []
             self.ck(
@@ -254,7 +260,7 @@ class UI:
                     [(f["index"], round(f["t"], 1)) for f in t["faints"]], t["carts_seed"]
                 ),
             )
-            oc = [c for c in chips if c in ("CLEAR", "CAPTURED", "FAIL", "ENDED", "ABANDONED", "PARTIAL")]
+            oc = [c for c in chips if c in OUTCOME_CHIPS]
             word = ("CAPTURED" if t.get("captured") else t["outcome"].upper()) if t.get("outcome") else None
             if word and (self.p.get("partial") or (self.p.get("quest") or {}).get("partial")):
                 word = "PARTIAL"
@@ -278,6 +284,27 @@ class UI:
                 names = ", ".join(m["name"] for m in self.mons)
                 self.ck("ui.chip.lead", len(lead) == 1 and lead[0].endswith(names), "mm-dd HH:MM  " + names, lead, key)
 
+    def banner(self, items, key):
+        t = self.t
+        words = {"clear": "Quest clear", "fail": "Quest failed"}
+        word = words.get(t.get("outcome"), "Quest ended")
+        if t.get("captured") and t.get("outcome") == "clear":
+            word = "Captured"
+        if self.p.get("partial") or (self.p.get("quest") or {}).get("partial"):
+            word = "Quest ended"
+        found = [i.text for i in items if i.kind == "text" and i.text in BANNER_WORDS]
+        self.ck("ui.banner.word", found == [word], [word], found, key, "oracle outcome {}".format(t.get("outcome")))
+        carts = t["carts"]
+        info = [i.text for i in items if i.kind == "text" and not i.chip and re.fullmatch(r"Carts \d+", i.text)]
+        self.ck(
+            "ui.banner.carts",
+            info == ([f"Carts {carts}"] if carts > 0 else []),
+            [f"Carts {carts}"] if carts > 0 else [],
+            info,
+            key,
+            "oracle faint edges",
+        )
+
     def numbers_not_clipped(self):
         for key, items in self.v.items():
             bad = [
@@ -291,6 +318,12 @@ class UI:
         for key, items in self.v.items():
             mode, _seg, drill = split(key)
             if mode in ("history", "timeline", "hits") or drill:
+                continue
+            if self.live and self.p.get("status") == "ended" and mode == "damage" and _seg != "session":
+                hp_text = [
+                    i.text for i in items if i.kind == "text" and (HP_TEXT.match(i.text) or HP_TEXT_SKADA.match(i.text))
+                ]
+                self.ck("ui.hp.count", not hp_text, 0, len(hp_text), key, "no HP block in the end-of-quest summary")
                 continue
             sk = P.theme() == "skada"
             hp_items = [
