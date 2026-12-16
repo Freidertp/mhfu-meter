@@ -414,7 +414,7 @@ class LinkMerger:
                 self._note(f"HP of the two consoles did not converge after a switch ({v.deficit} HP)")
                 v.deficit = 0
             if lost > 0 and src == "L":
-                v.deficit = max(v.deficit, lost)
+                v.deficit += lost
                 v.def_until = s.t + HOLD_S
             v.src = src
             d = deltas[src]
@@ -502,6 +502,7 @@ def check_record(rec: dict[str, Any]) -> tuple[bool, bool, dict[str, Any]]:
             e["est"] += d
         elif src.startswith("h"):
             e["players"] += d
+    joined = rec.get("partial") in ("start", "both")
     ok, lost_all, est_all, out = True, 0, 0, {}
     for k, m in mons.items():
         if not m.get("large"):
@@ -509,7 +510,8 @@ def check_record(rec: dict[str, Any]) -> tuple[bool, bool, dict[str, Any]]:
         pts = m.get("hp") or []
         if not pts:
             continue
-        lost = int(m.get("max_hp") or 0) - max(0, int(pts[-1][1]))
+        top = max(0, int(pts[0][1])) if joined else int(m.get("max_hp") or 0)
+        lost = top - max(0, int(pts[-1][1]))
         e = per.get(k, {"sum": 0, "est": 0, "players": 0})
         good = abs(e["sum"] - lost) <= SUM_TOL
         ok = ok and good
