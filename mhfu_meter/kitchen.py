@@ -194,6 +194,8 @@ class Decoder:
             name: str | None = None
             with contextlib.suppress(KitchenError):
                 name = mem.cstr(mem.u32(FELYNE_NAMES + 4 * rec[1]))
+            if name is not None and not _clean_text(name):
+                name = None
             band = rec[0x0A + (0 if level < 4 else 1 if level < 7 else 2)]
             odds = list(mem.raw(WHIM_PROB + 3 * band, 3)) if band < 15 else None
             whims = []
