@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import cairo
 
 from ..paint import K, lerp
 from . import Theme
+from ._shared import no_chip, smoked_footer_sep, smoked_menu_hover, smoked_titlebar
+
+if TYPE_CHECKING:
+    from ..paint import Painter
+    from . import RGB
 
 
-def _panel(p, w, h, opacity):
+def _panel(p: Painter, w: float, h: float, opacity: float) -> None:
     cr = p.cr
     cr.set_operator(cairo.OPERATOR_SOURCE)
     g = cairo.LinearGradient(0, 0, 0, h)
@@ -37,19 +44,9 @@ def _panel(p, w, h, opacity):
     cr.stroke()
 
 
-def _titlebar(p, w, th):
-    cr = p.cr
-    g = cairo.LinearGradient(0, 0, 0, th)
-    g.add_color_stop_rgba(0, 0.7, 0.9, 1, 0.12)
-    g.add_color_stop_rgba(1, 0.7, 0.9, 1, 0.04)
-    cr.set_source(g)
-    cr.rectangle(2, 2, w - 4, th - 2)
-    cr.fill()
-    p.rect(2, th, w - 4, 1, (0.0, 0.0, 0.0), 0.40, 0)
-    p.rect(2, th + 1, w - 4, 1, (0.75, 0.9, 1.0), 0.08, 0)
-
-
-def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
+def _bar(
+    p: Painter, x: float, y: float, w: float, h: float, frac: float, color: RGB, local: bool, hover: bool, has_bar: bool
+) -> None:
     if has_bar:
         bw = max(w * frac, K.min_bar_w if frac > 0 else 0)
         if bw > 0:
@@ -63,14 +60,14 @@ def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
         p.rect(x, y, w, h, (1, 1, 1), K.hover_alpha, 0)
 
 
-def _dur(p, x, y, w, h, frac):
+def _dur(p: Painter, x: float, y: float, w: float, h: float, frac: float) -> None:
     ty = y + h - 4
     p.rect(x, ty, w, 1, (0, 0, 0), 0.30, 0)
     if frac > 0:
         p.rect(x, ty, max(w * frac, 2), 1, K.amber, 0.95, 0)
 
 
-def _hp_bar(p, x, y, w, h, pct, color, dead):
+def _hp_bar(p: Painter, x: float, y: float, w: float, h: float, pct: float, color: RGB, dead: bool) -> None:
     cr = p.cr
     p.rect(x, y, w, h, (0, 0, 0), 0.55, 0)
     p.rect(x, y, w, h, (0.5, 0.75, 1.0), 0.07, 0)
@@ -84,11 +81,7 @@ def _hp_bar(p, x, y, w, h, pct, color, dead):
     cr.stroke()
 
 
-def _chip(p, x, y, w, h, color):
-    pass
-
-
-def _menu(p, x, y, w, h):
+def _menu(p: Painter, x: float, y: float, w: float, h: float) -> None:
     cr = p.cr
     p.rect(x - 1, y - 1, w + 2, h + 2, (0.75, 0.85, 1.0), 0.30, 0)
     g = cairo.LinearGradient(0, y, 0, y + h)
@@ -97,14 +90,6 @@ def _menu(p, x, y, w, h):
     cr.rectangle(x, y, w, h)
     cr.set_source(g)
     cr.fill()
-
-
-def _menu_hover(p, x, y, w, h):
-    p.rect(x, y, w, h, (0.55, 0.72, 1.0), 0.20, 0)
-
-
-def _footer_sep(p, x, y, w):
-    p.rect(x, y, w, 1, (0.75, 0.85, 1.0), 0.14, 0)
 
 
 THEME = Theme(
@@ -165,11 +150,11 @@ THEME = Theme(
     cell_text_size=11.5,
     draw_panel=_panel,
     draw_dur=_dur,
-    draw_titlebar=_titlebar,
+    draw_titlebar=smoked_titlebar,
     draw_bar=_bar,
     draw_hp_bar=_hp_bar,
-    draw_chip=_chip,
+    draw_chip=no_chip,
     draw_menu=_menu,
-    draw_menu_hover=_menu_hover,
-    draw_footer_sep=_footer_sep,
+    draw_menu_hover=smoked_menu_hover,
+    draw_footer_sep=smoked_footer_sep,
 )

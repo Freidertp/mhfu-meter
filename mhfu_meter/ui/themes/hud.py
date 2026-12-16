@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
 import cairo
 
 from ..paint import K, lerp
 from . import Theme
 
+if TYPE_CHECKING:
+    from ..paint import Painter
+    from . import RGB
+
 CH = 7.0
 
 
-def _chamfer(cr, x, y, w, h, c=CH):
+def _chamfer(cr: Any, x: float, y: float, w: float, h: float, c: float = CH) -> None:
     cr.move_to(x, y)
     cr.line_to(x + w - c, y)
     cr.line_to(x + w, y + c)
@@ -17,7 +23,7 @@ def _chamfer(cr, x, y, w, h, c=CH):
     cr.close_path()
 
 
-def draw_panel(p, w, h, opacity):
+def draw_panel(p: Painter, w: float, h: float, opacity: float) -> None:
     cr = p.cr
     a = min(1.0, opacity * 1.1 + 0.05)
     cr.set_operator(cairo.OPERATOR_SOURCE)
@@ -37,12 +43,14 @@ def draw_panel(p, w, h, opacity):
     cr.stroke()
 
 
-def draw_titlebar(p, w, th):
+def draw_titlebar(p: Painter, w: float, th: float) -> None:
     p.rect(K.pad, th, w - 2 * K.pad, 1, K.accent, 0.35, 0)
     p.rect(K.pad, th, 18, 1, K.accent, 1.0, 0)
 
 
-def draw_bar(p, x, y, w, h, frac, color, local, hover, has_bar):
+def draw_bar(
+    p: Painter, x: float, y: float, w: float, h: float, frac: float, color: RGB, local: bool, hover: bool, has_bar: bool
+) -> None:
     if has_bar:
         p.rect(x, y, w, h, K.ink, 0.07, 0)
         bw = max(w * frac, 3 if frac > 0 else 0)
@@ -55,7 +63,7 @@ def draw_bar(p, x, y, w, h, frac, color, local, hover, has_bar):
         p.rect(x, y, w, h, K.ink, K.hover_alpha, 0)
 
 
-def draw_hp_bar(p, x, y, w, h, pct, color, dead):
+def draw_hp_bar(p: Painter, x: float, y: float, w: float, h: float, pct: float, color: RGB, dead: bool) -> None:
     n, gap = 20, 1.5
     sw = (w - gap * (n - 1)) / n
     fill = pct / 100.0 * n
@@ -67,7 +75,7 @@ def draw_hp_bar(p, x, y, w, h, pct, color, dead):
             p.rect(sx, y, sw * f, h, color, 1.0, 0)
 
 
-def draw_chip(p, x, y, w, h, color):
+def draw_chip(p: Painter, x: float, y: float, w: float, h: float, color: RGB) -> None:
     p.rect(x, y, w, h, color, 0.14, 0)
     p.rect(x, y, w, 1, color, 0.9, 0)
     p.rect(x, y + h - 1, w, 1, color, 0.9, 0)
@@ -75,17 +83,17 @@ def draw_chip(p, x, y, w, h, color):
     p.rect(x + w - 1, y, 1, h, color, 0.9, 0)
 
 
-def draw_menu(p, x, y, w, h):
+def draw_menu(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x - 1, y - 1, w + 2, h + 2, K.accent, 0.8, 0)
     p.rect(x, y, w, h, K.menu_bg, 1.0, 0)
 
 
-def draw_menu_hover(p, x, y, w, h):
+def draw_menu_hover(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x, y, w, h, K.accent, 0.18, 0)
     p.rect(x, y, 2, h, K.accent, 1.0, 0)
 
 
-def draw_footer_sep(p, x, y, w):
+def draw_footer_sep(p: Painter, x: float, y: float, w: float) -> None:
     p.rect(x, y, w, 1, K.accent, 0.3, 0)
 
 

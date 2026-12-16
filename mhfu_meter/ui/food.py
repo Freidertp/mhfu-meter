@@ -1,7 +1,17 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
 from .. import kitchen
 from .paint import K, lerp
+
+if TYPE_CHECKING:
+    from .paint import Painter
+    from .themes import RGB
+
+Action = tuple[Any, ...]
+Tip = tuple[str, str]
 
 TOP_N = 4
 B_GROUPS = 6
@@ -9,7 +19,7 @@ TRACK = (0.6, 0.8, 1.0)
 RULE = (0.75, 0.85, 1.0)
 
 
-def type_color(t):
+def type_color(t: int) -> RGB:
     if t == 1:
         return lerp(K.red, K.amber, 0.35)
     if t == 3:
@@ -21,16 +31,16 @@ def type_color(t):
     return K.cyan
 
 
-def effect_color(c):
+def effect_color(c: dict[str, Any]) -> RGB:
     e = kitchen.main_effect(c)
     return K.dim if e is None or c["negative"] else type_color(e[0])
 
 
-def stacked(c):
+def stacked(c: dict[str, Any]) -> bool:
     return not c["negative"] and len(c["effects"]) > 1
 
 
-def effect_w(p, c, size):
+def effect_w(p: Painter, c: dict[str, Any], size: float) -> float:
     if stacked(c):
         e = kitchen.ordered_effects(c)
         return (
@@ -40,7 +50,7 @@ def effect_w(p, c, size):
     return p.measure(c["effect"], size, True) + 2
 
 
-def effect_cell(p, xr, y, h, c, size, alpha=1.0):
+def effect_cell(p: Painter, xr: float, y: float, h: float, c: dict[str, Any], size: float, alpha: float = 1.0) -> None:
     if not stacked(c):
         p.text(c["effect"], xr, y, h, size, True, effect_color(c), alpha, align="r")
         return
@@ -59,7 +69,7 @@ def effect_cell(p, xr, y, h, c, size, alpha=1.0):
     )
 
 
-def _cut(p, s, size, bold, maxw):
+def _cut(p: Painter, s: str, size: float, bold: bool, maxw: float) -> str:
     if p.measure(s, size, bold) <= maxw:
         return s
     while len(s) > 1 and p.measure(s + "...", size, bold) > maxw:
@@ -67,14 +77,14 @@ def _cut(p, s, size, bold, maxw):
     return s.rstrip(" ,+") + "..."
 
 
-def tag_w(p, n):
-    return p.measure("+%d" % n, 8.5, True) + 12 if n > 0 else 0
+def tag_w(p: Painter, n: int) -> float:
+    return p.measure(f"+{n}", 8.5, True) + 12 if n > 0 else 0
 
 
-def _tag(p, x, y, h, n, alpha=1.0):
+def _tag(p: Painter, x: float, y: float, h: float, n: int, alpha: float = 1.0) -> float:
     if n <= 0:
         return 0
-    s = "+%d" % n
+    s = f"+{n}"
     w = p.measure(s, 8.5, True) + 8
     th = 13
     ty = y + (h - th) / 2
@@ -83,7 +93,17 @@ def _tag(p, x, y, h, n, alpha=1.0):
     return w + 4
 
 
-def pair(p, x, y, h, c, size=11, color=None, alpha=1.0, maxw=999):
+def pair(
+    p: Painter,
+    x: float,
+    y: float,
+    h: float,
+    c: dict[str, Any],
+    size: float = 11,
+    color: RGB | None = None,
+    alpha: float = 1.0,
+    maxw: float = 999,
+) -> None:
     color = K.txt if color is None else color
     l, lm, r, rm = kitchen.pick(c)
     sep = "  +  "
@@ -107,25 +127,21 @@ def pair(p, x, y, h, c, size=11, color=None, alpha=1.0, maxw=999):
     _tag(p, x + rw, y, h, rm, alpha)
 
 
-def _hover(p, act, x, y, w, h):
+def _hover(p: Painter, act: Action, x: float, y: float, w: float, h: float) -> None:
     if act == p.hover:
         p.rect(x, y, w, h, K.ink, 0.07, 0)
 
 
-def _row_region(p, act, y, h, c, x0=None):
+def _row_region(p: Painter, act: Action, y: float, h: float, c: dict[str, Any], x0: float | None = None) -> None:
     p.region(K.pad if x0 is None else x0, y, p.W - K.pad, y + h, act)
     p.tip(act, *kitchen.options_tip(c))
 
 
-def duty(k):
+def duty(k: dict[str, Any]) -> list[dict[str, Any]]:
     return [c for c in k.get("chefs") or [] if c.get("on_duty")]
 
 
-def detail(p, k, y, levels=True):
-    return y
-
-
-def _more_link(p, st, y, n, label):
+def _more_link(p: Painter, st: dict[str, Any], y: float, n: int, label: str) -> float:
     act = ("food_more",)
     h = 22
     _hover(p, act, K.pad, y, p.W - 2 * K.pad, h)
@@ -137,7 +153,7 @@ def _more_link(p, st, y, n, label):
     return y + h
 
 
-def _small_rows(p, rows, y, base):
+def _small_rows(p: Painter, rows: list[dict[str, Any]], y: float, base: int) -> float:
     for i, c in enumerate(rows):
         rh = 30 if stacked(c) else 19
         act = ("food", base + i)
@@ -151,20 +167,20 @@ def _small_rows(p, rows, y, base):
     return y
 
 
-def title_chefs(p, k, x, rx, h):
+def title_chefs(p: Painter, k: dict[str, Any] | None, x: float, rx: float, h: float) -> None:
     chefs = duty(k or {})
     if not chefs or rx - x < 40:
         return
-    s = "   ".join("%s Lv%d" % (c["name"], c["level"]) for c in chefs)
+    s = "   ".join(f"{c['name']} Lv{c['level']}" for c in chefs)
     if p.measure(s, 10.5) > rx - x - 4:
-        s = "%s Lv%d   +%d" % (chefs[0]["name"], chefs[0]["level"], len(chefs) - 1)
+        s = f"{chefs[0]['name']} Lv{chefs[0]['level']}   +{len(chefs) - 1}"
     p.text(s, x, 0, h, 10.5, False, K.dim, w=rx - x - 4)
     act = ("food_chefs",)
     p.region(x, 0, min(rx, x + p.measure(s, 10.5) + 4), h, act)
     p.tip(act, "If a chef's skill triggers, the % is which one you get", kitchen.WHIM_NOTE)
 
 
-def view_a(p, st, k, y):
+def view_a(p: Painter, st: dict[str, Any], k: dict[str, Any], y: float) -> float:
     combos = k["combos"]
     top = [c for c in combos if c["effects"] and not c["negative"]][:TOP_N]
     rest = [c for c in combos if c not in top]
@@ -184,12 +200,12 @@ def view_a(p, st, k, y):
         y = _more_link(p, st, y + 1, len(rest), "%d more combinations")
         if st.get("food_more"):
             y = _small_rows(p, rest, y, len(top))
-    return detail(p, k, y + 2, levels=False)
+    return y + 2
 
 
-def view_b(p, st, k, y):
+def view_b(p: Painter, st: dict[str, Any], k: dict[str, Any], y: float) -> float:
     combos = k["combos"]
-    groups = []
+    groups: list[tuple[str, list[dict[str, Any]]]] = []
     for c in combos:
         if not c["effects"] or c["negative"]:
             continue
@@ -212,7 +228,7 @@ def view_b(p, st, k, y):
         if gi:
             p.rect(K.pad, y, p.W - 2 * K.pad, 1, RULE, 0.10, 0)
         top = y + (bh - (42 if len(e) > 1 else 30)) / 2
-        p.text("%+d" % e[0][1], vx, top, 18, 16, True, col, role="num")
+        p.text(f"{e[0][1]:+d}", vx, top, 18, 16, True, col, role="num")
         p.text(kitchen.EFFECT_NAMES.get(e[0][0], "Effect"), vx, top + 17, 13, 9, False, K.dim, w=nx - vx - 4)
         if len(e) > 1:
             p.text(kitchen.one_effect(e[1]), vx, top + 29, 13, 9, True, type_color(e[1][0]), 0.85, w=nx - vx - 4)
@@ -232,21 +248,22 @@ def view_b(p, st, k, y):
         y = _more_link(p, st, y + 2, len(rest), label)
         if st.get("food_more"):
             y = _small_rows(p, rest, y, idx)
-    return detail(p, k, y + 2)
+    return y + 2
 
 
-def avoid_lines(bad):
-    def rep(c, side):
+def avoid_lines(bad: list[dict[str, Any]]) -> list[tuple[str, Tip]]:
+    def rep(c: dict[str, Any], side: str) -> str:
         return kitchen.pick(c)[0 if side == "l" else 2]
 
-    def names(c, side):
+    def names(c: dict[str, Any], side: str) -> list[str]:
         return c["left"] if side == "l" else c["right"]
 
-    count = {}
+    count: dict[str, int] = {}
     for c in bad:
         for side in "l" if c["same"] else "lr":
             count[rep(c, side)] = count.get(rep(c, side), 0) + 1
-    out, used = [], set()
+    out: list[tuple[str, Tip]] = []
+    used: set[int] = set()
     for key, n in sorted(count.items(), key=lambda kv: -kv[1]):
         if n < 2:
             break
@@ -265,8 +282,8 @@ def avoid_lines(bad):
     return out
 
 
-def _avoid_tip(group, alts):
-    stats = []
+def _avoid_tip(group: list[dict[str, Any]], alts: list[str]) -> Tip:
+    stats: list[str] = []
     for c in group:
         for t, v in c["effects"]:
             n = kitchen.EFFECT_NAMES.get(t, "a stat")
@@ -276,7 +293,7 @@ def _avoid_tip(group, alts):
     return (l1 + ", the same with:", ", ".join(alts)) if alts else (l1, "")
 
 
-def view_c(p, st, k, y):
+def view_c(p: Painter, st: dict[str, Any], k: dict[str, Any], y: float) -> float:
     combos = k["combos"]
     shown = [c for c in combos if not c["negative"]]
     bad = [c for c in combos if c["negative"]]
@@ -291,7 +308,7 @@ def view_c(p, st, k, y):
     c1 = min(c1 + 14, (xr - x0 - ew) * 0.5)
     chefs = duty(k)
     p.text(
-        _cut(p, "   ".join("%s Lv%d" % (c["name"], c["level"]) for c in chefs), 11, True, xr - x0),
+        _cut(p, "   ".join(f"{c['name']} Lv{c['level']}" for c in chefs), 11, True, xr - x0),
         x0,
         y,
         20,
@@ -341,7 +358,11 @@ def view_c(p, st, k, y):
             p.region(K.pad, y, p.W - K.pad, y + 17, act)
             p.tip(act, *tip)
             y += 17
-    return detail(p, k, y + 2, levels=False)
+    return y + 2
 
 
-VIEWS = {"a": view_a, "b": view_b, "c": view_c}
+VIEWS: dict[str, Callable[[Painter, dict[str, Any], dict[str, Any], float], float]] = {
+    "a": view_a,
+    "b": view_b,
+    "c": view_c,
+}

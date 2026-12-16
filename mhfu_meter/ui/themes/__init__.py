@@ -4,7 +4,7 @@ import importlib
 import pkgutil
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from typing import Optional
+from typing import Any
 
 from .. import fonts as _fonts
 
@@ -12,7 +12,7 @@ _fonts.register()
 
 DEFAULT = "skada"
 
-RGB = tuple
+RGB = tuple[float, float, float]
 
 
 @dataclass
@@ -55,7 +55,7 @@ class Theme:
     ink: RGB = (1.0, 1.0, 1.0)
     local_edge: RGB = (1.0, 1.0, 1.0)
     local_icon: RGB | None = None
-    src_colors: dict = field(
+    src_colors: dict[str, RGB] = field(
         default_factory=lambda: {
             "h0": (0.29, 0.64, 1.0),
             "h1": (1.0, 0.62, 0.26),
@@ -122,23 +122,23 @@ class Theme:
     draw_dur: Callable | None = None
 
     @property
-    def layout_width(self):
+    def layout_width(self) -> int:
         return round(self.width / self.zoom)
 
     @property
-    def col_scale(self):
+    def col_scale(self) -> float:
         return max(1.0, self.cell_text_size * self.font_scale / 10.5)
 
     @property
-    def icon_w(self):
+    def icon_w(self) -> int:
         return self.icon + 4
 
     @property
-    def outcome_colors(self):
+    def outcome_colors(self) -> dict[str, RGB]:
         return {"clear": self.green, "fail": self.red, "ended": self.dim, "abandoned": self.dim, "partial": self.dim}
 
     @property
-    def status_colors(self):
+    def status_colors(self) -> dict[str, RGB]:
         return {
             "poison": self.src_colors["poison"],
             "ko": self.amber,
@@ -148,7 +148,7 @@ class Theme:
         }
 
     @property
-    def event_colors(self):
+    def event_colors(self) -> dict[str, RGB]:
         s = self.status_colors
         return {
             "break": self.cyan,
@@ -159,14 +159,14 @@ class Theme:
             "s4": s["s4"],
         }
 
-    def variant(self, **kw):
+    def variant(self, **kw: Any) -> Theme:
         return replace(self, **kw)
 
 
-_REGISTRY = {}
+_REGISTRY: dict[str, Theme] = {}
 
 
-def _discover():
+def _discover() -> None:
     if _REGISTRY:
         return
     for mod in pkgutil.iter_modules(__path__):
@@ -182,11 +182,11 @@ def _discover():
             _REGISTRY[t.name] = t
 
 
-def names():
+def names() -> list[str]:
     _discover()
     return sorted(_REGISTRY, key=lambda n: (n != DEFAULT, n))
 
 
-def get(name=None):
+def get(name: str | None = None) -> Theme:
     _discover()
     return _REGISTRY.get(name or DEFAULT) or _REGISTRY[DEFAULT]

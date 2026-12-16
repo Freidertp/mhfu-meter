@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import cairo
 
 from ..paint import K, lerp
 from . import Theme
+from ._shared import no_chip, smoked_menu_hover
+
+if TYPE_CHECKING:
+    from ..paint import Painter
+    from . import RGB
 
 
-def _panel(p, w, h, opacity):
+def _panel(p: Painter, w: float, h: float, opacity: float) -> None:
     cr = p.cr
     cr.set_operator(cairo.OPERATOR_SOURCE)
     g = cairo.LinearGradient(0, 0, 0, h)
@@ -26,11 +33,13 @@ def _panel(p, w, h, opacity):
     cr.stroke()
 
 
-def _titlebar(p, w, th):
+def _titlebar(p: Painter, w: float, th: float) -> None:
     p.rect(K.pad, th, w - 2 * K.pad, 1, (0.75, 0.88, 1.0), 0.16, 0)
 
 
-def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
+def _bar(
+    p: Painter, x: float, y: float, w: float, h: float, frac: float, color: RGB, local: bool, hover: bool, has_bar: bool
+) -> None:
     if hover:
         p.rect(x - 2, y, w + 4, h, (0.75, 0.88, 1.0), 0.06, 0)
     if has_bar:
@@ -42,22 +51,18 @@ def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
         p.rect(x - 1, y + 3, 2, h - 9, lerp(K.accent, (1, 1, 1), 0.4), 1.0, 0)
 
 
-def _dur(p, x, y, w, h, frac):
+def _dur(p: Painter, x: float, y: float, w: float, h: float, frac: float) -> None:
     p.rect(x, y + h - 4, w, 1, (0.75, 0.88, 1.0), 0.07, 0)
     p.rect(x, y + h - 4, w * frac, 1, K.amber, 0.95, 0)
 
 
-def _hp_bar(p, x, y, w, h, pct, color, dead):
+def _hp_bar(p: Painter, x: float, y: float, w: float, h: float, pct: float, color: RGB, dead: bool) -> None:
     mid = y + h / 2 - 1
     p.rect(x, mid, w, 2, (0.75, 0.88, 1.0), 0.12, 0)
     p.rect(x, mid, w * pct / 100.0, 2, K.dim if dead else color, 0.95, 0)
 
 
-def _chip(p, x, y, w, h, color):
-    pass
-
-
-def _menu(p, x, y, w, h):
+def _menu(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x - 1, y - 1, w + 2, h + 2, (0.75, 0.88, 1.0), 0.28, 0)
     g = cairo.LinearGradient(0, y, 0, y + h)
     g.add_color_stop_rgba(0, 0.095, 0.115, 0.17, 0.99)
@@ -68,11 +73,7 @@ def _menu(p, x, y, w, h):
     cr.fill()
 
 
-def _menu_hover(p, x, y, w, h):
-    p.rect(x, y, w, h, (0.55, 0.72, 1.0), 0.20, 0)
-
-
-def _footer_sep(p, x, y, w):
+def _footer_sep(p: Painter, x: float, y: float, w: float) -> None:
     p.rect(x, y, w, 1, (0.75, 0.88, 1.0), 0.14, 0)
 
 
@@ -139,8 +140,8 @@ THEME = Theme(
     draw_titlebar=_titlebar,
     draw_bar=_bar,
     draw_hp_bar=_hp_bar,
-    draw_chip=_chip,
+    draw_chip=no_chip,
     draw_menu=_menu,
-    draw_menu_hover=_menu_hover,
+    draw_menu_hover=smoked_menu_hover,
     draw_footer_sep=_footer_sep,
 )
