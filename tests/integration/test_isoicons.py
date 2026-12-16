@@ -170,6 +170,36 @@ class T(unittest.TestCase):
                 I._hint_shown.clear()
                 I._hint_shown.update(old)
 
+    def test_failure_always_has_a_reason(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "none.toml"
+            ini = Path(d) / "none.ini"
+            with mock.patch.object(I.paths, "ppsspp_ini_candidates", return_value=[ini]):
+                ok, msg = I.extract(None, Path(d) / "c", cfg_path=cfg)
+            self.assertFalse(ok)
+            self.assertIn("no game ISO found", msg)
+            self.assertIn(str(cfg), msg)
+            with mock.patch.object(I, "_extract_one", side_effect=OSError()):
+                ok, msg = I.extract(str(Path(d) / "x.iso"), Path(d) / "c")
+            self.assertFalse(ok)
+            self.assertTrue(msg.endswith("x.iso: OSError"), msg)
+            with mock.patch.object(I, "_extract_one", side_effect=I.IconError("ISO truncated")):
+                ok, msg = I.extract(str(Path(d) / "x.iso"), Path(d) / "c")
+            self.assertIn("IconError: ISO truncated", msg)
+            with mock.patch.object(I, "candidate_isos", side_effect=RuntimeError()):
+                ok, msg = I.extract(None, Path(d) / "c")
+            self.assertEqual(msg, "icon extraction failed: RuntimeError")
+            buf = io.StringIO()
+            with (
+                contextlib.redirect_stderr(buf),
+                mock.patch.object(I, "_cache_ok", side_effect=ValueError("bad cache")),
+            ):
+                self.assertFalse(I.ensure_cache(Path(d) / "c", cfg))
+            self.assertIn("icon extraction failed: ValueError: bad cache", buf.getvalue())
+
     def test_cache_roundtrip_and_draw(self):
         with tempfile.TemporaryDirectory() as d:
             cache = Path(d)

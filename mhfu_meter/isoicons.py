@@ -314,16 +314,31 @@ def extract(
         if not force and _cache_ok(cache):
             return True, f"icons already cached in {cache}"
         cands = [iso_path] if iso_path else candidate_isos(cfg_path)
+        if not cands:
+            return False, "icon extraction failed: " + _no_iso_text(cfg_path)
         errs: list[str] = []
         for c in cands:
             try:
                 _extract_one(c, cache)
                 return True, f"extracted {len(WEAPON_KEYS)} icons from {c} into {cache}"
             except (IconError, OSError, struct.error, cairo.Error) as e:
-                errs.append(f"{c}: {e}")
+                errs.append(f"{c}: {_reason(e)}")
         return False, "icon extraction failed: " + "; ".join(errs)
     except Exception as e:
-        return False, f"icon extraction failed: {e!r}"
+        return False, f"icon extraction failed: {_reason(e)}"
+
+
+def _reason(e: BaseException) -> str:
+    text = str(e).strip()
+    return f"{type(e).__name__}: {text}" if text else type(e).__name__
+
+
+def _no_iso_text(cfg_path: str | Path | None) -> str:
+    where = os.path.expanduser(str(cfg_path or CONFIG_PATH))
+    return (
+        "no game ISO found, so weapon icons are drawn instead. To show the game icons, set iso_path "
+        f"(the path to your ISO) under [icons] in {where}"
+    )
 
 
 def _cache_ok(cache: Path) -> bool:
@@ -344,12 +359,7 @@ def _hint_no_iso(cfg_path: str | Path | None) -> None:
     if _hint_shown:
         return
     _hint_shown.add("no_iso")
-    where = os.path.expanduser(str(cfg_path or CONFIG_PATH))
-    print(
-        f"mhfu-meter: no game ISO found, so weapon icons are drawn instead. To show the game icons, set iso_path "
-        f"(the path to your ISO) under [icons] in {where}",
-        file=sys.stderr,
-    )
+    print(f"mhfu-meter: {_no_iso_text(cfg_path)}", file=sys.stderr)
 
 
 def ensure_cache(
@@ -366,7 +376,8 @@ def ensure_cache(
         if not ok:
             print(f"mhfu-meter: {msg}", file=sys.stderr)
         return ok
-    except Exception:
+    except Exception as e:
+        print(f"mhfu-meter: icon extraction failed: {_reason(e)}", file=sys.stderr)
         return False
 
 
