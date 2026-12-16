@@ -269,7 +269,7 @@ class PeerPipelineTests(unittest.TestCase):
         self.assertFalse(L.frame_ok(Frame(float("nan"), 2.0, [])))
 
 
-def merge_run(plan, delay=0.1, keep=None, side="A", mod_b=None, connected=True):
+def merge_run(plan, delay=0.1, keep=None, side="A", mod_b=None, connected=True, bump=None):
     a, b, per, _hits = views(plan)
     if mod_b:
         b = mod_b(b)
@@ -288,7 +288,7 @@ def merge_run(plan, delay=0.1, keep=None, side="A", mod_b=None, connected=True):
             mg.push_local(s.t, s)
             mg.pump(s.t)
         else:
-            mg.add_peer(0, s, t)
+            mg.add_peer(1 if bump is not None and s.t - tb >= bump else 0, s, t)
     mg.finish(ev[-1][0])
     loc.set_offline("no_emulator")
     rec, lrec = mg.tracker.pop_finished()[0], loc.pop_finished()[0]
@@ -409,6 +409,39 @@ class MergeTests(unittest.TestCase):
             )
         _exp, rec, lrec, _m = merge_run(plan, connected=False)
         self.assertEqual(by_name(rec), by_name(lrec))
+
+    def test_partner_drop_does_not_double_count_pending_hp(self):
+        cases = (
+            ({"owners": [(0.0, "B"), (27.757, "A")], "seed": 503, "hit_every": 0.55}, 25.92, 26.88, "A"),
+            ({"owners": [(0.0, "B"), (4.261, "A")], "seed": 453, "hit_every": 0.2}, 10.39, 17.88, "B"),
+        )
+        for kw, drop, back, side in cases:
+            with self.subTest(side=side, drop=drop):
+                plan = Plan(**dict(SHORT, **kw))
+                _exp, rec, _l, _m = merge_run(
+                    plan, side=side, keep=lambda tq, d=drop, b=back: not d <= tq < b, bump=back
+                )
+                ok, _exact, det = check_record(rec)
+                self.assertTrue(ok, det)
+
+    def test_random_partner_drops_pass_the_check(self):
+        rnd = random.Random(5)
+        for _ in range(40):
+            who = rnd.choice("AB")
+            owners = [(0.0, who)]
+            for f in sorted(rnd.uniform(2, 38) for _ in range(rnd.randrange(0, 4))):
+                who = "B" if who == "A" else "A"
+                owners.append((round(f, 3), who))
+            drop = rnd.uniform(3, 35)
+            back = drop + rnd.uniform(0.05, 10)
+            kw = dict(SHORT, owners=owners, seed=rnd.randrange(1000), hit_every=rnd.choice((0.2, 0.55)))
+            side = rnd.choice("AB")
+            with self.subTest(plan=kw, drop=drop, back=back, side=side):
+                _exp, rec, _l, _m = merge_run(
+                    Plan(**kw), side=side, keep=lambda tq, d=drop, b=back: not d <= tq < b, bump=back
+                )
+                ok, _exact, det = check_record(rec)
+                self.assertTrue(ok, det)
 
     def test_different_party_not_merged(self):
         plan = Plan(**SHORT)
