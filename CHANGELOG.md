@@ -10,6 +10,11 @@ at v11. `pyproject.toml` carries the same number as its static version.
 
 ### Added
 
+- Live link for up to four players. The listening meter accepts many guests (`max_peers`, default 16) and passes each
+  console's data on within your party, so every meter combines all consoles and saves the same exact result. Anyone with
+  the same key can join without changes on the host. Older meters still connect but only merge with the host.
+- The title bar chip shows one green square for each merged partner, and its tooltip lists the partner names.
+- `Link: full` is shown when the other meter has no room for more guests.
 - Area numbers for the three Tower maps and Snowy Mountains Peak.
 
 ## [18]

@@ -1,29 +1,31 @@
-# Live link: two meters, one exact result
+# Live link: several meters, one exact result
 
 ## What it does and why
 
-When two people play a quest together, only the console that simulates the monster knows exactly who dealt each hit.
-The other console only sees the monster's HP going down and has to estimate who did it; those numbers are shown with a
+When several people play a quest together, only the console that simulates a monster knows exactly who dealt each hit.
+The other consoles only see the monster's HP going down and have to estimate who did it; those numbers are shown with a
 `~`.
 
-With the live link, the two meters send each other what they read from their own PPSSPP (a few KB/s) and each one
-combines both consoles. Both players then see, and save, the same exact result.
+With the live link, the meters send each other what they read from their own PPSSPP (a few KB/s) and each one combines
+all the consoles of your party. Everyone in the party then sees, and saves, the same exact result. Up to four players
+fit in one quest.
 
 * The meter only receives numbers from the game's memory and only uses them to display them. It never writes to the game
   and never runs anything that arrives over the network.
-* Both meters must use the same shared secret (`key`). Without the right key the other meter refuses the connection.
+* All meters must use the same shared secret (`key`). Without the right key the other meter refuses the connection.
 * If the link fails for any reason, the meter keeps working exactly as before (local result, estimates marked `~`).
-* Both meters must run the same release of the meter. A mismatch is reported as "version mismatch" in the log and as
-  `Link: update needed` in the panel.
+* For exact results with three or four players, everyone should update to the latest release. Older meters (v10 to v18)
+  still connect, but they only merge with the host, not with the other friends.
 
 ## Roles
 
-The two sides are symmetric in the code; you only decide who connects to whom.
+The meters are symmetric in the code; you only decide who connects to whom. With more than two players, one of you is
+the host and everybody else is a guest of that host.
 
 | Role | What it does | Needs |
 |---|---|---|
-| **Host** | Listens on TCP port **47290** and waits for the partner. | A way for the partner to reach that port (see "Router and firewall"). |
-| **Guest** | Connects out to the host's address. | The host's public address. No router or firewall change; outgoing connections are normally allowed. |
+| **Host** | Listens on TCP port **47290** and waits for the partners. | A way for the partner to reach that port (see "Router and firewall"). |
+| **Guest** | Connects out to the host's address. Every extra friend is one more guest. | The host's public address. No router or firewall change; outgoing connections are normally allowed. |
 
 In the examples below the host is "Hunter" and the guest is "Partner". Either player can be the host. If one of you
 cannot open a port (see "CG-NAT"), let the other one host.
@@ -63,6 +65,24 @@ may be asked to allow network access once.
 To find the host's public address, open a "what is my IP" web page from the host's network. If it changes now and then
 (dynamic IP), the guest has to update `peer`, or the host can use a dynamic-DNS name.
 
+### A third or fourth friend
+
+The host does nothing: anyone who has the same `key` and the host's address can join. Each extra friend:
+
+1. Downloads the meter from the [Releases](https://github.com/Freidertp/mhfu-meter/releases) page.
+2. Creates `config.toml` in `%APPDATA%\mhfu-meter` (Windows; on Linux `~/.config/mhfu-meter/config.toml`).
+3. Puts in it the same `[link]` section as Partner, with the host's address and the same `key`:
+
+```toml
+[link]
+peer = "203.0.113.7:47290"
+key = "<shared secret>"
+```
+
+The host handles several groups at once. Friends who are in another quest, or idle in the village, stay connected but
+are not merged with your party. The host accepts up to 16 meters by default; change it with `max_peers`. When the host
+is at that limit, a new guest sees `Link: full` and keeps trying.
+
 ### All `[link]` keys
 
 | Key | Default | Meaning |
@@ -71,7 +91,8 @@ To find the host's public address, open a "what is my IP" web page from the host
 | `port` | `47290` | TCP port to listen on, and the default port of `peer`. |
 | `bind` | `""` | Local address to listen on (`""` = all interfaces). |
 | `peer` | `""` | `"host:port"` (or just `"host"`) to connect to. |
-| `key` | `""` | Shared secret, required, identical on both meters. Case and spaces count. |
+| `key` | `""` | Shared secret, required, identical on all meters. Case and spaces count. |
+| `max_peers` | `16` | Most meters the host accepts at once (1 to 64). |
 | `name` | `""` | Name announced to the partner (`""` = your in-game hunter name). |
 | `merge` | `true` | `false` only shows the link, without combining results. |
 | `enabled` | derived | `false` switches the link off without deleting the section. |
@@ -135,12 +156,14 @@ saves quests into your history.
 
 ### In the game
 
-* The title bar shows a small green square while connected and "Link lost" in amber when configured but not connected
-  (also when the two meters run incompatible versions). Hover it for the label (`Link: Partner`, `Link: off`,
-  `Link: update needed`).
+* The title bar shows one small green square for each partner merged in the current quest (up to three, one square when
+  connected but not merged) and "Link lost" in amber when configured but not connected (also when the meters run
+  incompatible versions). Hover it for the label: the merged partners, or all connected ones if none is merged
+  (`Link: Partner`, `Link: Partner, Third`, `Link: Partner, Third and 2 more`, `Link: off`, `Link: update needed`,
+  `Link: full`).
 * In the Damage view, the tooltip of the title has a `Link` row.
 * While the link works, the numbers lose their `~` even when the partner's console is the one simulating the monster.
-* A quest saved with a merged result says `merged with Partner` in its history tooltip.
+* A quest saved with a merged result says `merged with Partner, Third` in its history tooltip.
 
 ### Two meters on one computer (development)
 
@@ -181,6 +204,7 @@ Messages appear in the terminal (Linux, `systemctl --user status mhfu-meter` or 
 | `merge: the partner's stream is a different party or quest` | You are not in the same quest, or the hunter names differ. |
 | `merge: no aligned data from the partner (link slow ...)` | The link is slow or dropped; those hits stay as local estimates (`~`). |
 | `quest ...: merge check failed, saved the local result` | The final check (total damage equals HP lost) failed, so the usual local result was saved. Report it with `meter.log`. |
+| `Link: full` in the tooltip | The host already has `max_peers` meters connected. Raise `max_peers` on the host or wait; the guest retries by itself. |
 | "Link lost" in the title bar (`Link: off` in its tooltip), no error | Not connected yet. The guest retries by itself; check the host is running and reachable. |
 
 ## 6. Technical details

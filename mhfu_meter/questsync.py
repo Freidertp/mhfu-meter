@@ -93,7 +93,13 @@ def same_quest(part: Key | None, full: Key | None, off: float = 0.0) -> bool:
     return bool({tuple(m) for m in part["mons"]} & {tuple(m) for m in full["mons"]})
 
 
-def adopt(peer_rec: Record, partials: list[Record], local_name: str | None, peer_label: str | None) -> Record:
+def adopt(
+    peer_rec: Record,
+    partials: list[Record],
+    local_name: str | None,
+    peer_label: str | None,
+    peers: list[str] | None = None,
+) -> Record:
     rec = copy.deepcopy(peer_rec)
     rec.pop("partial", None)
     rid = rec.get("id")
@@ -123,6 +129,8 @@ def adopt(peer_rec: Record, partials: list[Record], local_name: str | None, peer
             break
     link = dict(rec.get("link") or {}) if isinstance(rec.get("link"), dict) else {}
     link.update({"from_peer": True, "peer": peer_label or link.get("peer")})
+    if peers:
+        link["peers"] = sorted(peers)
     rec["link"] = link
     rec["supersedes"] = sorted(p["id"] for p in partials)
     return rec
