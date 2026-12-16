@@ -56,7 +56,7 @@ select = [
     "E", "W", "F", "B", "I", "UP", "SIM", "C4", "RUF", "PIE", "RET", "PGH", "ISC", "LOG", "PERF", "FURB", "PLE",
     "PLW", "FA", "ANN",
 ]
-ignore = ["E501", "E731", "E741", "B905", "ANN401", "PLW2901", "RUF001", "RUF002", "RUF003"]
+ignore = ["E501", "E731", "E741", "B905", "ANN401", "PLW2901", "SIM115", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.isort]
 required-imports = ["from __future__ import annotations"]

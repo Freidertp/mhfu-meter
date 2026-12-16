@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import contextlib
-import io
 import json
 import os
 import struct
@@ -353,7 +352,7 @@ class RecordingWriter:
     def commit(self, rec_dir: str) -> None:
         os.makedirs(rec_dir, exist_ok=True)
         self.rec_dir = rec_dir
-        self._f = io.BufferedWriter(io.FileIO(os.path.join(rec_dir, "frames.bin.gz"), "wb"))
+        self._f = open(os.path.join(rec_dir, "frames.bin.gz"), "wb")
         self._z = zlib.compressobj(5, zlib.DEFLATED, 31)
         for raw in self._buf:
             self._out(self._z.compress(raw))
