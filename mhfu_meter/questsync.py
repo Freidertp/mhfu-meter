@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import re
+from typing import Any
 
 from . import addrs
 
@@ -13,16 +14,19 @@ MAX_WANT = 20
 WANT_MAX_AGE_S = 2 * 86400
 _ID = re.compile(r"^[0-9]{8}-[0-9]{6}(-[0-9]{1,3})?$")
 
+Record = dict[str, Any]
+Key = dict[str, Any]
 
-def is_partial(rec):
+
+def is_partial(rec: object) -> bool:
     return bool(isinstance(rec, dict) and rec.get("partial"))
 
 
-def _num(v):
+def _num(v: object) -> int | float | None:
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def quest_key(rec):
+def quest_key(rec: object) -> Key | None:
     if not isinstance(rec, dict):
         return None
     sp = rec.get("span")
@@ -31,16 +35,15 @@ def quest_key(rec):
     span = {k: _num(sp.get(k)) for k in ("wall0", "wall1", "timer0", "timer1")}
     if any(v is None for v in span.values()):
         return None
-    mons = []
-    for m in rec.get("monsters") or []:
-        if (
-            isinstance(m, dict)
-            and m.get("large")
-            and _num(m.get("species")) is not None
-            and _num(m.get("max_hp")) is not None
-        ):
-            mons.append([int(m["species"]), int(m["max_hp"])])
-    names = []
+    mons: list[list[int]] = [
+        [int(m["species"]), int(m["max_hp"])]
+        for m in rec.get("monsters") or []
+        if isinstance(m, dict)
+        and m.get("large")
+        and _num(m.get("species")) is not None
+        and _num(m.get("max_hp")) is not None
+    ]
+    names: list[str] = []
     for p in rec.get("players") or []:
         if isinstance(p, dict):
             n = p.get("name") or p.get("label")
@@ -49,7 +52,7 @@ def quest_key(rec):
     return {"span": span, "mons": mons[:8], "names": names[:8]}
 
 
-def clean_key(k):
+def clean_key(k: object) -> Key | None:
     if not isinstance(k, dict):
         return None
     try:
@@ -67,11 +70,11 @@ def clean_key(k):
     return quest_key(rec)
 
 
-def _anchors(span, off=0.0):
+def _anchors(span: dict[str, Any], off: float = 0.0) -> tuple[float, float]:
     return (span["wall0"] + off + span["timer0"] / FPS, span["wall1"] + off + span["timer1"] / FPS)
 
 
-def same_quest(part, full, off=0.0):
+def same_quest(part: Key | None, full: Key | None, off: float = 0.0) -> bool:
     if not part or not full:
         return False
     a, b = part["span"], full["span"]
@@ -85,13 +88,12 @@ def same_quest(part, full, off=0.0):
         return False
     if not set(part["names"]) & set(full["names"]):
         return False
-    if part["mons"] and full["mons"]:
-        if not {tuple(m) for m in part["mons"]} & {tuple(m) for m in full["mons"]}:
-            return False
-    return True
+    if not (part["mons"] and full["mons"]):
+        return True
+    return bool({tuple(m) for m in part["mons"]} & {tuple(m) for m in full["mons"]})
 
 
-def adopt(peer_rec, partials, local_name, peer_label):
+def adopt(peer_rec: Record, partials: list[Record], local_name: str | None, peer_label: str | None) -> Record:
     rec = copy.deepcopy(peer_rec)
     rec.pop("partial", None)
     rid = rec.get("id")
@@ -126,7 +128,7 @@ def adopt(peer_rec, partials, local_name, peer_label):
     return rec
 
 
-def valid_record(rec):
+def valid_record(rec: object) -> bool:
     if not isinstance(rec, dict) or not isinstance(rec.get("id"), str):
         return False
     if not isinstance(rec.get("players"), list) or not isinstance(rec.get("started"), str):
