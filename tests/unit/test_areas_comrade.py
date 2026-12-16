@@ -2,7 +2,7 @@ import unittest
 
 from mhfu_meter import addrs
 from mhfu_meter import analysis as A
-from mhfu_meter.areas import area_label
+from mhfu_meter.areas import area_label, area_map
 from mhfu_meter.engine import decode_ascii_name
 
 
@@ -26,8 +26,16 @@ class Areas(unittest.TestCase):
         self.assertEqual(area_label(26), "Area 6")
 
     def test_unknown(self):
-        for v in (0, 3, 91, 120, None, "x"):
+        for v in (0, 7, 57, 81, 999, None, "x"):
             self.assertIsNone(area_label(v))
+
+    def test_full_table(self):
+        self.assertEqual(area_label(120), "Area 10")
+        self.assertEqual(area_label(153), "Area 2")
+        self.assertEqual(area_label(26), "Area 6")
+        self.assertEqual(area_map(26), "Jungle (Night)")
+        self.assertEqual(area_map(118), "Jungle (Day)")
+        self.assertEqual(area_label(184), "Camp")
 
 
 class ComradeName(unittest.TestCase):

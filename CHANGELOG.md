@@ -6,6 +6,13 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
+## [Unreleased]
+
+### Added
+
+- Area numbers for every map with a numbered minimap (24 maps, 209 area ids), so the HP block shows the boss's area
+  on all of them. Tower and Snowy Mountains Peak are not covered yet.
+
 ## [17]
 
 ### Fixed

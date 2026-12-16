@@ -6,7 +6,7 @@ reads (except kitchen strings, see `kitchen.md`); they are hand-maintained in `m
 | Module | Maps | Source of truth |
 |---|---|---|
 | `names.py` | entity species id (`+0x1E8`) to monster name, large vs small | observed live, per id |
-| `areas.py` | entity section id (`+0x29A`) to area label | observed live, per id, confirmed on screen |
+| `areas.py` | entity section id (`+0x29A`) to area label | rebuilt from the minimap textures, validated against ids seen live |
 | `weapons.py` | hunter weapon class byte (`+0x1E8`) to canonical key / name | disassembly plus live (see `memory-map.md`) |
 | `ammo.py` | loaded ammo id (`+0x689`) to name, short name, status | HUD-confirmed order, partly confirmed live |
 | `attacks.py` | (weapon, motion value, dtype) to attack name | community damage FAQs, partly confirmed live |
@@ -48,23 +48,27 @@ end-to-end checks compare the two).
 
 ## Areas (`areas.py`)
 
-The entity u16 `+0x29A` is one id per map block and does **not** follow the area number shown in game. No map id was
-found in RAM, so the table is keyed by the internal id directly and each confirmed id is listed by hand (blocks of
-different maps have not overlapped so far). Unknown ids give `None`: the HP block shows nothing, the Areas view
-shows `Area <id>`.
+The entity u16 `+0x29A` is an internal area id. It does not follow the number shown in game, and no table in RAM or in
+the game files maps it to that number: each map's minimap is a 160x160 texture (DATA.BIN files 5360..5386, TMH, CLUT8,
+swizzled) with the area numbers drawn into it, and the game only keeps a position per id on that texture.
 
-| Map | Internal id -> label |
-|---|---|
-| Snowy Mountains (day) | 92 Area 4, 93 Area 5, 94 Area 3, 95 Area 2, 96 Area 7, 97 Area 8, 98 Camp, 99 Area 1, 100 Area 6 |
-| Snowy Mountains (night) | day id + 9: 101..109 (confirmed on screen: 107 Camp, 108 Area 1, 104 Area 2; the rest follow the rule) |
-| Forest and Hills | 26 Area 6 (probably this map; seen in a Yian Kut-Ku quest) |
-| Jungle | 1 Camp, 2 Area 1, 4 Area 3, 19 Area 9 (seen in a Congalala quest; camp identified by the supply box on screen) |
-| Desert | 140 Camp, 141 Area 2, 147 Area 4 (camp identified by the supply box) |
-| Swamp (foggy, 9 areas) | 151 Camp, 154 Area 3, 156 Area 8, 157 Area 6, 158 Area 5, 160 Area 4 |
+The table in `areas.py` was rebuilt from those textures: the digits were read with exact glyph templates, a per-map
+scale and offset was fitted from the area centres (per-id position table at `0x09CDF040`, 32 bytes per id: f32 x, y,
+?, ?, w, h) to texture pixels, and each number was matched to the nearest area, the unnumbered one being the camp. The
+per-map id lists at `0x09CE480C` (32 entries, indexed by the map index at struct `+0x284`) always start with the camp.
 
-To add ids: run `tools/research/zonewatch.py` (see `research-tools.md`) during a quest, which prints the hunter's and
-bosses' area ids as they change, and compare each new id with the in-game minimap or area number; then add it to the
-matching dict. If an id label is missing, a hover/Areas row falls back to `Area <id>`.
+Validation: every id confirmed on screen during play matched (27 ids on Snowy Mountains, Swamp, Desert and Jungle), and
+on six maps whose id lists are stored in area order the fitted numbers reproduce that order exactly.
+
+- `MAPS` has 24 maps and 209 ids. No id is shared with a different label; Jungle 120 (Area 10) and Volcano 169
+  (Area 8) are shared by the day and night versions.
+- Ids present in a map's list but without a number on the minimap (probably the secret areas, for example Desert 7,
+  Swamp 9, Snowy Mountains 6) return `None`.
+- Not covered: the Tower maps (their two-panel minimap does not fit one transform), Snowy Mountains Peak (texture not
+  identified) and the town. Their ids return `None`: the HP block shows nothing and the Areas view shows
+  `Area <id>`.
+- The names of the older maps (Old Jungle, Old Desert, Old Swamp, Old Volcano) and Great Forest were inferred from the
+  texture colours and area counts; the numbers are reliable, the names may need a check in game.
 
 ## Weapons (`weapons.py`)
 
