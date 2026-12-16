@@ -60,13 +60,15 @@ per-map id lists at `0x09CE480C` (32 entries, indexed by the map index at struct
 Validation: every id confirmed on screen during play matched (27 ids on Snowy Mountains, Swamp, Desert and Jungle), and
 on six maps whose id lists are stored in area order the fitted numbers reproduce that order exactly.
 
-- `MAPS` has 24 maps and 209 ids. No id is shared with a different label; Jungle 120 (Area 10) and Volcano 169
-  (Area 8) are shared by the day and night versions.
+- `MAPS` has 28 maps and 221 distinct ids. Jungle 120 (Area 10) and Volcano 169 (Area 8) are shared by the day and
+  night versions. Tower id 127 is Area 6 in Tower 2 and Area 7 in Tower 3, so it gets no label (`None`).
 - Ids present in a map's list but without a number on the minimap (probably the secret areas, for example Desert 7,
   Swamp 9, Snowy Mountains 6) return `None`.
-- Not covered: the Tower maps (their two-panel minimap does not fit one transform), Snowy Mountains Peak (texture not
-  identified) and the town. Their ids return `None`: the HP block shows nothing and the Areas view shows
-  `Area <id>`.
+- Tower (three variants, map index 13 to 15, minimaps 5374 to 5376) has a two-panel minimap: each panel is squeezed
+  to half the texture width, so the fit uses one scale per axis and one offset per panel. In Tower 2 and 3, ids 122
+  (Area 1) and 129 (Area 4) sit almost at the same spot; if the game ever shows the opposite, swap them.
+- Snowy Mountains Peak (map index 23, minimap 5381): 81 Camp, 80 Area 1.
+- The town is not covered; its ids return `None`.
 - The names of the older maps (Old Jungle, Old Desert, Old Swamp, Old Volcano) and Great Forest were inferred from the
   texture colours and area counts; the numbers are reliable, the names may need a check in game.
 

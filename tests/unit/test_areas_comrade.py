@@ -26,7 +26,7 @@ class Areas(unittest.TestCase):
         self.assertEqual(area_label(26), "Area 6")
 
     def test_unknown(self):
-        for v in (0, 7, 57, 81, 999, None, "x"):
+        for v in (0, 7, 127, 999, None, "x"):
             self.assertIsNone(area_label(v))
 
     def test_full_table(self):
@@ -36,6 +36,10 @@ class Areas(unittest.TestCase):
         self.assertEqual(area_map(26), "Jungle (Night)")
         self.assertEqual(area_map(118), "Jungle (Day)")
         self.assertEqual(area_label(184), "Camp")
+        self.assertEqual(area_label(57), "Camp")
+        self.assertEqual(area_label(197), "Area 7")
+        self.assertEqual(area_label(124), "Area 10")
+        self.assertEqual(area_label(80), "Area 1")
 
 
 class ComradeName(unittest.TestCase):

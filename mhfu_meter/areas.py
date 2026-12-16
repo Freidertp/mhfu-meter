@@ -260,9 +260,45 @@ MAPS: dict[str, dict[int, str]] = {
         89: "Camp",
         82: "Area 1",
     },
+    "Tower 1": {
+        57: "Camp",
+        138: "Area 1",
+    },
+    "Tower 2": {
+        121: "Camp",
+        122: "Area 1",
+        123: "Area 2",
+        130: "Area 3",
+        129: "Area 4",
+        128: "Area 5",
+        127: "Area 6",
+        197: "Area 7",
+    },
+    "Tower 3": {
+        121: "Camp",
+        122: "Area 1",
+        123: "Area 2",
+        130: "Area 3",
+        129: "Area 4",
+        128: "Area 5",
+        125: "Area 6",
+        127: "Area 7",
+        83: "Area 8",
+        84: "Area 9",
+        124: "Area 10",
+    },
+    "Snowy Mountains Peak": {
+        81: "Camp",
+        80: "Area 1",
+    },
 }
 
-AREA_LABELS: dict[int, str] = {i: label for areas in MAPS.values() for i, label in areas.items()}
+_ALL_LABELS: dict[int, set[str]] = {}
+for _areas in MAPS.values():
+    for _i, _label in _areas.items():
+        _ALL_LABELS.setdefault(_i, set()).add(_label)
+
+AREA_LABELS: dict[int, str] = {i: next(iter(ls)) for i, ls in _ALL_LABELS.items() if len(ls) == 1}
 
 AREA_MAPS: dict[int, str] = {i: name for name, areas in MAPS.items() for i in areas}
 
