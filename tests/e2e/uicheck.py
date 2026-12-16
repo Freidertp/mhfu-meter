@@ -142,6 +142,14 @@ def table(items, header):
     return None
 
 
+PART_TAG = re.compile(r"Broken( x\d+)?|\d+ / \d+")
+
+
+def split_tags(items):
+    tags = [i for i in items if i.kind == "text" and PART_TAG.fullmatch(i.text)]
+    return [i for i in items if i not in tags], tags
+
+
 class UI:
     def __init__(self, views, truth, pipeline, kind, numbers="full"):
         self.v, self.t, self.p, self.kind = views, truth, pipeline, kind
@@ -792,10 +800,11 @@ class UI:
             mode, seg, drill = split(key)
             if mode != "parts" or seg != "quest":
                 continue
+            items, tags = split_tags(items)
             if drill:
                 rs = table(items, ("Dmg", "%", "Hits"))
                 part = drill.split(":")[-1]
-                base = self.items("parts")
+                base = split_tags(self.items("parts"))[0]
                 prow = [
                     r
                     for r in table(base, ("Dmg", "%", "Hits")) or []
@@ -820,10 +829,15 @@ class UI:
                 if tm is None or not tm["parts_data"]:
                     continue
                 pt = tm["parts"].get(i)
-                subs = [x.text for x in r.texts if x.text.startswith("broken")]
+                li = label_item(r)
+                subs = [
+                    x.text
+                    for x in tags
+                    if x.text.startswith("Broken") and li.y <= x.y < li.y + li.h and x.left > li.left
+                ]
                 if pt is None:
                     continue
-                want = ["broken" + (" x{}".format(pt["count"]) if pt["count"] > 1 else "")] if pt["broken"] else []
+                want = ["Broken" + (" x{}".format(pt["count"]) if pt["count"] > 1 else "")] if pt["broken"] else []
                 self.ck(
                     "ui.parts.broken",
                     subs == want,
@@ -1045,7 +1059,11 @@ class UI:
             self.sk("ui.timeline.rage", "no +0x638 flags in this data")
             return
         txt = next(
-            (i.text for i in items if i.kind == "text" and (i.text.startswith("Enraged") or i.text == "Never enraged")),
+            (
+                i.text
+                for i in items
+                if i.kind == "text" and (re.match(r"Enraged \d+%", i.text) or i.text == "Never enraged")
+            ),
             None,
         )
         ends = [tm["death_t"]] if tm["death_t"] is not None else [self.t["t_end"] - self.t["t0"]]

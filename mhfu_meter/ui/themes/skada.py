@@ -85,10 +85,9 @@ def _footer_sep(p: Painter, x: float, y: float, w: float) -> None:
 
 
 def _dur(p: Painter, x: float, y: float, w: float, h: float, frac: float) -> None:
-    ty = y + h - 4
-    p.rect(x, ty, w, 2, BAR_BG, BAR_BG_A, 0)
+    p.rect(x, y + h - 3, w, 3, (0, 0, 0), 0.55, 0)
     if frac > 0:
-        p.rect(x, ty, max(w * frac, 2), 2, K.amber, 0.9, 0)
+        p.rect(x, y + h - 3, w * frac, 3, (1, 1, 1), 0.9, 0)
 
 
 def _gear(p: Painter, cx: float, cy: float, color: RGB, alpha: float) -> None:
