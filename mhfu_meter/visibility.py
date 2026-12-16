@@ -1,29 +1,41 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Literal
+
+Mode = Literal["food", "live", "history"]
+
 GONE = ("no_emulator", "no_game", "unsupported")
 
 
-def food_open(snap) -> bool:
-    k = snap.get("kitchen") if isinstance(snap, dict) else None
-    return bool(isinstance(k, dict) and k.get("open")) and snap.get("status") not in (*GONE, "quest")
+def food_open(snap: object) -> bool:
+    if not isinstance(snap, dict):
+        return False
+    kitchen = snap.get("kitchen")
+    return bool(isinstance(kitchen, dict) and kitchen.get("open")) and snap.get("status") not in (*GONE, "quest")
 
 
-def has_boss(snap) -> bool:
+def has_boss(snap: object) -> bool:
     if not isinstance(snap, dict):
         return False
     return any(isinstance(m, dict) and m.get("large") for m in snap.get("monsters") or [])
 
 
 class Visibility:
-    def __init__(self, linger_s=30.0, idle_history=False, has_history=None):
+    def __init__(
+        self,
+        linger_s: float = 30.0,
+        idle_history: bool = False,
+        has_history: Callable[[], object] | None = None,
+    ) -> None:
         self.linger_s = float(linger_s)
         self.idle_history = bool(idle_history)
         self.has_history = has_history or (lambda: False)
         self.visible = False
-        self.mode = None
-        self._leave_at = None
+        self.mode: Mode | None = None
+        self._leave_at: float | None = None
 
-    def update(self, snap, now) -> bool:
+    def update(self, snap: object, now: float) -> bool:
         status = snap.get("status") if isinstance(snap, dict) else None
         if food_open(snap):
             self.visible, self.mode, self._leave_at = True, "food", None
@@ -55,13 +67,13 @@ class Visibility:
             self._idle()
         return self.visible
 
-    def _history(self):
+    def _history(self) -> bool:
         try:
             return bool(self.has_history())
         except Exception:
             return False
 
-    def _idle(self):
+    def _idle(self) -> None:
         if self.idle_history and self._history():
             self.visible, self.mode = True, "history"
         else:
