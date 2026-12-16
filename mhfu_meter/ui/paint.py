@@ -563,8 +563,8 @@ class Painter:
         pct = max(0.0, min(100.0, fnum(m.get("pct"))))
         dead = bool(m.get("dead")) or fnum(m.get("hp")) <= 0
         name = str(m.get("name") or "?")
-        tgt = None if dead else m.get("target_label")
-        tw = min(100, self.measure("\u2192 " + str(tgt), 9.5) + 8) if tgt else 0
+        ti = None if dead else self.target_of(m)
+        tw = self.target_w(ti, 9.5) if ti else 0
         self.text(
             name,
             PAD,
@@ -587,24 +587,12 @@ class Painter:
             self.text(str(area), ax, y + 2, 16, 9.5, False, K.dim, w=max(20, rx - max(44, tw + 6) - ax))
         if dead:
             self.text("DEAD", rx, y, 18, 9.5, True, K.dim, align="r")
-        elif m.get("target_label"):
-            self.text("\u2192 " + str(m["target_label"]), rx, y, 18, 9.5, False, K.dim, w=100, align="r")
-        chips: list[tuple[str, Color]] = []
-        if not dead:
-            if m.get("capturable"):
-                chips.append(("CAPTURE", K.green))
-            if m.get("poisoned") and not pois_bar:
-                chips.append(("POISON", K.src_colors["poison"]))
-            if m.get("enraged"):
-                chips.append(("ENRAGED", K.red))
-                if isinstance(m.get("rage_s"), (int, float)) and m["rage_s"] > 0:
-                    r = int(m["rage_s"])
-                    chips.append((f"Rage {r // 60}:{r % 60:02d}", K.dim))
+        elif ti:
+            self.target_tag(rx - tw, y + 9, ti, 9.5)
         used = 0.0
-        for s, c in chips:
-            w = self.measure(s, 9.5, True) + 8
-            self.text(s, rx - used, y + 18, 14, 9.5, True, c, align="r")
-            used += w
+        if not dead:
+            cx, _ = self.info_cluster(m, y + 24.5, pois_bar)
+            used = self.W - PAD - cx
         hp = f"{fmt_int(max(0, fnum(m.get('hp'))))} / {fmt_int(m.get('max_hp'))}  ({pct:.1f}%)"
         self.text(hp, PAD, y + 18, 14, 10.5, False, K.dim if dead else K.txt, w=self.W - 2 * PAD - used - 4, role="num")
         by = y + 34
@@ -621,33 +609,51 @@ class Painter:
     def status_bars(self, bars: Sequence[dict[str, Any]], y: float) -> float:
         if not bars:
             return 0
-        PAD, gap, lh = K.pad, 12, 15
-        cw = (self.W - 2 * PAD - gap) / 2.0
+        PAD, W = K.pad, self.W
+        bh = max(12, K.row_h - 6)
+        ts = TAG_TEXT
+        cw = (W - 2 * PAD - 2) / 3
         for i, b in enumerate(bars):
-            x = PAD + (i % 2) * (cw + gap)
-            ry = y + (i // 2) * lh
+            x = PAD + (i % 3) * (cw + 1)
+            ry = y + (i // 3) * (bh + 1)
             col = K.status_colors.get(b["slot"], K.accent)
-            trig = b["triggered"]
-            self.text(b["name"], x, ry, 11, 9.5, False, col if trig else K.dim, w=cw * 0.5)
-            if trig:
-                self.text(b["word"], x + cw, ry, 11, 9.5, True, col, w=cw * 0.6, align="r")
+            self.rect(x, ry, cw, bh, K.track, K.track_alpha, 0)
+            if b["triggered"]:
+                self.rect(x, ry, cw, bh, col, 0.95, 0)
+                word = STATUS_WORDS.get(b["slot"], str(b["word"]).capitalize())
+                self.text(word, x + 4, ry, bh, ts, True, BLACK, 0.9, w=cw - 8)
             else:
-                self.text(
-                    "{} / {}".format(fmt_int(int(b["acc"])), fmt_int(int(b["thr"]))),
-                    x + cw,
-                    ry,
-                    11,
-                    9.5,
-                    False,
-                    K.txt,
-                    w=cw * 0.62,
-                    align="r",
-                    role="num",
-                )
-            self.rect(x, ry + 12, cw, 2, K.ink, 0.14, 0)
-            if b["frac"] > 0:
-                self.rect(x, ry + 12, max(1.0, cw * b["frac"]), 2, col, 0.95 if trig else 0.8, 0)
-        return 4 + lh * ((len(bars) + 1) // 2)
+                fw = max(cw * b["frac"], 2 if b["frac"] > 0 else 0)
+                self.rect(x, ry, fw, bh, lerp(col, BLACK, 0.35), 0.9, 0)
+                nums = "{} / {}".format(fmt_int(int(b["acc"])), fmt_int(int(b["thr"])))
+                nw = self.measure(nums, ts, True, role="num") + 2
+                self.text(nums, x + cw - 4, ry, bh, ts, True, WHITE, w=nw, align="r", role="num")
+                self.text(b["name"], x + 4, ry, bh, ts, True, WHITE, w=cw - 8 - nw - 4)
+        rows = (len(bars) + 2) // 3
+        return 1 + (bh + 1) * rows + 2
+
+    def info_cluster(self, m: dict[str, Any], cy: float, pois_bar: bool, size: float = TAG_TEXT) -> tuple[float, bool]:
+        x = self.W - K.pad
+        shown = False
+        if m.get("enraged"):
+            s = "Enraged"
+            r = m.get("rage_s")
+            if isinstance(r, (int, float)) and not isinstance(r, bool) and r > 0:
+                s += f" {int(r) // 60}:{int(r) % 60:02d}"
+            w = self.tag_w(s, size)
+            self.tag(x - w, cy, s, K.tag_red, 0.95, size)
+            x -= w + 8
+            shown = True
+        if m.get("capturable"):
+            w = self.tag_w("Capture", size)
+            self.tag(x - w, cy, "Capture", K.tag_green, 0.95, size)
+            x -= w + 8
+            shown = True
+        if m.get("poisoned") and not pois_bar:
+            self.text("Poison", x, cy - TAG_H / 2, TAG_H, size, True, K.src_colors["poison"], align="r")
+            x -= self.measure("Poison", size, True) + 8
+            shown = True
+        return x, shown
 
     def cumulative_line(
         self, pts: Sequence[tuple[float, float]], color: Color, alpha: float = 1.0, w: float = 1.2

@@ -152,30 +152,17 @@ def _hp_block(p: Painter, m: dict[str, Any], y: float, bars: list[dict[str, Any]
     )
     used = rh + K.row_gap
     pois_bar = any(b["slot"] == "poison" and b["triggered"] for b in bars)
-    chips = []
-    if not dead:
-        if m.get("capturable"):
-            chips.append(("Capture", K.green))
-        if m.get("poisoned") and not pois_bar:
-            chips.append(("Poison", K.src_colors["poison"]))
-        if m.get("enraged"):
-            chips.append(("Enraged", K.red))
-            if isinstance(m.get("rage_s"), (int, float)) and m["rage_s"] > 0:
-                r = int(m["rage_s"])
-                chips.append((f"Rage {r // 60}:{r % 60:02d}", K.dim))
-    left = []
-    if not dead and m.get("area"):
-        left.append(str(m["area"]))
-    if not dead and m.get("target_label"):
-        left.append("→ " + str(m["target_label"]))
-    if chips or left:
-        lh, ts = 14, 10.5
-        x = W - pad - 4
-        for s, c in chips:
-            p.text(s, x, y + used, lh, ts, True, c, align="r")
-            x -= p.measure(s, ts, True) + 9
-        if left:
-            p.text("   ".join(left), pad + 4, y + used, lh, ts, False, K.dim, w=max(20, x - pad - 12))
+    lh, ts = 14, 10.5
+    cy = y + used + lh / 2
+    ti = None if dead else p.target_of(m)
+    xr, shown = (W - pad, False) if dead else p.info_cluster(m, cy, pois_bar, ts)
+    left_x = pad + 4
+    if ti:
+        left_x = pad + p.target_tag(pad, cy, ti, ts) + 7
+    area = None if dead or not m.get("area") else str(m["area"])
+    if area:
+        p.text(area, left_x, y + used, lh, ts, False, K.dim, w=max(20, xr - left_x - 8))
+    if area or ti or shown:
         used += lh + 1
     return used + p.status_bars(bars, y + used + 1)
 

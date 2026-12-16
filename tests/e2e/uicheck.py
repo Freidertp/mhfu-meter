@@ -20,7 +20,8 @@ CONFIRMED_AREAS = {
 CONFIRMED_AREAS.update({k + 9: v for k, v in CONFIRMED_AREAS.items() if 92 <= k <= 100})
 SLOT_NAMES = {"ko": "Stun", "s1": "Tranq", "s2": "Sleep", "poison": "Poison", "s4": "Paralysis"}
 STATUS_ROW = {"poison": "Poison", "ko": "Stun", "s1": "Tranq", "s2": "Sleep", "s4": "Paralysis"}
-BAR_WORD = {"ko": "STUNNED", "s1": "TRANQUILIZED", "s2": "ASLEEP", "poison": "POISONED", "s4": "PARALYZED"}
+BAR_WORD = {"ko": "Stunned", "s1": "Tranquilized", "s2": "Asleep", "poison": "Poisoned", "s4": "Paralyzed"}
+WORD_NAME = {BAR_WORD[k]: SLOT_NAMES[k] for k in BAR_WORD}
 NUMERIC = re.compile(
     r"^[~+\-]?[\d,]+(\.\d+)?[%ks]?$|^[\d:]+$|^[\d,]+ ?/ ?[\d,]+( +\(.*\))?$|^\([\d,]+\)$|^#\d+$|^[+-]\d+(\.\d)?s$"
 )
@@ -332,7 +333,10 @@ class UI:
                         (
                             r
                             for r in rs
-                            if 0 < r.y - hi.y < 24 and r.strings() and r.strings()[0] not in SLOT_NAMES.values()
+                            if 0 < r.y - hi.y < 24
+                            and r.strings()
+                            and r.strings()[0] not in SLOT_NAMES.values()
+                            and r.strings()[0] not in WORD_NAME
                         ),
                         None,
                     )
@@ -368,11 +372,11 @@ class UI:
                 self.ck("ui.hp.dead", (dead_word in strs) == tm["dead"], tm["dead"], dead_word in strs, key)
                 if sk:
                     chips = [
-                        i.text.upper() if i.text.upper() in ("ENRAGED", "CAPTURE", "POISON") else i.text
+                        i.text
                         for i in items
                         if i.kind == "text"
                         and 0 < i.y - hi.y < 24
-                        and (i.text.upper() in ("ENRAGED", "CAPTURE", "POISON") or i.text.startswith("Rage "))
+                        and (i.text in ("Capture", "Poison") or i.text.startswith("Enraged"))
                     ]
                 else:
                     chips = [
@@ -380,61 +384,66 @@ class UI:
                         for i in items
                         if i.kind == "text"
                         and abs(i.y - hi.y) < 0.6
-                        and (i.text in ("ENRAGED", "CAPTURE", "POISON") or i.text.startswith("Rage "))
+                        and (i.text in ("Capture", "Poison") or i.text.startswith("Enraged"))
                     ]
                 dead = tm["dead"]
+                enr = next((c for c in chips if c.startswith("Enraged")), None)
                 self.ck(
                     "ui.hp.enraged",
-                    ("ENRAGED" in chips) == (tm["enraged"] and not dead),
+                    bool(enr) == (tm["enraged"] and not dead),
                     tm["enraged"] and not dead,
-                    "ENRAGED" in chips,
+                    bool(enr),
                     key,
                     "flags & 0x20 on the last frame",
                 )
                 rl = tm.get("rage_left")
                 if tm["enraged"] and not dead and isinstance(rl, int) and 0 < rl <= 1 << 14:
-                    rc = next((c for c in chips if c.startswith("Rage ")), None)
-                    mm = re.fullmatch(r"Rage (\d+):(\d\d)", rc or "")
+                    rc = enr
+                    mm = re.fullmatch(r"Enraged (\d+):(\d\d)", rc or "")
                     secs = int(mm.group(1)) * 60 + int(mm.group(2)) if mm else None
                     self.ck(
                         "ui.hp.ragetime",
                         secs is not None and abs(secs - rl / 30.0) <= 1.5,
-                        f"Rage {rl / 30.0:.0f}s",
+                        f"Enraged {rl / 30.0:.0f}s",
                         rc,
                         key,
                         "s16 +0x56C frames / 30",
                     )
                 elif not tm["enraged"] or dead:
-                    self.ck("ui.hp.ragetime", not any(c.startswith("Rage ") for c in chips), "no rage time", chips, key)
+                    self.ck("ui.hp.ragetime", enr in (None, "Enraged"), "no rage time", chips, key)
                 if tm["capture_data"]:
                     self.ck(
                         "ui.hp.capture",
-                        ("CAPTURE" in chips) == (tm["capturable"] and not dead),
+                        ("Capture" in chips) == (tm["capturable"] and not dead),
                         tm["capturable"] and not dead,
-                        "CAPTURE" in chips,
+                        "Capture" in chips,
                         key,
                         "limp/capture rule SPEC 2b: {}".format((tm["limp_pct"], tm["capture_pct"])),
                     )
                 bars = self.bar_pairs(rs, hi.y, sk)
-                trig_poison = any(s == "Poison" and v == "POISONED" for s, v in bars)
+                trig_poison = any(s == "Poison" and v == "Poisoned" for s, v in bars)
                 if tm["status_data"] and not dead:
                     self.ck(
                         "ui.hp.poison",
-                        ("POISON" in chips) == (tm["poisoned"] and not trig_poison),
+                        ("Poison" in chips) == (tm["poisoned"] and not trig_poison),
                         tm["poisoned"] and not trig_poison,
-                        "POISON" in chips,
+                        "Poison" in chips,
                         key,
                         "+0x522 & 0x04",
                     )
                 if tm["target_data"]:
                     tgt = tm["target"]
-                    want_t = (
-                        "\u2192 " + hlabel(self.t["hunters"][tgt])
-                        if tgt is not None and tgt in self.t["hunters"]
-                        else None
-                    )
+                    want_t = hlabel(self.t["hunters"][tgt]) if tgt is not None and tgt in self.t["hunters"] else None
                     got = next(
-                        (x for i in items if i.kind == "text" for x in i.text.split("   ") if x.startswith("\u2192")),
+                        (
+                            i.text
+                            for i in items
+                            if i.kind == "text"
+                            and i.bold
+                            and i.text not in SLOT_NAMES.values()
+                            and i.text not in WORD_NAME
+                            and ((0 < i.y - hi.y < 24 and i.left < 60) if sk else (-17 < i.y - hi.y < -14))
+                        ),
                         None,
                     )
                     self.ck("ui.hp.target", got == want_t, want_t, got, key, f"u8 +0x511 = {tgt}")
@@ -475,16 +484,24 @@ class UI:
             if r.y <= hp_y + 1:
                 continue
             ss = r.strings()
-            vals_ok = len(ss) % 2 == 0 and all(
-                re.fullmatch(r"[\d,]+ / [\d,]+", v) or (v in BAR_WORD.values() and v) for v in ss[1::2]
-            )
-            if not ss or not vals_ok or not all(n in SLOT_NAMES.values() for n in ss[0::2]):
+            row = []
+            i = 0
+            while i < len(ss):
+                if ss[i] in WORD_NAME:
+                    row.append((WORD_NAME[ss[i]], ss[i]))
+                    i += 1
+                elif ss[i] in SLOT_NAMES.values() and i + 1 < len(ss) and re.fullmatch(r"[\d,]+ / [\d,]+", ss[i + 1]):
+                    row.append((ss[i], ss[i + 1]))
+                    i += 2
+                else:
+                    row = None
+                    break
+            if not ss or row is None:
                 if skip_small and not out:
                     skip_small = False
                     continue
                 break
-            for a, b in zip(ss[0::2], ss[1::2]):
-                out.append((a, b))
+            out.extend(row)
         return out
 
     def damage_rows(self, items):

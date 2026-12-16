@@ -265,7 +265,7 @@ def tip_of(st, act):
 class Views(unittest.TestCase):
     def test_default_layout(self):
         txt, _ = painted(GUN)
-        self.assertNotIn("Poison", txt)
+        self.assertFalse([t for t in txt if t.startswith("Poison ")])
         self.assertNotIn("Total", txt)
         txt, _ = painted(GUN, drill=("attacks", "h0"))
         self.assertTrue({"Dmg", "%"} <= set(txt))
