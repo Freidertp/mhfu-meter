@@ -1,52 +1,75 @@
 # Contributing
 
-Thanks for helping. Bug reports, recordings of odd behaviour and pull requests are all welcome.
+Bug reports, recordings of odd behaviour and pull requests are welcome. Please read the
+[code of conduct](CODE_OF_CONDUCT.md) first.
 
 ## Setup
 
-Requirements: Python 3.11 or newer. The core is standard library only.
+Requirements: Python 3.11 or newer. The core is standard library only; development tools are in the `dev` extra
+(ruff, mypy, coverage, pre-commit).
 
-Linux (overlay): install GTK 4, gtk4-layer-shell, PyGObject and pycairo from your distribution, then:
+Linux (native overlay): install GTK 4, gtk4-layer-shell, PyGObject and pycairo from your distribution. PyGObject comes
+from the distribution, so create the virtual environment with access to system packages:
 
     git clone https://github.com/Freidertp/mhfu-meter.git
     cd mhfu-meter
-    python3 -m mhfu_meter --demo overlay
+    python3 -m venv --system-site-packages .venv
+    .venv/bin/pip install -e .[dev]
+    .venv/bin/python -m mhfu_meter --demo overlay
 
-Windows (overlay):
+Windows (Qt overlay):
 
+    git clone https://github.com/Freidertp/mhfu-meter.git
+    cd mhfu-meter
     py -m venv .venv
-    .venv\Scripts\pip install PySide6-Essentials pycairo ruff
+    .venv\Scripts\pip install -e .[dev] PySide6-Essentials pycairo
     .venv\Scripts\python -m mhfu_meter --demo overlay
 
 `python3 -m mhfu_meter --help` lists every command. `--demo` uses synthetic data, so no game is needed.
 
-## Tests and lint
+Then install the git hook, which runs the lint and format checks before each commit:
 
-    python3 -m unittest discover
-    ruff check .
-    python3 tools/check_public.py
+    pre-commit install
 
-The full suite takes about 20 minutes. The slow end-to-end tests need local RAM recordings and skip themselves when
-those are missing. While working, run only the modules you touch, for example `python3 -m unittest tests.test_link -v`.
-See `docs/internals/testing.md`.
+## Checks
+
+| Command | What it does |
+|---|---|
+| `python3 -m unittest discover` | Fast default run of `tests/unit`, `tests/integration` and `tests/e2e`. |
+| `MHFU_SLOW=1 python3 -m unittest discover` | Full suite including the slow tests. |
+| `python3 -m unittest discover -k link` | Only tests whose name matches `link`. |
+| `ruff check .` | Lint. |
+| `ruff format .` | Format (`ruff format --check .` only reports). |
+| `mypy` | Type check of `mhfu_meter/`. |
+| `python3 tools/check_public.py` | Repository rules: no comments or docstrings, no personal data, English only. |
+
+CI runs lint, format, mypy, `check_public.py` and the tests on Linux, and the portable subset on Windows. Tests that
+need GTK, PySide6 or local RAM recordings skip themselves when those are missing. Test layout, tiers and the oracle:
+[docs/internals/testing.md](docs/internals/testing.md).
 
 ## Code style
 
-- The code contains no comments or docstrings. Explanations belong in `docs/internals/`. `tools/check_public.py` enforces this.
+- The code contains no comments or docstrings (and no `# type: ignore`, `# noqa` or `# pragma`). Knowledge lives in
+  `docs/`: when you change behaviour, change the matching document. `tools/check_public.py` enforces this.
+- Every package module starts with `from __future__ import annotations`. Functions are annotated; import types of
+  optional dependencies (cairo, gi, PySide6) under `if TYPE_CHECKING:`.
 - Match the surrounding code and keep it simple.
 - Everything in the repository, UI text included, is in English.
-- Never put real player names, addresses, keys or tokens in code, tests or docs.
+- Never put real player names, addresses, keys or tokens in code, tests or docs. Use `127.0.0.1` and the documentation
+  ranges `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`.
 
 ## Memory access is read-only
 
-The meter reads emulator memory and must never write to it. Do not add code that writes to the emulator process or
-changes game state.
+The meter reads emulator memory and must never write to it. Do not add code that writes to the emulator process, signals
+it or changes game state. See [docs/internals/memory-access.md](docs/internals/memory-access.md).
 
 ## Pull requests
 
 1. Open an issue first for larger changes.
 2. Branch from `main`, keep the change focused, add or update tests.
-3. Make sure the tests for the modules you touched, `ruff check .` and `tools/check_public.py` pass.
+3. Run the checks above. Add an entry to [CHANGELOG.md](CHANGELOG.md) under the release the change ships in.
 4. Describe what changed and why in the pull request. CI must be green before merge.
+
+Maintainers handle releases, see [docs/release-process.md](docs/release-process.md).
 
 By contributing you agree that your work is licensed under GPL-3.0-or-later.

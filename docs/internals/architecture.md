@@ -14,6 +14,58 @@ emulator's RAM, attributes every point of damage to a hunter, and shows the resu
 | Memory layout | [memory-map.md](memory-map.md) |
 | Damage attribution | [damage-attribution.md](damage-attribution.md) |
 
+## Layers
+
+Imports point down the diagram only: `tracker.py` and `analysis.py` import no I/O or UI code, and `oracle.py` imports no
+other package module. A module-boundary test in `tests/` guards the package layering.
+
+```mermaid
+flowchart TB
+    subgraph L1["1. Memory access (read-only)"]
+        mem["mem.py<br/>PSPMemory, Linux"]
+        memwin["mem_win.py<br/>WindowsMemory"]
+        rep["mem_replay.py, ramrec.py<br/>recordings, RecordingMemory"]
+    end
+    subgraph L2["2. Decoding"]
+        poller["engine.Poller<br/>addrs.py, model.py"]
+    end
+    subgraph L3["3. Tracking and attribution"]
+        tracker["tracker.Tracker<br/>pure, no I/O"]
+    end
+    subgraph L4["4. Analysis and storage"]
+        analysis["analysis.py"]
+        store["store.py, history.py"]
+    end
+    subgraph L5["5. Hosts"]
+        gtk["ui/app.py<br/>GTK4 layer-shell"]
+        qt["ui/qt_app.py<br/>Qt"]
+        text["textui.py"]
+    end
+    mem --> poller
+    memwin --> poller
+    rep --> poller
+    poller -- "Sample" --> tracker
+    tracker -- "snapshot, record" --> analysis
+    tracker -- "finished quest" --> store
+    analysis --> gtk
+    analysis --> qt
+    analysis --> text
+    store --> analysis
+    link["link.py, merge.py, questsync.py"]
+    upd["update/ (Windows build)"]
+    oracle["oracle.py, selfcheck.py"]
+    poller <-. "frames" .-> link
+    link -. "merged samples" .-> tracker
+    upd -.-> qt
+    oracle -. "independent decode of the same RAM" .-> tracker
+```
+
+* `engine.Engine` owns the poll thread and wires layers 1 to 4 together; hosts only call `Engine.snapshot()`.
+* `oracle.py` imports none of the decoding or tracking code. It decodes the same RAM with its own offsets table and is
+  the yardstick for tests and `selfcheck` ([testing.md](testing.md)).
+* The link, the updater and the kitchen decoder are side modules: a failure in any of them degrades to local-only
+  tracking and never stops the engine.
+
 ## Module map
 
 Package `mhfu_meter/`:
@@ -71,11 +123,38 @@ Package `mhfu_meter/ui/`:
 | `app.py`, `hypr.py` | Linux host: GTK4 + gtk4-layer-shell, Hyprland window tracking. |
 | `qt_app.py`, `win_overlay.py` | Qt host (Windows, also usable on Linux via XWayland): tray icon, frameless always-on-top window, Win32 window styles. |
 
-Outside the package: `tests/` (unittest, stdlib only), `tools/` (recording and rendering helpers), `packaging/windows/`
+Outside the package: `tests/` (unittest, in `unit/`, `integration/` and `e2e/`), `tools/` (recording and rendering helpers), `packaging/windows/`
 (PyInstaller spec, exe entry point, updater smoke test), `.github/workflows/windows-build.yml`, `systemd/`
-(user service units), `assets/` (bundled fonts), `captures/` (recorded `Sample` captures used by tests).
+(user service units), `captures/` and `recordings/` (local, git-ignored data used by some tests). Bundled fonts are in `mhfu_meter/assets/fonts`.
 
 ## Data flow
+
+One poll tick, from RAM to the painted overlay:
+
+```mermaid
+sequenceDiagram
+    participant R as PPSSPP RAM
+    participant M as mem backend
+    participant P as Poller
+    participant E as Engine (mhfu-poll)
+    participant T as Tracker
+    participant S as Store
+    participant H as Host (UI thread)
+    E->>P: poll()
+    P->>M: read(addr, n), several small reads
+    M->>R: pread / ReadProcessMemory
+    R-->>M: bytes
+    M-->>P: bytes or None
+    P-->>E: Sample (None while offline)
+    E->>T: feed(Sample), under Engine._lock
+    T-->>E: finished quest, if any
+    E->>S: save(record)
+    H->>E: snapshot(), under the same lock
+    E-->>H: dict
+    H->>H: views / frame / themes paint it
+```
+
+Text form:
 
 ```
 PPSSPP RAM
@@ -95,8 +174,25 @@ With the live link configured, two extra paths exist (see [live-link-protocol.md
 
 * The `Poller` reads through a `RecordingMemory` whose frame sink is the link, so every read is also sent to the
   partner.
-* The partner's frames are replayed through a second `Poller`, merged with the local samples by `LinkMerger`, and
-  fed to a second `Tracker`. `snapshot()` returns the merged tracker's view while the merge is healthy.
+* The partner's frames are replayed through a second `Poller` (`link.PeerMemory`), merged with the local samples by
+  `LinkMerger`, and fed to a second `Tracker`. `snapshot()` returns the merged tracker's view while `merger.active()`.
+  When a quest ends, `Engine._pick_records` pairs the local and merged records and `Engine._choose` saves one.
+
+```mermaid
+flowchart LR
+    subgraph A["Console A"]
+        pa["PPSSPP"] --> ea["Engine A<br/>Poller, Tracker, LinkMerger"]
+    end
+    subgraph B["Console B"]
+        pb["PPSSPP"] --> eb["Engine B<br/>Poller, Tracker, LinkMerger"]
+    end
+    ea <-- "TCP, HMAC handshake<br/>deflated RAM-read frames<br/>complete quest records" --> eb
+    ea --> sa[("Store A")]
+    eb --> sb[("Store B")]
+```
+
+Both engines send every RAM read they do and receive the partner's. Either side listens, dials, or both; one
+authenticated connection is active at a time.
 
 `Poller` details:
 
