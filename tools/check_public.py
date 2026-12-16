@@ -66,7 +66,7 @@ SPANISH_WORDS = {
     "porque",
     "aquí",
 }
-SPANISH_OK_FILES = {"tests/test_kitchen.py", "tools/check_public.py"}
+SPANISH_OK_FILES = {"tests/integration/test_kitchen.py", "tools/check_public.py"}
 
 TEXT_SUFFIXES = {
     ".py",

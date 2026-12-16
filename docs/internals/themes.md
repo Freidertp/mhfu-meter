@@ -26,7 +26,7 @@ Shipped themes: `skada` (default), `current` (the original dark translucent pane
    (`round_rect`, `lerp`, `hp_color`).
 2. Define `THEME = Theme(name="<name>", label="...", description="...", ...)` overriding only what differs from the defaults.
 3. Add `draw_*` hooks only if scalars are not enough. Hooks get the `Painter`; do not import GTK or Qt.
-4. Run the `test_themes` and `test_ui_skada` modules (`python3 -m unittest discover -k themes -k skada`): every theme must render every mode and state without
+4. Run `MHFU_SLOW=1 python3 -m unittest tests.integration.test_ui_themes tests.integration.test_ui_skada`: every theme must render every mode and state without
    exceptions and must never ellipsize numbers or the title. Look at it with `tools/render_previews.py --themes <name>`
    (see `testing.md`).
 

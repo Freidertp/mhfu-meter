@@ -2,7 +2,7 @@
 
 User guide: [../link.md](../link.md). Code: `mhfu_meter/link.py` (transport), `merge.py` (merge), `questsync.py`
 (partial records), `engine.py` (wiring), `linksynth.py` (test data), `ramrec.py` (frame encoding), tests in
-the `test_link`, `test_link_restart` and `test_link_ui` modules under `tests/`.
+`tests/integration/test_link_two_engines.py`, `test_link_reconnect.py` and `test_link_ui_status.py`.
 
 ## Why
 
@@ -271,11 +271,11 @@ only grows on the console that applied the hit. `expected` is what a merged mete
 
 ## Tests
 
-The `test_link` module (about 25 s) covers: handshake (wrong key, version mismatch, scanner, message
+`tests.integration.test_link_two_engines` (about 25 s) covers: handshake (wrong key, version mismatch, scanner, message
 caps, partial reads); peer pipeline (mid-stream start, sender offline, frame limits); merge of synthetic two-console
 quests (both sides, index mapping by name, handover gaps, latency, timer skew, `acc[]` re-sync, degradation with no
 peer, late peer, outage, another quest, another party); two engines linked over localhost (same exact record on both
-sides, connection cut and reconnect); a non-blocking sender. `test_link_restart` runs two engines where one is
+sides, connection cut and reconnect); a non-blocking sender. `tests.integration.test_link_reconnect` runs two engines where one is
 closed mid-quest and reopened, and both stores end with one identical record. Heavy opt-in tier:
-`MHFU_E2E_FULL=1` with the `RealRecordingTests` class of `test_link` (a real two-player recording merged with
+`MHFU_SLOW=1` with the `RealRecordingTests` class of `test_link_two_engines` (a real two-player recording merged with
 itself must equal the local result, about 25 s).

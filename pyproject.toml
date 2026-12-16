@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mhfu-meter"
-version = "12"
+version = "13"
 description = "Skada-style damage meter overlay for Monster Hunter Freedom Unite running in PPSSPP"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -67,8 +67,7 @@ known-first-party = ["mhfu_meter"]
 "tools/**" = ["ANN", "I002", "E402"]
 "packaging/**" = ["ANN", "I002"]
 "tests/e2e/harness.py" = ["E402"]
-"mhfu_meter/ui/app.py" = ["E402", "F401"]
-"mhfu_meter/ui/views.py" = ["F401"]
+"mhfu_meter/ui/app.py" = ["E402"]
 
 [tool.ruff.format]
 line-ending = "lf"
