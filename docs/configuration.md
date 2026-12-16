@@ -72,6 +72,7 @@ Live link between two meters. See [link.md](link.md) for how to set it up. The l
 | `peer` | `""` | `host`, `host:port` or `[v6]:port` of the partner to connect to. |
 | `key` | `""` | Shared secret, identical on both meters. Required. |
 | `name` | `""` | Name announced to the partner. Empty uses your in-game hunter name. |
+| `max_peers` | `16` | Most partners that may be connected to this meter at once, 1 to 64. Protection against abuse; anyone with the key can join. |
 | `merge` | `true` | `false` only shows the link status and never combines results. |
 | `enabled` | derived | Set to `false` to switch the link off without deleting the rest of the section. |
 

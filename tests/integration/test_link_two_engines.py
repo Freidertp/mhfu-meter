@@ -97,8 +97,8 @@ class HandshakeTests(unittest.TestCase):
         def newer(sock, out):
             hello = (
                 L.make_hello("x", os.urandom(16))
-                .replace(b'"proto": 1', b'"proto": 2')
-                .replace(b'"min_proto": 1', b'"min_proto": 2')
+                .replace(b'"proto": 2', b'"proto": 3')
+                .replace(b'"min_proto": 1', b'"min_proto": 3')
             )
             sock.sendall(L.MAGIC + L.pack_msg(L.T_HELLO, hello))
             with contextlib.suppress(OSError):
@@ -106,7 +106,7 @@ class HandshakeTests(unittest.TestCase):
 
         out = run_handshake(hello_b=newer)
         self.assertIn("version mismatch", str(out[b"D"]))
-        self.assertIn("protocol 2", str(out[b"D"]))
+        self.assertIn("protocol 3", str(out[b"D"]))
 
     def test_proto_compatible_ranges(self):
         P, M = L.PROTO, L.MIN_PROTO
@@ -155,8 +155,8 @@ class HandshakeTests(unittest.TestCase):
         def newer(sock, out):
             hello = (
                 L.make_hello("x", os.urandom(16))
-                .replace(b'"proto": 1', b'"proto": 2')
-                .replace(b'"min_proto": 1', b'"min_proto": 2')
+                .replace(b'"proto": 2', b'"proto": 3')
+                .replace(b'"min_proto": 1', b'"min_proto": 3')
             )
             sock.sendall(L.MAGIC + L.pack_msg(L.T_HELLO, hello))
             with contextlib.suppress(OSError):
@@ -354,7 +354,7 @@ class BadReadOverConnTests(unittest.TestCase):
         lnk = L.Link(LinkConfig(listen=True, port=0, key="k", enabled=True), log=QUIET)
         a, b = socket.socketpair()
         conn = L.Conn(lnk, a, b"D", {"name": "x"}, ("127.0.0.1", 1))
-        lnk._conn = conn
+        lnk._add_conn(conn)
         frames = rand_frames(40)
         for i in (5, 15, 25):
             frames[i].events += [
@@ -685,7 +685,7 @@ class EnginePairTests(unittest.TestCase):
         lnk = L.Link(LinkConfig(listen=True, port=0, key="k", enabled=True), log=QUIET)
         a, b = socket.socketpair()
         conn = L.Conn(lnk, a, b"D", {"name": "x"}, ("127.0.0.1", 1))
-        lnk._conn = conn
+        lnk._add_conn(conn)
         fr = Frame(1.0, 2.0, [("read", 0x09A05F10, 0x800, b"\1" * 0x800)])
         t0 = time.perf_counter()
         for _ in range(L.OUT_MAX_FRAMES * 3):
@@ -756,16 +756,8 @@ if __name__ == "__main__":
 
 class UpdateNeededTests(unittest.TestCase):
     def _link(self, logs):
-        lk = L.Link.__new__(L.Link)
-        lk.key = L.key_bytes("k")
+        lk = L.Link(LinkConfig(peer="1.2.3.4", key="k", enabled=True), log=logs.append)
         lk._name = lambda: "me"
-        lk.log = logs.append
-        lk.error = ""
-        lk._conn = None
-        lk._stop = threading.Event()
-        lk._threads = []
-        lk.listening = False
-        lk.peer_name = ""
         return lk
 
     def _try(self, lk, hello_b):
@@ -784,8 +776,8 @@ class UpdateNeededTests(unittest.TestCase):
     def _newer(sock, out):
         hello = (
             L.make_hello("x", os.urandom(16))
-            .replace(b'"proto": 1', b'"proto": 2')
-            .replace(b'"min_proto": 1', b'"min_proto": 2')
+            .replace(b'"proto": 2', b'"proto": 3')
+            .replace(b'"min_proto": 1', b'"min_proto": 3')
         )
         sock.sendall(L.MAGIC + L.pack_msg(L.T_HELLO, hello))
         with contextlib.suppress(OSError):

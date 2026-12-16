@@ -781,7 +781,7 @@ class Engine:
             lk.drain()
             return
         mg.set_connected(lk.connected(), getattr(lk, "peer_name", None))
-        for gen, ps, _st in lk.drain():
+        for _src, gen, ps, _st in lk.drain():
             mg.add_peer(gen, ps, now)
         mg.push_local(s.t if s is not None else now, s, self.poller.status)
         mg.pump(now)

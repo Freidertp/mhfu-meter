@@ -24,6 +24,7 @@ class LinkConfig:
     key: str = ""
     name: str = ""
     merge: bool = True
+    max_peers: int = 16
 
     def peer_addr(self) -> tuple[str, int] | None:
         peer = (self.peer or "").strip()
@@ -128,6 +129,7 @@ def _load_link(lc: LinkConfig, t: dict[str, Any]) -> None:
     if isinstance(t.get("listen"), bool):
         lc.listen = t["listen"]
     lc.port = _int(t.get("port"), 1, 65535, lc.port)
+    lc.max_peers = _int(t.get("max_peers"), 1, 64, lc.max_peers)
     for attr in ("bind", "peer", "key", "name"):
         text = t.get(attr)
         if isinstance(text, str):
