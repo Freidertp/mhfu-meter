@@ -33,8 +33,6 @@ O_VTABLE = 0x000
 O_HIDX = 0x1E6
 O_SPECIES = 0x1E8
 O_WEAPON = 0x1E8
-O_EQUIP_TYPE = 0x4E9
-O_WEAPON_ID = 0x4EA
 O_CLASS = 0x1E9
 O_HITFLAG = 0x285
 O_STATE = 0x298
@@ -82,9 +80,9 @@ POISON_BIT = 0x04
 ENRAGED_BIT = 0x20
 FRAMES_PER_SEC = 30
 
-O_PEND_S2, O_PEND_S1, O_PEND_POISON, O_PEND_S4, O_PEND_KO = 0x38C, 0x38E, 0x390, 0x392, 0x394
+O_PEND_S2 = 0x38C
 ST_ORDER = ("s2", "s1", "poison", "s4", "ko")
-ST_PAIRS = {
+ST_PAIRS: dict[str, tuple[int, int, int]] = {
     "s1": (0x44C, 0x44A, 0x01),
     "s2": (0x446, 0x444, 0x02),
     "poison": (0x388, 0x450, 0x04),
@@ -106,4 +104,4 @@ SLOW_END = 0x63C
 SPECIES_TABLE = 0x09BB8AB0
 SPECIES_STRIDE = 0x1D0
 SPECIES_LIMP_OFF = 0x108
-NOT_CAPTURABLE = frozenset({80, 79, 88, 76, 65, 64, 59, 60, 54})
+NOT_CAPTURABLE: frozenset[int] = frozenset({80, 79, 88, 76, 65, 64, 59, 60, 54})

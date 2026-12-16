@@ -1,55 +1,72 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import struct
 import sys
+from typing import Protocol
 
 from . import addrs
 
 
-def _find_pids():
-    pids = []
+class MemoryBackend(Protocol):
+    fd: int | None
+
+    def attach(self) -> str: ...
+
+    def alive(self) -> bool: ...
+
+    def close(self) -> None: ...
+
+    def read(self, addr: int, n: int) -> bytes | None: ...
+
+    def u32(self, addr: int) -> int | None: ...
+
+    def u8(self, addr: int) -> int | None: ...
+
+    def check_game(self) -> str: ...
+
+
+def _find_pids() -> list[int]:
+    pids: list[int] = []
     try:
         entries = os.listdir("/proc")
     except OSError:
         return pids
-    for e in entries:
-        if not e.isdigit():
+    for entry in entries:
+        if not entry.isdigit():
             continue
-        try:
-            with open(f"/proc/{e}/comm") as f:
-                if "PPSSPP" in f.read():
-                    pids.append(int(e))
-        except OSError:
-            pass
+        with contextlib.suppress(OSError), open(f"/proc/{entry}/comm") as f:
+            if "PPSSPP" in f.read():
+                pids.append(int(entry))
     return pids
 
 
-def _find_ram_fds(pid):
-    out = []
+def _find_ram_fds(pid: int) -> list[tuple[int, str]]:
+    out: list[tuple[int, str]] = []
     try:
         fds = os.listdir(f"/proc/{pid}/fd")
     except OSError:
         return out
-    for n in fds:
+    for fd_name in fds:
         try:
-            tgt = os.readlink(f"/proc/{pid}/fd/{n}")
+            target = os.readlink(f"/proc/{pid}/fd/{fd_name}")
         except OSError:
             continue
-        if "ppsspp_" in tgt and ".ram" in tgt:
-            out.append((int(n), tgt))
+        if "ppsspp_" in target and ".ram" in target:
+            out.append((int(fd_name), target))
     return out
 
 
-def same_file(path, fd):
+def same_file(path: str, fd: int) -> bool:
     try:
-        a, b = os.stat(path), os.fstat(fd)
+        by_path, by_fd = os.stat(path), os.fstat(fd)
     except OSError:
         return False
-    return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+    return (by_path.st_dev, by_path.st_ino) == (by_fd.st_dev, by_fd.st_ino)
 
 
-def _ram_offset(pid, target):
+def _ram_offset(pid: int, target: str) -> int:
     name = target.replace(" (deleted)", "")
     try:
         with open(f"/proc/{pid}/maps") as f:
@@ -57,8 +74,8 @@ def _ram_offset(pid, target):
                 parts = line.split(None, 5)
                 if len(parts) < 6 or name not in parts[5]:
                     continue
-                a, b = (int(x, 16) for x in parts[0].split("-"))
-                if b - a >= addrs.RAM_MIN_MAP_SIZE:
+                start, end = (int(x, 16) for x in parts[0].split("-"))
+                if end - start >= addrs.RAM_MIN_MAP_SIZE:
                     return int(parts[2], 16)
     except (OSError, ValueError):
         pass
@@ -66,27 +83,30 @@ def _ram_offset(pid, target):
 
 
 class MemoryBase:
-    def u32(self, addr):
-        b = self.read(addr, 4)
-        return struct.unpack("<I", b)[0] if b else None
+    def read(self, addr: int, n: int) -> bytes | None:
+        raise NotImplementedError
 
-    def u8(self, addr):
-        b = self.read(addr, 1)
-        return b[0] if b else None
+    def u32(self, addr: int) -> int | None:
+        data = self.read(addr, 4)
+        return int(struct.unpack("<I", data)[0]) if data else None
+
+    def u8(self, addr: int) -> int | None:
+        data = self.read(addr, 1)
+        return data[0] if data else None
 
     def check_game(self) -> str:
-        b = self.read(addrs.GAME_ID_ADDR, len(addrs.GAME_ID))
-        if b is None:
+        data = self.read(addrs.GAME_ID_ADDR, len(addrs.GAME_ID))
+        if data is None:
             return "no_game"
-        if b == addrs.GAME_ID:
+        if data == addrs.GAME_ID:
             return "ok"
-        return "no_game" if not any(b) else "unsupported"
+        return "no_game" if not any(data) else "unsupported"
 
 
 class PSPMemory(MemoryBase):
-    def __init__(self):
-        self.pid = None
-        self.fd = None
+    def __init__(self) -> None:
+        self.pid: int | None = None
+        self.fd: int | None = None
         self.ram_off = addrs.RAM_FILE_OFFSET_FALLBACK
 
     def attach(self) -> str:
@@ -98,9 +118,9 @@ class PSPMemory(MemoryBase):
             found = _find_ram_fds(pid)
             if not found:
                 continue
-            n, target = found[0]
+            fd_num, target = found[0]
             try:
-                fd = os.open(f"/proc/{pid}/fd/{n}", os.O_RDONLY)
+                fd = os.open(f"/proc/{pid}/fd/{fd_num}", os.O_RDONLY)
             except OSError:
                 continue
             self.pid, self.fd = pid, fd
@@ -109,7 +129,7 @@ class PSPMemory(MemoryBase):
         return "no_game"
 
     def alive(self) -> bool:
-        if self.pid is None:
+        if self.pid is None or self.fd is None:
             return False
         try:
             with open(f"/proc/{self.pid}/comm") as f:
@@ -117,33 +137,31 @@ class PSPMemory(MemoryBase):
                     return False
         except OSError:
             return False
-        return any(same_file(f"/proc/{self.pid}/fd/{n}", self.fd) for n, _ in _find_ram_fds(self.pid))
+        return any(same_file(f"/proc/{self.pid}/fd/{fd_num}", self.fd) for fd_num, _ in _find_ram_fds(self.pid))
 
-    def close(self):
+    def close(self) -> None:
         if self.fd is not None:
-            try:
+            with contextlib.suppress(OSError):
                 os.close(self.fd)
-            except OSError:
-                pass
         self.fd = self.pid = None
 
-    def read(self, addr, n):
+    def read(self, addr: int, n: int) -> bytes | None:
         if self.fd is None or n <= 0:
             return None
         off = (addr & 0x3FFFFFFF) - addrs.RAM_BASE
         if off < 0:
             return None
         try:
-            b = os.pread(self.fd, n, self.ram_off + off)
+            data = os.pread(self.fd, n, self.ram_off + off)
         except OSError:
             return None
-        return b if len(b) == n else None
+        return data if len(data) == n else None
 
 
 LinuxShmMemory = PSPMemory
 
 
-def make_memory(platform=None):
+def make_memory(platform: str | None = None) -> MemoryBase:
     if (platform or sys.platform).startswith("win"):
         from .mem_win import WindowsMemory
 
