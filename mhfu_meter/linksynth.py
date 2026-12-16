@@ -9,6 +9,8 @@ from .model import HunterS, MonsterS, NodeS, Sample
 QUEST = addrs.OVERLAY_QUEST
 LOBBY = "lobby_task.ovl"
 
+Hit = tuple[float, int, int, int, int, str | None, int]
+
 
 @dataclass
 class Plan:
@@ -17,9 +19,9 @@ class Plan:
     species: int = 51
     max_hp: int = 7000
     defmult: float = 0.95
-    names: tuple = ("Hunter", "Partner")
-    weapons: tuple = ("hbg", "hammer")
-    owners: list = field(default_factory=lambda: [(0.0, "A"), (25.0, "B"), (55.0, "A"), (70.0, "B")])
+    names: tuple[str, ...] = ("Hunter", "Partner")
+    weapons: tuple[str, ...] = ("hbg", "hammer")
+    owners: list[tuple[float, str]] = field(default_factory=lambda: [(0.0, "A"), (25.0, "B"), (55.0, "A"), (70.0, "B")])
     hit_every: float = 0.55
     seed: int = 7
     latency: float = 0.15
@@ -35,9 +37,11 @@ class Plan:
     kill: bool = True
 
 
-def truth(plan):
+def truth(plan: Plan) -> tuple[list[Hit], list[int]]:
     rnd = random.Random(plan.seed)
-    hits, hp, per = [], plan.max_hp, [0, 0, 0, 0]
+    hits: list[Hit] = []
+    hp = plan.max_hp
+    per = [0, 0, 0, 0]
     t = 1.5
     while t < plan.duration - 2.0 and hp > 0:
         h = rnd.randrange(2)
@@ -56,24 +60,24 @@ def truth(plan):
     return hits, per
 
 
-def owner_at(plan, t):
-    cur = None
+def owner_at(plan: Plan, t: float) -> str | None:
+    cur: str | None = None
     for t0, o in plan.owners:
         if t >= t0:
             cur = o
     return cur
 
 
-def _hidx(plan, console, h):
+def _hidx(plan: Plan, console: str, h: int) -> int:
     return 1 - h if (console == "B" and plan.swap_b_index) else h
 
 
-def views(plan):
+def views(plan: Plan) -> tuple[list[Sample], list[Sample], list[int], list[Hit]]:
     hits, per = truth(plan)
     return _view(plan, "A", hits), _view(plan, "B", hits), per, hits
 
 
-def _view(plan, me, hits):
+def _view(plan: Plan, me: str, hits: list[Hit]) -> list[Sample]:
     dt = 1.0 / plan.hz
     t0 = plan.t_a if me == "A" else plan.t_b
     wall0 = plan.wall + (plan.wall_skew_b if me == "B" else 0.0)
@@ -82,14 +86,14 @@ def _view(plan, me, hits):
     local = 0 if me == "A" else 1
     if plan.swap_b_index and me == "B":
         local = 0
-    out = []
+    out: list[Sample] = []
     n_lobby = int(plan.lobby_s * plan.hz)
     for k in range(n_lobby):
         tq = -plan.lobby_s + k * dt
         out.append(Sample(t=t0 + tq, overlay=LOBBY, wall=wall0 + tq))
     acc = [0, 0, 0, 0]
     hp_view = plan.max_hp
-    applied = []
+    applied: list[tuple[float, int, str | None]] = []
     hi = 0
     n = int(plan.duration * plan.hz)
     node_n = 0
@@ -98,7 +102,7 @@ def _view(plan, me, hits):
         tq = k * dt
         pending = [0] * 8
         flag = 0
-        node = None
+        node: NodeS | None = None
         while hi < len(hits) and hits[hi][0] <= tq:
             th, h, raw, motion, dtype, owner, dmg = hits[hi]
             hi += 1
@@ -137,7 +141,7 @@ def _view(plan, me, hits):
         hp_view = max(0, hp)
         own = 1 if owner_at(plan, tq) == me else 0
         timer = 90000 - int(tq * 30) + (plan.timer_skew_b if me == "B" else 0)
-        hunters = []
+        hunters: list[HunterS] = []
         for i in range(2):
             gi = 1 - i if (me == "B" and plan.swap_b_index) else i
             hunters.append(

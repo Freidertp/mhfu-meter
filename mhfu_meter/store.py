@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import tempfile
+from typing import Any
+
+Record = dict[str, Any]
 
 SUMMARY_KEYS = (
     "id",
@@ -25,14 +29,14 @@ _ID = re.compile(r"^[A-Za-z0-9_.\-]+$")
 
 
 class Store:
-    def __init__(self, data_dir):
+    def __init__(self, data_dir: str) -> None:
         self.root = data_dir
         self.dir = os.path.join(data_dir, "quests")
         self.trash = os.path.join(data_dir, "trash")
         self.meta_path = os.path.join(data_dir, "quest-meta.json")
-        self._sum = {}
+        self._sum: dict[str, tuple[tuple[int, int], Record | None]] = {}
 
-    def save(self, record: dict, replace=False) -> str:
+    def save(self, record: Record, replace: bool = False) -> str:
         os.makedirs(self.dir, exist_ok=True)
         base = rec_id = record["id"]
         n = 1
@@ -48,15 +52,13 @@ class Store:
                 os.fsync(f.fileno())
             os.replace(tmp, os.path.join(self.dir, rec_id + ".json"))
         except BaseException:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(tmp)
-            except OSError:
-                pass
             raise
         return rec_id
 
-    def load(self, quest_id: str):
-        if not _ID.match(quest_id or ""):
+    def load(self, quest_id: str | None) -> Record | None:
+        if quest_id is None or not _ID.match(quest_id):
             return None
         try:
             with open(os.path.join(self.dir, quest_id + ".json")) as f:
@@ -65,7 +67,7 @@ class Store:
             return None
         return d if isinstance(d, dict) and "id" in d else None
 
-    def list(self, limit=20):
+    def list(self, limit: int = 20) -> list[Record]:
         meta = self._meta()
         try:
             names = sorted(
@@ -73,7 +75,7 @@ class Store:
             )
         except OSError:
             return []
-        out = []
+        out: list[Record] = []
         for n in names:
             try:
                 st = os.stat(os.path.join(self.dir, n))
@@ -90,7 +92,7 @@ class Store:
             if summ is None:
                 continue
             row = dict(summ)
-            m = meta.get(row.get("id"))
+            m = meta.get(row["id"])
             row["pinned"] = bool(m and m.get("pinned"))
             row["note"] = (m or {}).get("note") or ""
             out.append(row)
@@ -98,7 +100,7 @@ class Store:
                 break
         return out
 
-    def _meta(self) -> dict:
+    def _meta(self) -> dict[str, Record]:
         try:
             with open(self.meta_path) as f:
                 d = json.load(f)
@@ -108,7 +110,7 @@ class Store:
             return {}
         return {k: v for k, v in d.items() if isinstance(k, str) and isinstance(v, dict)}
 
-    def _write_meta(self, meta: dict):
+    def _write_meta(self, meta: dict[str, Record]) -> None:
         os.makedirs(self.root, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.root, prefix=".tmp-", suffix=".json")
         try:
@@ -118,16 +120,18 @@ class Store:
                 os.fsync(f.fileno())
             os.replace(tmp, self.meta_path)
         except BaseException:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(tmp)
-            except OSError:
-                pass
             raise
 
-    def _exists(self, quest_id) -> bool:
-        return bool(_ID.match(quest_id or "")) and os.path.isfile(os.path.join(self.dir, quest_id + ".json"))
+    def _exists(self, quest_id: str | None) -> bool:
+        return (
+            quest_id is not None
+            and bool(_ID.match(quest_id))
+            and os.path.isfile(os.path.join(self.dir, quest_id + ".json"))
+        )
 
-    def _set_meta(self, quest_id, **kw) -> bool:
+    def _set_meta(self, quest_id: str, **kw: Any) -> bool:
         if not self._exists(quest_id):
             return False
         meta = self._meta()
@@ -140,17 +144,17 @@ class Store:
         self._write_meta(meta)
         return True
 
-    def pin(self, quest_id, pinned=True) -> bool:
+    def pin(self, quest_id: str, pinned: bool = True) -> bool:
         return self._set_meta(quest_id, pinned=bool(pinned))
 
-    def set_note(self, quest_id, note) -> bool:
+    def set_note(self, quest_id: str, note: object) -> bool:
         note = " ".join(str(note or "").split())[:NOTE_MAX]
         return self._set_meta(quest_id, note=note)
 
-    def is_pinned(self, quest_id) -> bool:
+    def is_pinned(self, quest_id: str) -> bool:
         return bool((self._meta().get(quest_id) or {}).get("pinned"))
 
-    def delete(self, quest_id) -> bool:
+    def delete(self, quest_id: str) -> bool:
         if not self._exists(quest_id):
             return False
         os.makedirs(self.trash, exist_ok=True)
@@ -168,19 +172,17 @@ class Store:
         self._trim_trash()
         return True
 
-    def _trim_trash(self):
+    def _trim_trash(self) -> None:
         try:
             files = [os.path.join(self.trash, n) for n in os.listdir(self.trash) if n.endswith(".json")]
             files.sort(key=lambda p: (os.stat(p).st_mtime_ns, p))
         except OSError:
             return
         for p in files[: max(0, len(files) - TRASH_KEEP)]:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(p)
-            except OSError:
-                pass
 
-    def delete_all(self, keep_pinned=True) -> int:
+    def delete_all(self, keep_pinned: bool = True) -> int:
         pinned = {k for k, v in self._meta().items() if v.get("pinned")} if keep_pinned else set()
         n = 0
         for row in self.list(0):
@@ -188,7 +190,7 @@ class Store:
                 n += 1
         return n
 
-    def prune(self, max_quests) -> int:
+    def prune(self, max_quests: int | None) -> int:
         if not max_quests or max_quests <= 0:
             return 0
         if self.count() <= max_quests:

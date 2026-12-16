@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -14,12 +15,24 @@ import threading
 import time
 import zlib
 from collections import deque
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from . import addrs
 from . import version as _ver
 from .engine import Poller
 from .mem_replay import ReplayMemory
 from .ramrec import FrameEncoder, StreamDecoder, StreamError
+
+if TYPE_CHECKING:
+    from .config import Config, LinkConfig
+    from .engine import Engine
+    from .model import Sample
+    from .ramrec import Frame, RecordingMemory
+
+PeerInfo = dict[str, Any]
+PeerSample = tuple[int, "Sample | None", str]
+CtrlItem = tuple[str, dict[str, Any]]
 
 MAGIC = b"MHFULINK"
 PROTO = 1
@@ -47,15 +60,15 @@ BACKOFF_S = (1.0, 2.0, 4.0, 8.0, 15.0, 30.0)
 RAM_LO, RAM_HI = addrs.RAM_BASE, addrs.RAM_BASE + 0x2000000
 
 
-def _log(msg):
+def _log(msg: str) -> None:
     print("mhfu-meter link: " + msg, file=sys.stderr, flush=True)
 
 
-def key_bytes(passphrase):
+def key_bytes(passphrase: str) -> bytes:
     return hashlib.sha256(passphrase.encode("utf-8")).digest()
 
 
-def auth_mac(key, role, own_nonce, peer_nonce, own_hello):
+def auth_mac(key: bytes, role: bytes, own_nonce: bytes, peer_nonce: bytes, own_hello: bytes) -> bytes:
     msg = b"mhfu-link-auth|" + role + b"|" + own_nonce + b"|" + peer_nonce + b"|" + own_hello
     return hmac.new(key, msg, hashlib.sha256).digest()
 
@@ -68,53 +81,50 @@ class LinkVersionError(LinkError):
     pass
 
 
-def proto_compatible(peer_proto, peer_min_proto=None):
+def proto_compatible(peer_proto: int, peer_min_proto: int | None = None) -> bool:
     if peer_min_proto is None:
         peer_min_proto = peer_proto
     return max(MIN_PROTO, peer_min_proto) <= min(PROTO, peer_proto)
 
 
-def _is_version_refusal(body):
+def _is_version_refusal(body: bytes) -> bool:
     return body.decode("utf-8", "replace").startswith("version mismatch")
 
 
-def pack_msg(t, body=b""):
+def pack_msg(t: int, body: bytes = b"") -> bytes:
     return struct.pack(">BI", t, len(body)) + body
 
 
-def _recv_exact(sock, n):
+def _recv_exact(sock: socket.socket, n: int) -> bytes:
     buf = bytearray()
     while len(buf) < n:
-        try:
-            chunk = sock.recv(n - len(buf))
-        except TimeoutError:
-            raise
+        chunk = sock.recv(n - len(buf))
         if not chunk:
             raise LinkError("connection closed")
         buf += chunk
     return bytes(buf)
 
 
-def recv_msg(sock, limit=MAX_MSG):
+def recv_msg(sock: socket.socket, limit: int = MAX_MSG) -> tuple[int, bytes]:
     hdr = _recv_exact(sock, 5)
     t, n = struct.unpack(">BI", hdr)
     if n > limit:
-        raise LinkError("message too large (%d bytes)" % n)
+        raise LinkError(f"message too large ({n} bytes)")
     return t, _recv_exact(sock, n) if n else b""
 
 
 class MsgReader:
-    def __init__(self, sock, wait_s=1.0):
+    def __init__(self, sock: socket.socket, wait_s: float = 1.0) -> None:
         self.sock = sock
         self.wait_s = wait_s
         self.buf = bytearray()
 
-    def read(self, limit=MAX_MSG):
+    def read(self, limit: int = MAX_MSG) -> tuple[int, bytes] | None:
         while True:
             if len(self.buf) >= 5:
                 t, n = struct.unpack_from(">BI", self.buf)
                 if n > limit:
-                    raise LinkError("message too large (%d bytes)" % n)
+                    raise LinkError(f"message too large ({n} bytes)")
                 if len(self.buf) >= 5 + n:
                     body = bytes(self.buf[5 : 5 + n])
                     del self.buf[: 5 + n]
@@ -131,7 +141,7 @@ class MsgReader:
             self.buf += chunk
 
 
-def make_hello(name, nonce, ver=None):
+def make_hello(name: str | None, nonce: bytes, ver: object = None) -> bytes:
     d = {
         "magic": "MHFU-LINK",
         "proto": PROTO,
@@ -145,7 +155,7 @@ def make_hello(name, nonce, ver=None):
     return json.dumps(d, sort_keys=True).encode()
 
 
-def parse_hello(body):
+def parse_hello(body: bytes) -> PeerInfo:
     try:
         d = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
@@ -160,8 +170,8 @@ def parse_hello(body):
         raise LinkError("not a meter (bad hello)")
     if not proto_compatible(proto, min_proto):
         raise LinkVersionError(
-            "version mismatch: the other meter speaks link protocol %d, this one %d; "
-            "update both meters to the same release" % (proto, PROTO)
+            f"version mismatch: the other meter speaks link protocol {proto}, this one {PROTO}; "
+            "update both meters to the same release"
         )
     game = d.get("game")
     if game != addrs.GAME_ID.decode():
@@ -178,12 +188,12 @@ def parse_hello(body):
     return {"name": clean, "nonce": nb}
 
 
-def _refused(body):
+def _refused(body: bytes) -> NoReturn:
     msg = "refused by the other meter: " + body.decode("utf-8", "replace")[:200]
     raise (LinkVersionError if _is_version_refusal(body) else LinkError)(msg)
 
 
-def handshake(sock, key, role, name):
+def handshake(sock: socket.socket, key: bytes, role: bytes, name: str | None) -> PeerInfo:
     sock.settimeout(HANDSHAKE_S)
     nonce = os.urandom(16)
     hello = make_hello(name, nonce)
@@ -214,12 +224,12 @@ def handshake(sock, key, role, name):
     return peer
 
 
-def pack_json_z(obj):
+def pack_json_z(obj: object) -> bytes:
     z = zlib.compressobj(6, zlib.DEFLATED, -15)
     return z.compress(json.dumps(obj, separators=(",", ":")).encode()) + z.flush()
 
 
-def unpack_json_z(body):
+def unpack_json_z(body: bytes) -> Any:
     try:
         dz = zlib.decompressobj(-15)
         data = dz.decompress(body, MAX_RECORD_INFLATE)
@@ -230,47 +240,45 @@ def unpack_json_z(body):
         return None
 
 
-def _bye(sock, reason):
-    try:
+def _bye(sock: socket.socket, reason: str) -> None:
+    with contextlib.suppress(OSError):
         sock.sendall(pack_msg(T_BYE, reason.encode("utf-8")[:400]))
-    except OSError:
-        pass
 
 
 class _Feed:
-    def __init__(self):
-        self.q = deque()
+    def __init__(self) -> None:
+        self.q: deque[Frame] = deque()
 
-    def __iter__(self):
+    def __iter__(self) -> _Feed:
         return self
 
-    def __next__(self):
+    def __next__(self) -> Frame:
         if self.q:
             return self.q.popleft()
         raise StopIteration
 
 
 class PeerMemory(ReplayMemory):
-    def __init__(self):
+    def __init__(self) -> None:
         self.feed = _Feed()
         super().__init__(frames=self.feed, meta={"source": "link"})
         self.sender_ok = True
 
-    def attach(self):
+    def attach(self) -> str:
         self.fd = 0 if self.sender_ok else None
         return "ok" if self.sender_ok else "no_emulator"
 
-    def alive(self):
+    def alive(self) -> bool:
         return self.sender_ok
 
-    def check_game(self):
+    def check_game(self) -> str:
         b = self.read(addrs.GAME_ID_ADDR, len(addrs.GAME_ID))
         if b is None:
             return "ok"
         return super().check_game()
 
 
-def frame_ok(fr):
+def frame_ok(fr: Frame) -> bool:
     if not (math.isfinite(fr.t) and math.isfinite(fr.wall)):
         return False
     for ev in fr.events:
@@ -285,11 +293,11 @@ def frame_ok(fr):
 
 
 class PeerPipeline:
-    def __init__(self):
+    def __init__(self) -> None:
         self.mem = PeerMemory()
         self.poller = Poller(mem=self.mem, clock=self.mem.clock, wall_clock=self.mem.wall_clock)
 
-    def push(self, fr):
+    def push(self, fr: Frame) -> Sample | None:
         ok = self.mem.sender_ok
         for ev in fr.events:
             k = ev[0]
@@ -306,35 +314,34 @@ class PeerPipeline:
         return self.poller.poll()
 
     @property
-    def pages(self):
+    def pages(self) -> int:
         return len(self.mem.image.pages)
 
 
 class Conn:
-    def __init__(self, link, sock, role, peer, addr):
+    def __init__(self, link: Link, sock: socket.socket, role: bytes, peer: PeerInfo, addr: tuple[Any, ...]) -> None:
         self.link = link
         self.sock = sock
         self.role = role
         self.peer_name = peer["name"]
         self.addr = addr
-        self.outq = deque()
-        self.ctrlq = deque(maxlen=CTRL_MAX)
+        self.outq: deque[Frame] = deque()
+        self.ctrlq: deque[tuple[int, bytes]] = deque(maxlen=CTRL_MAX)
         self.gap = False
         self.closed = threading.Event()
-        self.reason = None
         self.t_up = time.monotonic()
         self.last_rx = time.monotonic()
         self.tx = self.rx = 0
         self.frames_in = self.frames_out = self.dropped = 0
-        self.rtt = None
+        self.rtt: float | None = None
         self._wake = threading.Event()
 
-    def start(self):
+    def start(self) -> None:
         self.sock.settimeout(None)
         threading.Thread(target=self._reader, name="mhfu-link-rx", daemon=True).start()
         threading.Thread(target=self._writer, name="mhfu-link-tx", daemon=True).start()
 
-    def push(self, fr):
+    def push(self, fr: Frame) -> None:
         if self.closed.is_set():
             return
         if len(self.outq) >= OUT_MAX_FRAMES:
@@ -343,34 +350,29 @@ class Conn:
             self.gap = True
         self.outq.append(fr)
 
-    def send_ctrl(self, t, body):
+    def send_ctrl(self, t: int, body: bytes) -> None:
         if not self.closed.is_set() and len(body) <= MAX_MSG:
             self.ctrlq.append((t, body))
             self._wake.set()
 
-    def close(self, reason, tell=False):
+    def close(self, reason: str, tell: bool = False) -> None:
         if self.closed.is_set():
             return
-        self.reason = reason
         self.closed.set()
         self._wake.set()
         if tell:
             _bye(self.sock, reason)
-        try:
+        with contextlib.suppress(OSError):
             self.sock.shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass
-        try:
+        with contextlib.suppress(OSError):
             self.sock.close()
-        except OSError:
-            pass
         self.link._conn_closed(self, reason)
 
-    def _send(self, data):
+    def _send(self, data: bytes) -> None:
         self.sock.sendall(data)
         self.tx += len(data)
 
-    def _writer(self):
+    def _writer(self) -> None:
         enc = FrameEncoder()
         z = zlib.compressobj(6, zlib.DEFLATED, -15)
         last_ping = 0.0
@@ -419,7 +421,7 @@ class Conn:
         except Exception as e:
             self.close(f"sender error: {e!r}")
 
-    def _reader(self):
+    def _reader(self) -> None:
         dz = zlib.decompressobj(-15)
         sd = StreamDecoder()
         pipe = PeerPipeline()
@@ -430,7 +432,7 @@ class Conn:
                 m = rd.read()
                 if m is None:
                     if time.monotonic() - self.last_rx > TIMEOUT_S:
-                        raise LinkError("no data from the other meter for %d s" % TIMEOUT_S)
+                        raise LinkError(f"no data from the other meter for {TIMEOUT_S:.0f} s")
                     continue
                 t, body = m
                 self.last_rx = time.monotonic()
@@ -438,17 +440,17 @@ class Conn:
                 if t == T_DATA:
                     data = dz.decompress(body, MAX_INFLATE)
                     if dz.unconsumed_tail:
-                        raise LinkError("data chunk inflates beyond %d bytes" % MAX_INFLATE)
+                        raise LinkError(f"data chunk inflates beyond {MAX_INFLATE} bytes")
                     frames = sd.feed(data)
                     if sd.pending > MAX_PENDING:
-                        raise LinkError("frame larger than %d bytes" % MAX_PENDING)
+                        raise LinkError(f"frame larger than {MAX_PENDING} bytes")
                     for fr in frames:
                         if not frame_ok(fr):
                             raise LinkError("frame outside the limits")
                         self.frames_in += 1
                         s = pipe.push(fr)
                         if pipe.pages > MAX_PAGES:
-                            _log("peer RAM image over %d pages; restarting the peer pipeline" % MAX_PAGES)
+                            _log(f"peer RAM image over {MAX_PAGES} pages; restarting the peer pipeline")
                             pipe = PeerPipeline()
                         link._peer_sample(self, s, pipe.poller.status)
                 elif t == T_PING:
@@ -458,13 +460,11 @@ class Conn:
                 elif t == T_GAP:
                     link._peer_gap(self)
                 elif t == T_INFO:
-                    try:
+                    with contextlib.suppress(UnicodeDecodeError, ValueError):
                         d = json.loads(body.decode("utf-8"))
                         nm = d.get("name") if isinstance(d, dict) else None
                         if isinstance(nm, str):
                             self.peer_name = "".join(c for c in nm if c.isprintable())[:32].strip()
-                    except (UnicodeDecodeError, ValueError):
-                        pass
                 elif t in (T_RECORD, T_WANT):
                     d = unpack_json_z(body)
                     if isinstance(d, dict):
@@ -484,48 +484,51 @@ class Conn:
 
 
 class LinkSink:
-    def __init__(self, link):
+    def __init__(self, link: Link) -> None:
         self.link = link
-        self.rec = None
+        self.rec: RecordingMemory | None = None
 
-    def write_frame(self, fr):
+    def write_frame(self, fr: Frame) -> None:
         c = self.link._conn
         if c is not None:
             c.push(fr)
 
-    def close(self, summary=None):
+    def close(self, summary: object = None) -> None:
         pass
 
 
 class Link:
-    def __init__(self, lc, name_fn=None, log=_log, clock=time.monotonic):
+    def __init__(
+        self,
+        lc: LinkConfig,
+        name_fn: Callable[[], str | None] | None = None,
+        log: Callable[[str], None] = _log,
+    ) -> None:
         self.lc = lc
         self.key = key_bytes(lc.key)
         self.name_fn = name_fn
         self.log = log
-        self.clock = clock
         self.sink = LinkSink(self)
-        self._conn = None
+        self._conn: Conn | None = None
         self._lock = threading.Lock()
         self._stop = threading.Event()
-        self._srv = None
-        self._threads = []
-        self.peer_q = deque(maxlen=PEER_MAX_SAMPLES)
-        self.ctrl_q = deque(maxlen=CTRL_MAX)
+        self._srv: socket.socket | None = None
+        self._threads: list[threading.Thread] = []
+        self.peer_q: deque[PeerSample] = deque(maxlen=PEER_MAX_SAMPLES)
+        self.ctrl_q: deque[CtrlItem] = deque(maxlen=CTRL_MAX)
         self.gen = 0
         self.state = "off"
         self.error = ""
         self.peer_name = ""
-        self.peer_addr = None
+        self.peer_addr: tuple[Any, ...] | None = None
         self.connects = 0
         self._sent_name = ""
-        self._rx_hist = deque(maxlen=20)
         self.listening = False
-        self.bound_port = None
+        self.bound_port: int | None = None
         self.flush_s = FLUSH_S
         self._hs_slots = threading.BoundedSemaphore(4)
 
-    def start(self):
+    def start(self) -> None:
         if self.lc.listen:
             t = threading.Thread(target=self._listen_loop, name="mhfu-link-listen", daemon=True)
             t.start()
@@ -536,14 +539,12 @@ class Link:
             self._threads.append(t)
         self.state = "waiting"
 
-    def stop(self):
+    def stop(self) -> None:
         self._stop.set()
         srv, self._srv = self._srv, None
         if srv is not None:
-            try:
+            with contextlib.suppress(OSError):
                 srv.close()
-            except OSError:
-                pass
         c = self._conn
         if c is not None:
             c.close("meter closing", tell=True)
@@ -551,25 +552,26 @@ class Link:
             t.join(timeout=2)
         self.state = "off"
 
-    def connected(self):
+    def connected(self) -> bool:
         c = self._conn
         return c is not None and not c.closed.is_set()
 
     update_needed = False
-    _mismatch_logged = None
+    _mismatch_logged: str | None = None
 
-    def status(self):
-        c = self._conn
-        up = c is not None and not c.closed.is_set()
-        st = {
+    def status(self) -> dict[str, Any]:
+        conn = self._conn
+        c = conn if conn is not None and not conn.closed.is_set() else None
+        up = c is not None
+        st: dict[str, Any] = {
             "state": "on" if up else ("waiting" if not self._stop.is_set() and self._threads else "off"),
-            "peer": (c.peer_name if up else self.peer_name) or None,
-            "addr": ("%s:%d" % c.addr[:2]) if up and c.addr else None,
+            "peer": (c.peer_name if c is not None else self.peer_name) or None,
+            "addr": f"{c.addr[0]}:{c.addr[1]}" if c is not None and c.addr else None,
             "error": self.error or None,
             "listening": self.listening,
             "update_needed": bool(self.update_needed),
         }
-        if up:
+        if c is not None:
             st.update(
                 rx=c.rx,
                 tx=c.tx,
@@ -581,9 +583,9 @@ class Link:
             )
         return st
 
-    def drain(self):
+    def drain(self) -> list[PeerSample]:
         q = self.peer_q
-        out = []
+        out: list[PeerSample] = []
         while q:
             try:
                 out.append(q.popleft())
@@ -591,8 +593,8 @@ class Link:
                 break
         return out
 
-    def drain_ctrl(self):
-        out = []
+    def drain_ctrl(self) -> list[CtrlItem]:
+        out: list[CtrlItem] = []
         while self.ctrl_q:
             try:
                 out.append(self.ctrl_q.popleft())
@@ -600,13 +602,13 @@ class Link:
                 break
         return out
 
-    def send_record(self, rec, wall):
+    def send_record(self, rec: dict[str, Any], wall: float) -> bool:
         return self._send_ctrl(T_RECORD, {"wall": wall, "record": rec})
 
-    def send_want(self, keys, wall):
+    def send_want(self, keys: list[Any], wall: float) -> bool:
         return self._send_ctrl(T_WANT, {"wall": wall, "keys": keys})
 
-    def _send_ctrl(self, t, obj):
+    def _send_ctrl(self, t: int, obj: dict[str, Any]) -> bool:
         c = self._conn
         if c is None or c.closed.is_set():
             return False
@@ -619,11 +621,11 @@ class Link:
         c.send_ctrl(t, body)
         return True
 
-    def _peer_ctrl(self, conn, kind, d):
+    def _peer_ctrl(self, conn: Conn, kind: str, d: dict[str, Any]) -> None:
         if conn is self._conn:
             self.ctrl_q.append((kind, d))
 
-    def _name(self):
+    def _name(self) -> str:
         if self.lc.name:
             return self.lc.name
         try:
@@ -631,23 +633,23 @@ class Link:
         except Exception:
             return ""
 
-    def _peer_sample(self, conn, s, status):
+    def _peer_sample(self, conn: Conn, s: Sample | None, status: str) -> None:
         if conn is self._conn:
             self.peer_q.append((self.gen, s, status))
 
-    def _peer_gap(self, conn):
+    def _peer_gap(self, conn: Conn) -> None:
         if conn is self._conn:
             self.gen += 1
 
-    def _conn_closed(self, conn, reason):
+    def _conn_closed(self, conn: Conn, reason: str) -> None:
         with self._lock:
             if self._conn is conn:
                 self._conn = None
                 self.gen += 1
                 self.error = reason
-                self.log("disconnected from {}: {}".format(conn.peer_name or "the other meter", reason))
+                self.log(f"disconnected from {conn.peer_name or 'the other meter'}: {reason}")
 
-    def _activate(self, sock, role, peer, addr):
+    def _activate(self, sock: socket.socket, role: bytes, peer: PeerInfo, addr: tuple[Any, ...]) -> Conn:
         conn = Conn(self, sock, role, peer, addr)
         with self._lock:
             old = self._conn
@@ -665,14 +667,12 @@ class Link:
         if rec is not None:
             rec._next_dump = 0.0
         self._sent_name = self._name()
-        self.log(
-            "connected to %s (%s:%d, %s)"
-            % (peer["name"] or "the other meter", addr[0], addr[1], "they dialed" if role == b"A" else "we dialed")
-        )
+        direction = "they dialed" if role == b"A" else "we dialed"
+        self.log(f"connected to {peer['name'] or 'the other meter'} ({addr[0]}:{addr[1]}, {direction})")
         conn.start()
         return conn
 
-    def _try_handshake(self, sock, role, addr):
+    def _try_handshake(self, sock: socket.socket, role: bytes, addr: tuple[Any, ...]) -> Conn | None:
         try:
             peer = handshake(sock, self.key, role, self._name())
         except (LinkError, OSError) as e:
@@ -681,24 +681,22 @@ class Link:
                 self.update_needed = True
                 if msg != self._mismatch_logged:
                     self._mismatch_logged = msg
-                    self.log("%s:%d: %s" % (addr[0], addr[1], msg))
+                    self.log(f"{addr[0]}:{addr[1]}: {msg}")
             elif not msg.startswith("not a meter"):
-                self.log("%s:%d: %s" % (addr[0], addr[1], msg))
+                self.log(f"{addr[0]}:{addr[1]}: {msg}")
             self.error = msg
-            try:
+            with contextlib.suppress(OSError):
                 sock.close()
-            except OSError:
-                pass
             return None
         return self._activate(sock, role, peer, addr)
 
-    def _accepted(self, sock, addr):
+    def _accepted(self, sock: socket.socket, addr: tuple[Any, ...]) -> None:
         try:
             self._try_handshake(sock, b"A", addr)
         finally:
             self._hs_slots.release()
 
-    def _listen_loop(self):
+    def _listen_loop(self) -> None:
         backoff = 0
         while not self._stop.is_set():
             try:
@@ -708,7 +706,7 @@ class Link:
                     family=socket.AF_INET6 if ":" in self.lc.bind else socket.AF_INET,
                 )
             except OSError as e:
-                self.error = "cannot listen on port %d: %s" % (self.lc.port, e)
+                self.error = f"cannot listen on port {self.lc.port}: {e}"
                 self.log(self.error)
                 self._stop.wait(BACKOFF_S[min(backoff, len(BACKOFF_S) - 1)])
                 backoff += 1
@@ -716,7 +714,7 @@ class Link:
             self._srv = srv
             self.bound_port = srv.getsockname()[1]
             self.listening = True
-            self.log("listening on TCP port %d" % self.bound_port)
+            self.log(f"listening on TCP port {self.bound_port}")
             srv.settimeout(1.0)
             try:
                 while not self._stop.is_set():
@@ -734,13 +732,13 @@ class Link:
                     self.log(f"listener error: {e}")
             finally:
                 self.listening = False
-                try:
+                with contextlib.suppress(OSError):
                     srv.close()
-                except OSError:
-                    pass
 
-    def _dial_loop(self):
-        host, port = self.lc.peer_addr()
+    def _dial_loop(self) -> None:
+        peer = self.lc.peer_addr()
+        assert peer is not None
+        host, port = peer
         fails = 0
         while not self._stop.is_set():
             c = self._conn
@@ -752,7 +750,7 @@ class Link:
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 addr = sock.getpeername()
             except OSError as e:
-                self.error = "cannot reach %s:%d: %s" % (host, port, e)
+                self.error = f"cannot reach {host}:{port}: {e}"
                 if fails == 0 or fails % 10 == 0:
                     self.log(self.error)
                 conn = None
@@ -769,7 +767,13 @@ class Link:
             self._stop.wait(delay * (0.8 + 0.4 * random.random()))
 
 
-def wrap_poller(link, mem, dump_every_s=1.0, time_fn=time.monotonic, wall_fn=time.time):
+def wrap_poller(
+    link: Link,
+    mem: Any,
+    dump_every_s: float = 1.0,
+    time_fn: Callable[[], float] = time.monotonic,
+    wall_fn: Callable[[], float] = time.time,
+) -> Poller:
     from .ramrec import RecordingMemory
 
     rec = RecordingMemory(mem, link.sink, dump_every_s=dump_every_s, time_fn=time_fn, wall_fn=wall_fn)
@@ -777,7 +781,7 @@ def wrap_poller(link, mem, dump_every_s=1.0, time_fn=time.monotonic, wall_fn=tim
     return Poller(mem=rec, clock=rec.clock, wall_clock=rec.wall_clock)
 
 
-def make_engine(cfg, mem=None, log=_log):
+def make_engine(cfg: Config, mem: Any = None, log: Callable[[str], None] = _log) -> Engine:
     from .engine import Engine
     from .mem import make_memory
 

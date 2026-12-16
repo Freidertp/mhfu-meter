@@ -1,19 +1,21 @@
 from __future__ import annotations
 
+from typing import Any
+
 ROWS = 2
 
 
-def clamp_off(off, total, rows):
+def clamp_off(off: float | None, total: int, rows: int) -> int:
     return max(0, min(int(off or 0), max(0, total - rows)))
 
 
-def page_label(off, total, rows):
+def page_label(off: int, total: int, rows: int) -> str:
     if total <= 0:
         return "0"
-    return "%d-%d of %d" % (off + 1, min(total, off + rows), total)
+    return f"{off + 1}-{min(total, off + rows)} of {total}"
 
 
-def session_line(table):
+def session_line(table: dict[str, Any] | None) -> tuple[int, Any, Any, int] | None:
     if not table or not table.get("quests"):
         return None
     rows = table.get("rows") or []
