@@ -4,6 +4,7 @@ import ctypes
 import ctypes.util
 import sys
 from pathlib import Path
+from typing import Any
 
 FR_PRIVATE = 0x10
 _EXTS = {".ttf", ".otf", ".ttc"}
@@ -18,21 +19,22 @@ def _font_dir() -> Path:
 
 
 FONT_DIR = _font_dir()
-_done = []
+_WinDLL: Any = getattr(ctypes, "WinDLL", None)
+_done: list[bool] = []
 
 
-def font_files():
+def font_files() -> list[Path]:
     try:
         return sorted(p for p in FONT_DIR.iterdir() if p.suffix.lower() in _EXTS and p.is_file())
     except OSError:
         return []
 
 
-def _load_gdi32():
-    return ctypes.WinDLL("gdi32")
+def _load_gdi32() -> Any:
+    return _WinDLL("gdi32")
 
 
-def _register_windows(gdi32):
+def _register_windows(gdi32: Any) -> bool:
     g = gdi32 if gdi32 is not None else _load_gdi32()
     fn = g.AddFontResourceExW
     try:
@@ -47,7 +49,7 @@ def _register_windows(gdi32):
     return added > 0
 
 
-def register(platform=None, gdi32=None):
+def register(platform: str | None = None, gdi32: Any = None) -> bool:
     if _done:
         return _done[0]
     ok = False

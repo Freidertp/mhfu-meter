@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TypeGuard
 
 from .. import paths
 
@@ -10,53 +13,61 @@ DRAG_THRESHOLD = 4.0
 STATE_VERSION = 1
 
 
-def state_path(env=None) -> Path:
+def state_path(env: Mapping[str, str] | None = None) -> Path:
     return paths.state_dir(env) / "position.json"
 
 
-def anchor_to_topleft(anchor, margin_x, margin_y, mon_w, mon_h, win_w, win_h):
+def anchor_to_topleft(
+    anchor: str, margin_x: float, margin_y: float, mon_w: float, mon_h: float, win_w: float, win_h: float
+) -> tuple[int, int]:
     vert, _, horiz = str(anchor).partition("-")
     x = margin_x if horiz == "left" else mon_w - win_w - margin_x
     y = margin_y if vert == "top" else mon_h - win_h - margin_y
     return round(x), round(y)
 
 
-def clamp(x, y, mon_w, mon_h, win_w, win_h):
+def clamp(x: float, y: float, mon_w: float, mon_h: float, win_w: float, win_h: float) -> tuple[int, int]:
     mx = max(0, mon_w - win_w)
     my = max(0, mon_h - win_h)
     return int(min(max(x, 0), mx)), int(min(max(y, 0), my))
 
 
-def exceeds_threshold(dx, dy, threshold=DRAG_THRESHOLD) -> bool:
+def exceeds_threshold(dx: float, dy: float, threshold: float = DRAG_THRESHOLD) -> bool:
     return dx * dx + dy * dy > threshold * threshold
 
 
 class DragSession:
-    def __init__(self, threshold=DRAG_THRESHOLD):
+    def __init__(self, threshold: float = DRAG_THRESHOLD) -> None:
         self.threshold = threshold
         self.dragging = False
 
-    def update(self, off_x, off_y, cur_x, cur_y, bounds):
+    def update(
+        self, off_x: float, off_y: float, cur_x: float, cur_y: float, bounds: Sequence[float]
+    ) -> tuple[int, int] | None:
         if not self.dragging:
             if not exceeds_threshold(off_x, off_y, self.threshold):
                 return None
             self.dragging = True
-        return clamp(cur_x + round(off_x), cur_y + round(off_y), *bounds)
+        return clamp(cur_x + round(off_x), cur_y + round(off_y), bounds[0], bounds[1], bounds[2], bounds[3])
 
     def end(self) -> str:
         return "drag" if self.dragging else "click"
 
 
-def _valid_xy(v):
+def _coordinate_ok(n: object) -> TypeGuard[int | float]:
+    return isinstance(n, (int, float)) and not isinstance(n, bool) and n == n and abs(n) <= 1e6
+
+
+def _valid_xy(v: object) -> tuple[int, int] | None:
     if not isinstance(v, dict):
         return None
     x, y = v.get("x"), v.get("y")
-    if any(isinstance(n, bool) or not isinstance(n, (int, float)) or n != n or abs(n) > 1e6 for n in (x, y)):
+    if not _coordinate_ok(x) or not _coordinate_ok(y):
         return None
     return round(x), round(y)
 
 
-def _read(path):
+def _read(path: str | Path) -> dict[str, tuple[int, int]]:
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
@@ -65,7 +76,7 @@ def _read(path):
     mons = data.get("monitors") if isinstance(data, dict) else None
     if not isinstance(mons, dict):
         return {}
-    out = {}
+    out: dict[str, tuple[int, int]] = {}
     for k, v in mons.items():
         xy = _valid_xy(v)
         if isinstance(k, str) and xy is not None:
@@ -73,13 +84,11 @@ def _read(path):
     return out
 
 
-def _write(path, mons):
+def _write(path: str | Path, mons: Mapping[str, tuple[int, int]]) -> None:
     path = Path(path)
     if not mons:
-        try:
+        with contextlib.suppress(FileNotFoundError):
             path.unlink()
-        except FileNotFoundError:
-            pass
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + f".tmp{os.getpid()}")
@@ -91,17 +100,15 @@ def _write(path, mons):
             os.fsync(f.fileno())
         os.replace(tmp, path)
     finally:
-        try:
+        with contextlib.suppress(FileNotFoundError):
             tmp.unlink()
-        except FileNotFoundError:
-            pass
 
 
-def load_position(monitor, path=None):
+def load_position(monitor: str | None, path: str | Path | None = None) -> tuple[int, int] | None:
     return _read(path or state_path()).get(monitor or "")
 
 
-def save_position(monitor, x, y, path=None) -> bool:
+def save_position(monitor: str | None, x: float, y: float, path: str | Path | None = None) -> bool:
     path = path or state_path()
     mons = _read(path)
     mons[monitor or ""] = (round(x), round(y))
@@ -112,7 +119,7 @@ def save_position(monitor, x, y, path=None) -> bool:
         return False
 
 
-def clear_position(monitor, path=None) -> bool:
+def clear_position(monitor: str | None, path: str | Path | None = None) -> bool:
     path = path or state_path()
     mons = _read(path)
     mons.pop(monitor or "", None)
