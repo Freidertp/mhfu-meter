@@ -1319,6 +1319,56 @@ def best_delta(elapsed_s: object, history: object, species: Any) -> Json | None:
     return {"best_s": best, "delta_s": round(_num(elapsed_s) - best, 1)}
 
 
+def best_delta_excluding(
+    elapsed_s: object, history: object, species: Any, quest_id: object = None, started: object = None
+) -> Json | None:
+    runs = [
+        r
+        for r in _list(history)
+        if isinstance(r, dict)
+        and not (quest_id is not None and r.get("id") == quest_id)
+        and not (quest_id is None and started is not None and r.get("started") == started)
+    ]
+    return best_delta(elapsed_s, runs, species)
+
+
+def is_hunter_kind(kind: object) -> bool:
+    return kind in ("player", "comrade")
+
+
+def _row_is_hunter(r: Json, labels: object) -> bool:
+    return is_hunter_kind(r.get("kind") or _dict(_dict(labels).get(str(r.get("id")))).get("kind"))
+
+
+def hunters_first(rows: object, labels: object = None) -> Rows:
+    rs = [r for r in _list(rows) if isinstance(r, dict)]
+    out = [dict(r) for r in rs if _row_is_hunter(r, labels)] + [dict(r) for r in rs if not _row_is_hunter(r, labels)]
+    rank = 0
+    for r in out:
+        if _row_is_hunter(r, labels):
+            rank += 1
+            r["rank"] = rank
+        else:
+            r["rank"] = None
+    return out
+
+
+def quest_highlights(
+    rows: object, labels: object, stun_count: int, broken_count: int
+) -> list[tuple[str, float, str | None]]:
+    hunters = [r for r in _list(rows) if isinstance(r, dict) and _row_is_hunter(r, labels)]
+    items: list[tuple[str, float, str | None]] = []
+    if hunters:
+        b = max(hunters, key=lambda r: _num(r.get("max_hit")))
+        if _num(b.get("max_hit")) > 0:
+            items.append(("Biggest hit", _num(b.get("max_hit")), str(b.get("label") or "")))
+    if stun_count > 0:
+        items.append(("Stuns", float(stun_count), None))
+    if broken_count > 0:
+        items.append(("Parts broken", float(broken_count), None))
+    return items
+
+
 def fmt_num(n: object, style: str = "full") -> str:
     v = _num(n)
     try:

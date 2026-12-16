@@ -102,7 +102,11 @@ def render(cr: Any, state: dict[str, Any], width: float, opacity: float, draw: b
     elif not shown_live and status == "village" and view == "damage" and not drill:
         y = _idle_view(p, snap, state, cx, y)
     else:
-        if shown_live and not cx.saved and not drill and view not in views.NO_HP_MODES:
+        if drill and status == "quest" and not cx.saved and main:
+            y += p.hp_block(main[0], y, []) + 4
+        elif views.quest_summary(state, cx) and view == "damage":
+            pass
+        elif shown_live and not cx.saved and not drill and view not in views.NO_HP_MODES:
             for m in main[:2]:
                 y += p.hp_block(m, y, _bars(snap, m)) + 2
             if not main:
