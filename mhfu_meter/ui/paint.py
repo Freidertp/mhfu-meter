@@ -39,18 +39,6 @@ def use(theme: str | Theme | None) -> Theme:
     return t
 
 
-_D = _themes.Theme(name="_", label="_")
-FONT = _D.font
-BG, TXT, DIM, ACCENT = _D.bg, _D.txt, _D.dim, _D.accent
-RED, AMBER, GREEN, CYAN = _D.red, _D.amber, _D.green, _D.cyan
-SRC_COLORS = _D.src_colors
-OUTCOME_COLORS = _D.outcome_colors
-PAD = _D.pad
-ICON = _D.icon
-ICON_W = _D.icon_w
-TITLE_H = _D.title_h
-
-
 def fmt_time(s: Any) -> str:
     s = max(0, int(s or 0))
     return f"{s // 60:02d}:{s % 60:02d}"

@@ -406,9 +406,6 @@ class RecordingWriter:
         )
         _write_json_atomic(os.path.join(self.rec_dir, "meta.json"), meta)
 
-    def discard(self) -> None:
-        self._buf = []
-
 
 class RecordingReader:
     def __init__(self, rec_dir: str) -> None:

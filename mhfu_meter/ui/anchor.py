@@ -7,7 +7,6 @@ from .position import clamp
 
 DEFAULT_MARGIN = 12
 DEFAULT_REL = ("top-right", DEFAULT_MARGIN, DEFAULT_MARGIN)
-CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
 
 
 @dataclass(frozen=True)

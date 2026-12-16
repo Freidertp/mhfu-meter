@@ -41,7 +41,6 @@ GIF_PLAN = (
 SOCIAL_SIZE = (1280, 640)
 SOCIAL_BG = (0.075, 0.08, 0.095)
 TITLE = "MHFU Meter"
-TAGLINE = "Live damage meter for Monster Hunter Freedom Unite on PPSSPP"
 
 
 def framed(panel, w, h, scale):

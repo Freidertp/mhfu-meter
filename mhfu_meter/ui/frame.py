@@ -14,11 +14,7 @@ from .views import _my_player
 
 GAME_CLASS = "PPSSPPSDL"
 VIEWS = MODE_IDS
-VIEW_TITLES = uistate.MODE_TITLES
 REFRESH_MS = 200
-HISTORY_TTL_S = 6.0
-HISTORY_FETCH = 30
-MAX_SOURCE_ROWS = views.MAX_ROWS
 STATUS_TEXT = {
     "no_emulator": "PPSSPP not running",
     "no_game": "No game loaded",
