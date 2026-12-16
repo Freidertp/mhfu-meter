@@ -36,7 +36,7 @@ def dump():
 
 
 def kill_all():
-    subprocess.run(["taskkill", "/F", "/IM", "mhfu-meter.exe"], capture_output=True)
+    subprocess.run(["taskkill", "/F", "/IM", "mhfu-meter.exe"], check=False, capture_output=True)
     time.sleep(2)
 
 
@@ -67,9 +67,9 @@ def make_release(work, name, build_src, tag, tweak):
 
 
 def selftest(exe, rel):
-    r = subprocess.run([str(exe), "--update-selftest", str(rel)], timeout=300)
+    r = subprocess.run([str(exe), "--update-selftest", str(rel)], check=False, timeout=300)
     if r.returncode != 0:
-        fail("--update-selftest exited %d" % r.returncode)
+        fail(f"--update-selftest exited {r.returncode}")
 
 
 def wait_for(cond, what, timeout=180):
@@ -111,7 +111,7 @@ def main():
     print(f"update OK: installed v999999, backup {backups[0]}", flush=True)
     kill_all()
 
-    whoami = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "whoami.exe"
+    whoami = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "whoami.exe"
     rel_b = make_release(work, "relB", dist, "v1000000", lambda b: shutil.copyfile(whoami, b / "mhfu-meter.exe"))
     selftest(exe, rel_b)
     wait_for(lambda: not apply_json.exists() and 1000000 in state().get("bad", []), "rollback of v1000000")

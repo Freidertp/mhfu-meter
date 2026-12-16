@@ -253,7 +253,7 @@ def view_b(p: Painter, st: dict[str, Any], k: dict[str, Any], y: float) -> float
 
 def avoid_lines(bad: list[dict[str, Any]]) -> list[tuple[str, Tip]]:
     def rep(c: dict[str, Any], side: str) -> str:
-        return kitchen.pick(c)[0 if side == "l" else 2]
+        return str(kitchen.pick(c)[0 if side == "l" else 2])
 
     def names(c: dict[str, Any], side: str) -> list[str]:
         return c["left"] if side == "l" else c["right"]
@@ -301,7 +301,7 @@ def view_c(p: Painter, st: dict[str, Any], k: dict[str, Any], y: float) -> float
     x0 = K.pad + 4
     xr = p.W - K.pad - 4
     ew = max([effect_w(p, c, size) for c in shown] + [50])
-    c1 = 0
+    c1 = 0.0
     for c in shown:
         l, lm, _r, _rm = kitchen.pick(c)
         c1 = max(c1, p.measure(l, size) + tag_w(p, lm))

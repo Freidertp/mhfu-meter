@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..paint import K, lerp, round_rect
+from ..paint import K, lerp, round_rect, set_rgba
 from . import Theme
 from ._shared import add_stop
 
@@ -51,12 +51,12 @@ def _bar(
             cr = p.cr
             _clip_pill(p, x, y, w, h)
             cr.rectangle(x, y, fw, h)
-            cr.set_source_rgba(*color, K.bar_alpha_local if local else K.bar_alpha)
+            set_rgba(cr, color, K.bar_alpha_local if local else K.bar_alpha)
             cr.fill()
             cr.restore()
             if local:
                 round_rect(cr, x + 0.6, y + 0.6, w - 1.2, h - 1.2, r - 0.6)
-                cr.set_source_rgba(*lerp(color, K.ink, 0.25), 0.9)
+                set_rgba(cr, lerp(color, K.ink, 0.25), 0.9)
                 cr.set_line_width(1.2)
                 cr.stroke()
     if hover:
@@ -68,7 +68,7 @@ def _dur(p: Painter, x: float, y: float, w: float, h: float, frac: float) -> Non
         cr = p.cr
         _clip_pill(p, x, y, w, h)
         cr.rectangle(x + 8, y + h - 3, (w - 16) * frac, 2)
-        cr.set_source_rgba(*K.amber, 0.95)
+        set_rgba(cr, K.amber, 0.95)
         cr.fill()
         cr.restore()
 

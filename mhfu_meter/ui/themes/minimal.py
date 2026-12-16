@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..paint import K, round_rect
+from ..paint import K, round_rect, set_rgba
 from . import Theme
 from ._shared import no_chip
 
@@ -17,7 +17,7 @@ def _panel(p: Painter, w: float, h: float, opacity: float) -> None:
     cr = p.cr
     cr.set_operator(cairo.OPERATOR_SOURCE)
     round_rect(cr, 0, 0, w, h, K.radius)
-    cr.set_source_rgba(*K.bg, opacity)
+    set_rgba(cr, K.bg, opacity)
     cr.fill()
     cr.set_operator(cairo.OPERATOR_OVER)
     round_rect(cr, 0.5, 0.5, w - 1, h - 1, K.radius - 0.5)

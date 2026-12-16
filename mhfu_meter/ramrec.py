@@ -9,7 +9,7 @@ import zlib
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import IO, Any, Literal
+from typing import IO, Any, Literal, Protocol
 
 from . import addrs
 from .mem import MemoryBackend, MemoryBase
@@ -449,13 +449,17 @@ def _ptr_ok(ptr: int) -> bool:
     return addrs.PTR_MIN <= ptr < addrs.PTR_MAX and ptr % 4 == 0
 
 
+class FrameSink(Protocol):
+    def write_frame(self, fr: Frame) -> None: ...
+
+
 class RecordingMemory(MemoryBase):
     ENT_DUMP = 0x800
 
     def __init__(
         self,
         inner: MemoryBackend,
-        writer: RecordingWriter | None = None,
+        writer: FrameSink | None = None,
         image: SparseImage | None = None,
         dump_every_s: float = 0.5,
         time_fn: Callable[[], float] = time.monotonic,

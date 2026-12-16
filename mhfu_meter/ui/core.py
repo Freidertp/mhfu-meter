@@ -83,6 +83,7 @@ class MeterCore:
         self.ctl.expire_confirm()
         prev_status = st["snap"]["status"]
         h: float | None = None
+        snap: dict[str, Any] | None
         try:
             snap = sanitize(self.engine.snapshot())
             self.refresh_history(snap, prev_status)

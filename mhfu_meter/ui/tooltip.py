@@ -5,7 +5,7 @@ from typing import Any
 
 import cairo
 
-from .paint import K, Painter
+from .paint import K, Painter, set_rgba
 
 Tip = tuple[str, list[tuple[str, str]], str]
 
@@ -67,11 +67,11 @@ def paint_tip(p: Painter, tip: Tip, x: float = 0, y: float = 0) -> tuple[int, in
     cr.save()
     cr.set_operator(cairo.OPERATOR_SOURCE)
     cr.rectangle(x, y, w, h)
-    cr.set_source_rgba(*bg, K.tip_alpha)
+    set_rgba(cr, bg, K.tip_alpha)
     cr.fill()
     cr.restore()
     bc, ba = (K.tip_border, K.tip_border_alpha) if K.tip_border is not None else (K.ink, K.menu_border_alpha)
-    cr.set_source_rgba(*bc, ba)
+    set_rgba(cr, bc, ba)
     cr.set_line_width(1)
     cr.rectangle(x + 0.5, y + 0.5, w - 1, h - 1)
     cr.stroke()

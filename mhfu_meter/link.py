@@ -282,13 +282,16 @@ def frame_ok(fr: Frame) -> bool:
     if not (math.isfinite(fr.t) and math.isfinite(fr.wall)):
         return False
     for ev in fr.events:
-        k = ev[0]
-        if k == "read" or k == "dump":
+        if ev[0] == "read":
             addr = ev[1] & 0x3FFFFFFF
-            val = ev[3] if k == "read" else ev[2]
-            n = ev[2] if k == "read" else len(val)
-            if not (0 < n <= MAX_EVENT_N and addr >= RAM_LO and addr + n <= RAM_HI):
-                return False
+            n = ev[2]
+        elif ev[0] == "dump":
+            addr = ev[1] & 0x3FFFFFFF
+            n = len(ev[2])
+        else:
+            continue
+        if not (0 < n <= MAX_EVENT_N and addr >= RAM_LO and addr + n <= RAM_HI):
+            return False
     return True
 
 
@@ -300,14 +303,13 @@ class PeerPipeline:
     def push(self, fr: Frame) -> Sample | None:
         ok = self.mem.sender_ok
         for ev in fr.events:
-            k = ev[0]
-            if k == "attach":
+            if ev[0] == "attach":
                 ok = ev[1] == "ok"
-            elif k == "alive":
+            elif ev[0] == "alive":
                 ok = ok and ev[1]
-            elif k == "close":
+            elif ev[0] == "close":
                 ok = False
-            elif k == "read" and ev[3] is not None:
+            elif ev[0] == "read" and ev[3] is not None:
                 ok = True
         self.mem.sender_ok = ok
         self.mem.feed.q.append(fr)
