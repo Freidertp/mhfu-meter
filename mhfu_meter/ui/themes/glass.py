@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import cairo
 
-from ..paint import K, lerp, round_rect
+from ..paint import K, lerp, round_rect, set_rgba
 from . import Theme
 from ._shared import glossy, smoked_footer_sep, smoked_panel, smoked_titlebar
 
@@ -28,7 +28,7 @@ def _bar(
         if local:
             for i, al in enumerate((0.45, 0.18)):
                 round_rect(cr, x - i + 0.5, y - i + 0.5, w + 2 * i - 1, h + 2 * i - 1, r + i)
-                cr.set_source_rgba(*lerp(color, (1, 1, 1), 0.4), al)
+                set_rgba(cr, lerp(color, (1, 1, 1), 0.4), al)
                 cr.set_line_width(1)
                 cr.stroke()
     if hover:
@@ -54,7 +54,7 @@ def _hp_bar(p: Painter, x: float, y: float, w: float, h: float, pct: float, colo
         for i, al in enumerate((0.10, 0.06, 0.03)):
             d = i + 1
             round_rect(cr, x - d, y - d, min(w, w * pct / 100.0 + 2) + 2 * d - 2, h + 2 * d, r + d)
-            cr.set_source_rgba(*color, al)
+            set_rgba(cr, color, al)
             cr.fill()
     p.rect(x, y, w, h, (0, 0, 0), 0.55, r)
     p.rect(x, y, w, h, (0.5, 0.75, 1.0), 0.07, r)
@@ -71,7 +71,7 @@ def _chip(p: Painter, x: float, y: float, w: float, h: float, color: RGB) -> Non
     cr = p.cr
     p.rect(x, y, w, h, color, 0.16, h / 2.4)
     round_rect(cr, x + 0.5, y + 0.5, w - 1, h - 1, h / 2.4)
-    cr.set_source_rgba(*color, 0.55)
+    set_rgba(cr, color, 0.55)
     cr.set_line_width(1)
     cr.stroke()
 

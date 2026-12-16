@@ -267,7 +267,7 @@ class Tracker:
         out, self._finished = self._finished, []
         return out
 
-    def set_offline(self, status: str, t: float | None = None, cut: bool = False) -> None:
+    def set_offline(self, status: str | None, t: float | None = None, cut: bool = False) -> None:
         if self.q:
             if cut:
                 self.q.cut = True

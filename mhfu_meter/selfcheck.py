@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Any
 
 from . import oracle, paths
 from .config import Config, load_config
-from .engine import Engine, Memory, Poller
-from .mem import make_memory
+from .engine import Engine, Poller
+from .mem import MemoryBackend, make_memory
 from .ramrec import RecordingMemory, SparseImage
 
 if TYPE_CHECKING:
@@ -27,7 +27,7 @@ REPEAT_S = 10.0
 class SelfCheck:
     def __init__(
         self,
-        inner: Memory | None = None,
+        inner: MemoryBackend | None = None,
         interval: float = 2.0,
         log_path: str = DEFAULT_LOG,
         data_dir: str = DEFAULT_DATA,

@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import cairo
 
-from ..paint import K, lerp
+from ..paint import K, lerp, set_rgba
 from . import Theme
 
 if TYPE_CHECKING:
@@ -28,17 +28,17 @@ def draw_panel(p: Painter, w: float, h: float, opacity: float) -> None:
     a = min(1.0, opacity * 1.1 + 0.05)
     cr.set_operator(cairo.OPERATOR_SOURCE)
     _chamfer(cr, 0, 0, w, h)
-    cr.set_source_rgba(*K.bg, a)
+    set_rgba(cr, K.bg, a)
     cr.fill()
     cr.set_operator(cairo.OPERATOR_OVER)
     _chamfer(cr, 0.5, 0.5, w - 1, h - 1)
-    cr.set_source_rgba(*K.accent, 0.28)
+    set_rgba(cr, K.accent, 0.28)
     cr.set_line_width(1)
     cr.stroke()
     cr.move_to(0, 1)
     cr.line_to(w - CH, 1)
     cr.line_to(w - 0.5, CH + 0.5)
-    cr.set_source_rgba(*K.accent, 0.95)
+    set_rgba(cr, K.accent, 0.95)
     cr.set_line_width(2)
     cr.stroke()
 

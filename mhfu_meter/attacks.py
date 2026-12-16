@@ -91,8 +91,8 @@ TABLE: dict[str, dict[Any, str]] = {
 NO_POWER = "Item / other (no power)"
 
 
-def _lookup(weapon: str, motion: int, dtype: Any) -> str | None:
-    t = TABLE.get(weapon)
+def _lookup(weapon: str | None, motion: int, dtype: Any) -> str | None:
+    t = TABLE.get(weapon) if weapon else None
     if not t:
         return None
     if dtype is not None:
@@ -109,12 +109,12 @@ def _mot(motion: Any) -> int:
         return 0
 
 
-def is_known(weapon: str, motion: Any, dtype: Any = None) -> bool:
+def is_known(weapon: str | None, motion: Any, dtype: Any = None) -> bool:
     m = _mot(motion)
     return m == 0 or _lookup(weapon, m, dtype) is not None
 
 
-def attack_name(weapon: str, motion: Any, dtype: Any = None) -> str:
+def attack_name(weapon: str | None, motion: Any, dtype: Any = None) -> str:
     m = _mot(motion)
     if m == 0:
         return NO_POWER

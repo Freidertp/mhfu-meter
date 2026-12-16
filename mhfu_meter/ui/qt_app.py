@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from ..update.controller import Updater
     from .settings import UiSettings
+    from .uistate import Runner
 
 
 def _prepare_platform(env: MutableMapping[str, str] | None = None) -> None:
@@ -55,16 +56,15 @@ def screen_for_rect(
     return None
 
 
-def clipboard_runner(
-    text_fn: Callable[[str], object], image_fn: Callable[[bytes], object]
-) -> Callable[[Sequence[str], Any], None]:
-    def run(cmd: Sequence[str], data: Any) -> None:
+def clipboard_runner(text_fn: Callable[[str], object], image_fn: Callable[[bytes], object]) -> Runner:
+    def run(cmd: list[str], data: bytes) -> bool:
         if not cmd or cmd[0] != "wl-copy":
             raise FileNotFoundError(cmd[0] if cmd else "")
         if "--type" in cmd and "image/png" in cmd:
             image_fn(data)
         else:
             text_fn(data.decode("utf-8") if isinstance(data, (bytes, bytearray)) else str(data))
+        return True
 
     return run
 

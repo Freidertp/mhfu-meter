@@ -5,11 +5,11 @@ import sys
 import threading
 import time
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeGuard
+from typing import TYPE_CHECKING, Any, ClassVar, TypeGuard
 
 from . import addrs, kitchen, merge, questsync, weapons
 from .config import Config, load_config
-from .mem import make_memory
+from .mem import MemoryBackend, make_memory
 from .model import HunterS, MonsterS, NodeS, Sample
 from .store import Store
 from .tracker import Tracker
@@ -28,25 +28,6 @@ GAME_EVERY = 125
 IDLE_S = 1.0
 LOBBY_S = 0.125
 KITCHEN_EVERY = 8
-
-
-class Memory(Protocol):
-    @property
-    def fd(self) -> int | None: ...
-
-    def attach(self) -> str: ...
-
-    def alive(self) -> bool: ...
-
-    def check_game(self) -> str: ...
-
-    def close(self) -> None: ...
-
-    def read(self, addr: int, n: int) -> bytes | None: ...
-
-    def u32(self, addr: int) -> int | None: ...
-
-    def u8(self, addr: int) -> int | None: ...
 
 
 def _ptr_ok(p: int | None) -> TypeGuard[int]:
@@ -96,11 +77,11 @@ class Poller:
 
     def __init__(
         self,
-        mem: Memory | None = None,
+        mem: MemoryBackend | None = None,
         clock: Callable[[], float] = time.monotonic,
         wall_clock: Callable[[], float] = time.time,
     ) -> None:
-        self.mem: Memory = mem or make_memory()
+        self.mem: MemoryBackend = mem or make_memory()
         self.clock = clock
         self.wall_clock = wall_clock
         self.status = "no_emulator"
@@ -647,7 +628,8 @@ class Engine:
         for row in self.store.list(limit):
             if not row.get("partial"):
                 continue
-            span = row.get("span") if isinstance(row.get("span"), dict) else {}
+            raw_span = row.get("span")
+            span = raw_span if isinstance(raw_span, dict) else {}
             if (
                 max_age_s is not None
                 and isinstance(span.get("wall1"), (int, float))

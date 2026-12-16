@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Sequence
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from .. import analysis as A
 from .. import history, kitchen
@@ -15,6 +15,7 @@ from .paint import (
     fmt_time,
     fnum,
     hp_color,
+    set_rgba,
     src_color,
 )
 from .uistate import HISTORY_ROWS, MODE_TITLES, MODES, NO_SEGMENT_MODES, Action, State
@@ -288,7 +289,7 @@ def chips_row(p: Painter, st: State, cx: Ctx, live: bool, y: float) -> float:
         return 0
     h = 18
     right = p.W - K.pad
-    used = 0
+    used = 0.0
     placed: list[tuple[str, Any, float]] = []
     for text, color in chips:
         w = p.measure(text, 9.5, True) + 10
@@ -560,7 +561,7 @@ def _power(r: dict[str, Any]) -> str:
     return "/".join(str(m) for m in mots) if r.get("known") and mots else ""
 
 
-def view_attacks(p: Painter, st: State, cx: Ctx, y: float, src: str, ko_only: bool = False) -> float:
+def view_attacks(p: Painter, st: State, cx: Ctx, y: float, src: str | None, ko_only: bool = False) -> float:
     if not src:
         return y + p.message("No local player", y + 2)
     allr = cx.memo("attacks", lambda: A.attacks(cx.log, cx.seg, src), cx.seg, src) or []
@@ -627,7 +628,7 @@ def _view_ammo(
     y: float,
     rows: list[dict[str, Any]],
     allr: list[dict[str, Any]],
-    color: tuple[float, ...],
+    color: Sequence[float],
 ) -> Any:
     short = cx.short_cols
     cols = (52, 40) if short else (52, 40, 32, 32)
@@ -724,7 +725,7 @@ def view_parts(p: Painter, st: State, cx: Ctx, y: float) -> float:
     return y
 
 
-def view_part_who(p: Painter, st: State, cx: Ctx, y: float, key: str) -> float:
+def view_part_who(p: Painter, st: State, cx: Ctx, y: float, key: str | None) -> float:
     tbl = cx.memo("damage", lambda: A.damage_table(cx.log, cx.seg, cx.labels), cx.seg) or {"rows": []}
     out: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for r in tbl["rows"]:
@@ -852,7 +853,7 @@ def _ev_rows(p: Painter, y: float, evs: list[dict[str, Any]], cx: Ctx, rel: floa
     return y
 
 
-def view_taken_drill(p: Painter, st: State, cx: Ctx, y: float, src: str) -> float:
+def view_taken_drill(p: Painter, st: State, cx: Ctx, y: float, src: str | None) -> float:
     try:
         idx = int(str(src)[1:])
     except ValueError:
@@ -888,7 +889,7 @@ def view_carts(p: Painter, st: State, cx: Ctx, y: float) -> float:
     return y
 
 
-def view_cart_drill(p: Painter, st: State, cx: Ctx, y: float, idx: int) -> float:
+def view_cart_drill(p: Painter, st: State, cx: Ctx, y: float, idx: int | None) -> float:
     rows = cx.memo("carts", lambda: A.carts(cx.log, cx.labels)) or []
     if not isinstance(idx, int) or not 0 <= idx < len(rows):
         return y + p.message("No events", y + 2)
@@ -1101,7 +1102,7 @@ def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
         return _not_session(p, y)
     key = cx.seg_key()
     tl = cx.memo("timeline", lambda: A.timeline(cx.log, key, cx.labels), key) if key else None
-    if not tl or not tl["hp"]:
+    if not tl or not tl["hp"] or not key:
         return y + p.message("No timeline data", y + 2)
     W = p.W
     gx, gw = K.pad + 18, W - 2 * K.pad - 22
@@ -1148,7 +1149,7 @@ def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
             cr.line_to(*q)
         cr.line_to(pts[-1][0], y + h1 - 6)
         cr.close_path()
-        cr.set_source_rgba(*hp_color(tl["hp"][-1][1]), 0.14)
+        set_rgba(cr, hp_color(tl["hp"][-1][1]), 0.14)
         cr.fill()
         p.cumulative_line(pts, hp_color(max(15, tl["hp"][-1][1])), 0.95, 1.5)
     for ft in tl["faints"]:
@@ -1232,6 +1233,7 @@ def _hp_at(hp: list[Any], t: float) -> float:
 def view_hits(p: Painter, st: State, cx: Ctx, y: float, live: bool) -> float:
     snap = st["snap"]
     W = p.W
+    hits: list[dict[str, Any]]
     if cx.saved:
         hs = [h for h in _as_list(cx.log.get("hits")) if isinstance(h, dict) and not h.get("pre")][-HITS_ROWS:]
         hits = [
@@ -1318,9 +1320,9 @@ def view_compare(p: Painter, st: State, cx: Ctx, y: float) -> float:
     others = [k for k in players if k != a]
     if a is None or not others:
         return y + p.message("Needs two players", y + 2)
-    b = st.get("compare_with")
+    b = cast(str, st.get("compare_with"))
     if b not in others:
-        b = others[0]
+        b = cast(str, others[0])
         st["compare_with"] = b
     nxt = others[(others.index(b) + 1) % len(others)]
     rows = cx.memo("compare", lambda: A.compare(cx.log, cx.seg, a, b, cx.labels), cx.seg, a, b) or []

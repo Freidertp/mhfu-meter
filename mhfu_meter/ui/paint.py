@@ -12,7 +12,7 @@ from . import themes as _themes
 from .icons import draw_weapon
 
 if TYPE_CHECKING:
-    from .themes import Theme
+    from .themes import RGB, Theme
 
 Color = Sequence[float]
 Region = tuple[float, float, float, float, Any]
@@ -70,11 +70,11 @@ def fnum(v: Any, default: float = 0.0) -> float:
         return default
 
 
-def lerp(a: Color, b: Color, t: float) -> tuple[float, ...]:
-    return tuple(x + (y - x) * t for x, y in zip(a, b))
+def lerp(a: Color, b: Color, t: float) -> RGB:
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
 
 
-def hp_color(pct: float) -> Color:
+def hp_color(pct: float) -> RGB:
     stops = [(15, K.red), (35, K.amber), (60, K.green)]
     if pct <= stops[0][0]:
         return K.red

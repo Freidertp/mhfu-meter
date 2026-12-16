@@ -10,7 +10,8 @@ from . import addrs
 
 
 class MemoryBackend(Protocol):
-    fd: int | None
+    @property
+    def fd(self) -> int | None: ...
 
     def attach(self) -> str: ...
 
@@ -161,7 +162,7 @@ class PSPMemory(MemoryBase):
 LinuxShmMemory = PSPMemory
 
 
-def make_memory(platform: str | None = None) -> MemoryBase:
+def make_memory(platform: str | None = None) -> MemoryBackend:
     if (platform or sys.platform).startswith("win"):
         from .mem_win import WindowsMemory
 
