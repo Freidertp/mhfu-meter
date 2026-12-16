@@ -332,7 +332,7 @@ class FullHubTests(Mesh):
         lnk = L.Link(LinkConfig(listen=True, port=0, key="k", enabled=True, max_peers=1), log=QUIET)
         a, b = socket.socketpair()
         lnk._add_conn(L.Conn(lnk, a, b"A", {"name": "x", "mid": "a" * 16, "proto": 2}, ("127.0.0.1", 1)))
-        self.assertIsNone(lnk._gate({"mid": "a" * 16, "name": "y"}, ("127.0.0.2", 2)))
+        self.assertIsNone(lnk._gate({"mid": "a" * 16, "name": "y"}, ("192.0.2.2", 2)))
         self.assertEqual(lnk._gate({"mid": "b" * 16, "name": "x"}, ("127.0.0.1", 2)), L.full_message(1))
         self.assertEqual(lnk._gate({"mid": None, "name": "x"}, ("127.0.0.1", 2)), L.full_message(1))
         a.close()
