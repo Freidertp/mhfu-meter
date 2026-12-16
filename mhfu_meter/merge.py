@@ -3,11 +3,17 @@ from __future__ import annotations
 import bisect
 import statistics
 from collections import Counter, deque
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
+from typing import TYPE_CHECKING, Any
 
 from . import addrs
+from .model import HunterS, MonsterS, Sample
 from .names import is_large, species_name
 from .tracker import Tracker
+
+if TYPE_CHECKING:
+    from .config import Config
 
 FPS = addrs.FRAMES_PER_SEC
 MAX_WAIT_S = 3.0
@@ -24,56 +30,57 @@ DIVERGE_HP = 0.15
 DIVERGE_S = 6.0
 
 
-def _delta(new, old):
+def _delta(new: Sequence[int], old: Sequence[int] | None) -> list[int]:
     if old is None:
         return [0, 0, 0, 0]
-    out = []
-    for a, b in zip(new, old):
+    out: list[int] = []
+    for a, b in zip(new, old, strict=False):
         d = (a - b) & 0xFFFF
         out.append(d if d < 0x8000 else 0)
     return out
 
 
-def _pend_growth(new, old):
+def _pend_growth(new: Sequence[int], old: Sequence[int] | None) -> int:
     if old is None:
         return 0
-    return sum(max(0, a - b) for a, b in zip(new, old))
+    return sum(max(0, a - b) for a, b in zip(new, old, strict=False))
 
 
 class Aligner:
-    def __init__(self):
-        self.ql = deque(maxlen=Q_WINDOW)
-        self.qp = deque(maxlen=Q_WINDOW)
-        self.last_l = self.last_p = None
-        self.offset = None
-        self.spread = None
+    def __init__(self) -> None:
+        self.ql: deque[float] = deque(maxlen=Q_WINDOW)
+        self.qp: deque[float] = deque(maxlen=Q_WINDOW)
+        self.last_l: int | None = None
+        self.last_p: int | None = None
+        self.offset: float | None = None
+        self.spread: float | None = None
 
-    def _q(self, dq, s, last):
+    def _q(self, dq: deque[float], s: Sample, last: int | None) -> int | None:
         if s.overlay != addrs.OVERLAY_QUEST or s.timer <= 0 or s.timer == last:
             return s.timer if s.overlay == addrs.OVERLAY_QUEST else None
         if last is not None:
             dq.append(s.t + s.timer / FPS)
         return s.timer
 
-    def local(self, s):
+    def local(self, s: Sample) -> None:
         self.last_l = self._q(self.ql, s, self.last_l)
         self._update()
 
-    def peer(self, s):
+    def peer(self, s: Sample) -> None:
         self.last_p = self._q(self.qp, s, self.last_p)
         self._update()
 
-    def _update(self):
+    def _update(self) -> None:
         if len(self.ql) < Q_MIN or len(self.qp) < Q_MIN:
             return
         self.offset = statistics.median(self.ql) - statistics.median(self.qp)
         self.spread = max(_iqr(self.ql), _iqr(self.qp))
 
 
-def _iqr(v):
-    v = sorted(v)
-    n = len(v)
-    return v[(3 * n) // 4] - v[n // 4] if n >= 4 else 0.0
+def _iqr(v: Iterable[float]) -> float:
+    ordered = sorted(v)
+    n = len(ordered)
+    return ordered[(3 * n) // 4] - ordered[n // 4] if n >= 4 else 0.0
 
 
 class _VMon:
@@ -96,41 +103,45 @@ class _VMon:
         "vacc",
     )
 
-    def __init__(self, acc):
+    def __init__(self, acc: Sequence[int]) -> None:
         self.vacc = list(acc)
-        self.la = self.lp = self.lpend = self.ppend = None
-        self.lown = self.pown = None
-        self.src = None
-        self.lhp = self.php = None
+        self.la: list[int] | None = None
+        self.lp: list[int] | None = None
+        self.lpend: list[int] | None = None
+        self.ppend: list[int] | None = None
+        self.lown: int | None = None
+        self.pown: int | None = None
+        self.src: str | None = None
+        self.lhp: int | None = None
+        self.php: int | None = None
         self.deficit = 0
         self.def_until = -1e9
-        self.hp = None
-        self.peer_ptr = None
-        self.div_since = None
+        self.hp: int | None = None
+        self.peer_ptr: int | None = None
+        self.div_since: float | None = None
         self.bad = False
 
 
 class LinkMerger:
-    def __init__(self, cfg, log=None):
+    def __init__(self, cfg: Config, log: Callable[[str], None] | None = None) -> None:
         self.tracker = Tracker(cfg)
-        self.log = log or (lambda m: None)
-        self.q = deque()
-        self.peer_t = []
-        self.peer_s = []
-        self.peer_gen = None
+        self.log: Callable[[str], None] = log or (lambda m: None)
+        self.q: deque[tuple[float, Sample | None, str | None]] = deque()
+        self.peer_t: list[float] = []
+        self.peer_s: list[Sample] = []
+        self.peer_gen: int | None = None
         self.last_arrival = -1e9
         self.al = Aligner()
-        self.vm = {}
-        self.peer_lp = {}
-        self.quest_id = None
+        self.vm: dict[tuple[int, int, int], _VMon] = {}
+        self.quest_id: str | None = None
         self.stats = self._new_stats()
         self.connected = False
-        self.peer_name = None
-        self._logged = set()
-        self.done_info = {}
+        self.peer_name: str | None = None
+        self._logged: set[str] = set()
+        self.done_info: dict[str, dict[str, Any]] = {}
 
     @staticmethod
-    def _new_stats():
+    def _new_stats() -> dict[str, Any]:
         return {
             "samples": 0,
             "with_peer": 0,
@@ -143,7 +154,7 @@ class LinkMerger:
             "peer_names": set(),
         }
 
-    def _quest_check(self):
+    def _quest_check(self) -> None:
         q = self.tracker.q
         qid = q.id if q is not None else None
         if qid != self.quest_id:
@@ -153,22 +164,21 @@ class LinkMerger:
                 self.stats = self._new_stats()
                 self._logged = set()
 
-    def _note(self, reason, quiet=0):
+    def _note(self, reason: str, quiet: int = 0) -> None:
         self.stats["reasons"][reason] += 1
         if reason not in self._logged and self.stats["reasons"][reason] > quiet:
             self._logged.add(reason)
             self.log(f"merge: {reason}")
 
-    def set_connected(self, up, peer_name=None):
+    def set_connected(self, up: bool, peer_name: str | None = None) -> None:
         self.connected = up
         if peer_name:
             self.peer_name = peer_name
 
-    def add_peer(self, gen, s, now):
+    def add_peer(self, gen: int | None, s: Sample | None, now: float) -> None:
         if gen != self.peer_gen:
             self.peer_gen = gen
             self.peer_t, self.peer_s = [], []
-            self.peer_lp = {}
             self.al = Aligner()
             for v in self.vm.values():
                 v.lp = v.ppend = v.pown = v.php = None
@@ -189,12 +199,12 @@ class LinkMerger:
             del self.peer_t[:k]
             del self.peer_s[:k]
 
-    def push_local(self, t, s, status=None):
+    def push_local(self, t: float, s: Sample | None, status: str | None = None) -> None:
         self.q.append((t, s, status))
         if s is not None:
             self.al.local(s)
 
-    def pump(self, now, flush=False):
+    def pump(self, now: float, flush: bool = False) -> None:
         while self.q:
             t, s, status = self.q[0]
             if not flush and s is not None and self._wait(t, s, now):
@@ -210,14 +220,14 @@ class LinkMerger:
                     self.done_info[rec["id"]] = self.info()
             self._quest_check()
 
-    def finish(self, now, status="no_emulator", cut=False):
+    def finish(self, now: float, status: str = "no_emulator", cut: bool = False) -> None:
         self.pump(now, flush=True)
         fin = len(self.tracker._finished)
         self.tracker.set_offline(self.tracker.offline or status, None, cut=cut)
         for rec in self.tracker._finished[fin:]:
             self.done_info[rec["id"]] = self.info()
 
-    def _wait(self, t, s, now):
+    def _wait(self, t: float, s: Sample, now: float) -> bool:
         if not self.connected or s.overlay != addrs.OVERLAY_QUEST:
             return False
         if now - t >= MAX_WAIT_S or now - self.last_arrival > PEER_LIVE_S:
@@ -226,7 +236,7 @@ class LinkMerger:
             return True
         return not (self.peer_t and self.peer_t[-1] + self.al.offset >= t)
 
-    def _peer_at(self, t):
+    def _peer_at(self, t: float) -> Sample | None:
         if self.al.offset is None or not self.peer_t:
             return None
         if self.al.spread is not None and self.al.spread > SPREAD_MAX_S:
@@ -238,13 +248,13 @@ class LinkMerger:
         return self.peer_s[k]
 
     @staticmethod
-    def _players(hs):
+    def _players(hs: Iterable[HunterS]) -> list[HunterS]:
         return [h for h in hs if h.vtable == addrs.HUNTER_VTABLE]
 
-    def _hunter_map(self, s, p):
+    def _hunter_map(self, s: Sample, p: Sample) -> dict[int, int] | None:
         loc = {h.index: h for h in s.hunters}
         by_name = {h.name: h.index for h in s.hunters if h.name}
-        out = {}
+        out: dict[int, int] = {}
         for h in p.hunters:
             if h.name and h.name in by_name:
                 out[h.index] = by_name[h.name]
@@ -258,7 +268,7 @@ class LinkMerger:
             return None
         return out
 
-    def _pair(self, m, v, p):
+    def _pair(self, m: MonsterS, v: _VMon, p: Sample) -> MonsterS | None:
         cands = [pm for pm in p.monsters if pm.species == m.species and pm.max_hp == m.max_hp]
         if not cands:
             return None
@@ -272,17 +282,15 @@ class LinkMerger:
         v.peer_ptr = pm.ptr
         return pm
 
-    def merge(self, s):
+    def merge(self, s: Sample) -> Sample:
         if s.overlay != addrs.OVERLAY_QUEST or not s.monsters:
             return s
         st = self.stats
         st["samples"] += 1
         p = self._peer_at(s.t) if self.connected else None
-        hmap = None
+        hmap: dict[int, int] | None = None
         if p is not None and s.wall and p.wall and abs(s.wall - p.wall) > WALL_TOL_S:
-            self._note(
-                "the partner's stream is from another time (clocks %.0f s apart); not merged" % (s.wall - p.wall)
-            )
+            self._note(f"the partner's stream is from another time (clocks {s.wall - p.wall:.0f} s apart); not merged")
             p = None
         if p is not None:
             hmap = self._hunter_map(s, p)
@@ -303,7 +311,7 @@ class LinkMerger:
                 quiet=250,
             )
         lptr = {h.index: h.ptr for h in s.hunters}
-        mons = []
+        mons: list[MonsterS] = []
         changed = False
         for m in s.monsters:
             if not is_large(m.species):
@@ -335,7 +343,7 @@ class LinkMerger:
                 dl = [0, 0, 0, 0]
             v.la, v.lpend, v.lown, v.lhp = list(m.acc), list(m.pending), m.owned, m.hp
             dp = [0, 0, 0, 0]
-            if pm is not None:
+            if pm is not None and hmap is not None:
                 pacc = [0, 0, 0, 0]
                 for i, a in enumerate(pm.acc[:4]):
                     j = hmap.get(i, i)
@@ -347,8 +355,9 @@ class LinkMerger:
                     self._note("the partner's acc[] jumped when it took the monster over; jump ignored")
                     dp = [0, 0, 0, 0]
                 v.lp, v.ppend, v.pown, v.php = pacc, list(pm.pending), pm.owned, pm.hp
-            src = "P" if (not m.owned and pm is not None and pm.owned) else "L"
-            src_hp = pm.hp if src == "P" else m.hp
+            peer_wins = pm is not None and hmap is not None and not m.owned and bool(pm.owned)
+            src = "P" if peer_wins else "L"
+            src_hp = pm.hp if pm is not None and src == "P" else m.hp
             if src != v.src and v.src is not None and v.hp is not None:
                 v.deficit = max(0, src_hp - v.hp)
                 v.def_until = s.t + HOLD_S
@@ -356,16 +365,16 @@ class LinkMerger:
                 php, ppend = prev[src]
                 if php is not None and src_hp < php:
                     x = php - src_hp
-                    dm = pm.defmult if src == "P" else m.defmult
+                    dm = pm.defmult if pm is not None and src == "P" else m.defmult
                     own = sum(max(1, int(a * dm)) for a in (ppend or ()) if a > 0)
                     v.deficit -= min(max(0, x - own), v.deficit)
                 if v.deficit > 0 and s.t > v.def_until:
-                    self._note("HP of the two consoles did not converge after a switch (%d HP)" % v.deficit)
+                    self._note(f"HP of the two consoles did not converge after a switch ({v.deficit} HP)")
                     v.deficit = 0
             v.src = src
             d = dp if src == "P" else dl
             v.vacc = [(a + b) & 0xFFFF for a, b in zip(v.vacc, d)]
-            if src == "P":
+            if pm is not None and hmap is not None and src == "P":
                 st["peer_src"] += 1
                 node = pm.node
                 if node is not None and node.owner_class == 0:
@@ -403,11 +412,11 @@ class LinkMerger:
             mons.append(mm)
         return replace(s, monsters=mons) if changed else s
 
-    def active(self):
+    def active(self) -> bool:
         st = self.stats
         return bool(self.connected and self.tracker.q is not None and st["with_peer"] > 0 and not st["failed"])
 
-    def info(self):
+    def info(self) -> dict[str, Any]:
         st = self.stats
         return {
             "samples": st["samples"],
@@ -423,11 +432,11 @@ class LinkMerger:
         }
 
 
-def check_record(rec):
+def check_record(rec: dict[str, Any]) -> tuple[bool, bool, dict[str, Any]]:
     log = rec.get("log") or {}
     mons = log.get("monsters") or {}
     hits = log.get("hits") or []
-    per = {}
+    per: dict[Any, dict[str, int]] = {}
     for h in hits:
         k = h.get("m")
         e = per.setdefault(k, {"sum": 0, "est": 0, "players": 0})
