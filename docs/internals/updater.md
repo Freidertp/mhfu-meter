@@ -2,14 +2,15 @@
 
 Code: `mhfu_meter/version.py`, `mhfu_meter/update/github.py`, `update/install.py`, `update/controller.py`; exe entry point
 `packaging/windows/meter_main.py`; CI `.github/workflows/windows-build.yml`; smoke test `packaging/windows/update_smoke.py`;
-tests `tests/test_update.py`. User-facing description: [../windows.md](../windows.md).
+tests `test_update`. User-facing description: [../windows.md](../windows.md).
 
 The updater exists only in the packaged Windows build. Linux and source checkouts never update themselves.
 
 ## Versions and tags
 
-* The release number is the GitHub Actions run number of the Windows build workflow. CI writes
-  `mhfu_meter/_version.py` containing `BUILD = <run number>` (the file is git-ignored) before building.
+* The release number is the GitHub Actions run number of the Windows build workflow plus 10 (`RELEASE_OFFSET`: builds up
+  to v10 predate this repository). CI writes `mhfu_meter/_version.py` containing `BUILD = <number>` (the file is
+  git-ignored) before building. `pyproject.toml` carries the same number. See [../release-process.md](../release-process.md).
 * The release tag is `v<BUILD>` (`v13`). `version.parse_tag` accepts only `v` plus a positive integer without leading
   zero (at most 9 digits); `dev`, `v0`, `v1.2` and `13` are rejected.
 * A checkout without `_version.py` has `BUILD = None`, tag `dev`, and never updates. `is_newer(candidate, current)` is
@@ -24,14 +25,15 @@ the meter.
 
 ## Releases and assets
 
-On every green push to `main`, the workflow publishes release `v<run number>` with two assets:
+On every green push to `main`, the workflow publishes release `v<BUILD>` with two assets:
 
 | Asset | Content |
 |---|---|
 | `mhfu-meter-windows.zip` | The one-folder build, with a single top folder `mhfu-meter/` (`mhfu-meter.exe`, `_internal/`). |
 | `mhfu-meter-windows.zip.sha256` | `sha256sum` format: `<64 hex>  mhfu-meter-windows.zip`. |
 
-The release notes carry the commit and the SHA-256. The publish step skips a tag that already exists. A newer push
+The release notes carry the commit and the SHA-256 (see [../release-process.md](../release-process.md) for how the notes
+are produced). The publish step skips a tag that already exists. A newer push
 cancels a build still running (workflow `concurrency`), so releases go out in order.
 
 ## Check (`github.py`)
@@ -150,9 +152,8 @@ Trigger: push to `main` and manual dispatch. Runner `windows-latest`, Python 3.1
 uses the workflow's own `GITHUB_TOKEN`; no secret). Steps:
 
 1. Install `pyinstaller`, `PySide6-Essentials`, `pycairo`.
-2. Unit tests: `tests.test_mem_win tests.test_paths tests.test_stream tests.test_link tests.test_link_restart
-   tests.test_qt_host tests.test_update` (Qt offscreen).
-3. Write `mhfu_meter\_version.py` with the run number.
+2. Unit tests: the portable subset (Windows backend, paths, stream, live link, Qt host, updater) with Qt offscreen.
+3. Write `mhfu_meter\_version.py` with the release number (run number + 10).
 4. `pyinstaller packaging/windows/mhfu-meter.spec` (one-folder, windowed).
 5. Smoke test the Qt host headless (`python -m mhfu_meter.ui.qt_app --demo --text qt --seconds 3`).
 6. Smoke test the built exe: `mhfu-meter.exe --demo overlay` must still be running after 6 s and `meter.log` must contain
