@@ -58,6 +58,7 @@ TIMEOUT_S = 15.0
 HANDSHAKE_S = 8.0
 BACKOFF_S = (1.0, 2.0, 4.0, 8.0, 15.0, 30.0)
 RAM_LO, RAM_HI = addrs.RAM_BASE, addrs.RAM_BASE + 0x4000000
+SEND_RAM_HI = addrs.RAM_BASE + 0x2000000
 
 
 def _log(msg: str) -> None:
@@ -293,27 +294,28 @@ def frame_ok(fr: Frame) -> bool:
     return True
 
 
-def _event_in_ram(ev: Event) -> bool:
+def _event_in_ram(ev: Event, hi: int, any_miss: bool) -> bool:
     if ev[0] == "read":
         n = ev[2]
-        if n <= 0:
+        if n <= 0 or n > MAX_EVENT_N:
             return False
-        if ev[3] is None:
+        if ev[3] is None and any_miss:
             return True
     elif ev[0] == "dump":
         n = len(ev[2])
-        if n <= 0:
+        if n <= 0 or n > MAX_EVENT_N:
             return False
     else:
         return True
     addr = ev[1] & 0x3FFFFFFF
-    return addr >= RAM_LO and addr + n <= RAM_HI
+    return addr >= RAM_LO and addr + n <= hi
 
 
-def sanitize_frame(fr: Frame) -> Frame:
-    if all(_event_in_ram(ev) for ev in fr.events):
+def sanitize_frame(fr: Frame, send: bool = False) -> Frame:
+    hi, any_miss = (SEND_RAM_HI, False) if send else (RAM_HI, True)
+    if all(_event_in_ram(ev, hi, any_miss) for ev in fr.events):
         return fr
-    return Frame(fr.t, fr.wall, [ev for ev in fr.events if _event_in_ram(ev)], fr.attach_fd)
+    return Frame(fr.t, fr.wall, [ev for ev in fr.events if _event_in_ram(ev, hi, any_miss)], fr.attach_fd)
 
 
 class PeerPipeline:
@@ -371,7 +373,7 @@ class Conn:
             self.dropped += len(self.outq)
             self.outq.clear()
             self.gap = True
-        self.outq.append(sanitize_frame(fr))
+        self.outq.append(sanitize_frame(fr, send=True))
 
     def send_ctrl(self, t: int, body: bytes) -> None:
         if not self.closed.is_set() and len(body) <= MAX_MSG:

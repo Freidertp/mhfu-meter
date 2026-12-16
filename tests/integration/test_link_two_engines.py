@@ -305,6 +305,45 @@ class PeerPipelineTests(unittest.TestCase):
         self.assertEqual(out.attach_fd, [True])
         ok = Frame(1.0, 2.0, [("read", 0x09A05F10, 4, b"\1" * 4)])
         self.assertIs(L.sanitize_frame(ok), ok)
+        self.assertIs(L.sanitize_frame(ok, send=True), ok)
+        sent = L.sanitize_frame(fr, send=True)
+        self.assertEqual(
+            sent.events,
+            [
+                ("attach", "ok"),
+                ("read", 0x09A05F10, 4, b"\1" * 4),
+                ("dump", 0x09A00000, b"\3" * 8),
+                ("close",),
+            ],
+        )
+
+    def test_sent_frames_pass_the_old_receiver_check(self):
+        def old_frame_ok(fr):
+            for ev in fr.events:
+                if ev[0] == "read":
+                    addr, n = ev[1] & 0x3FFFFFFF, ev[2]
+                elif ev[0] == "dump":
+                    addr, n = ev[1] & 0x3FFFFFFF, len(ev[2])
+                else:
+                    continue
+                if not (0 < n <= L.MAX_EVENT_N and addr >= 0x08000000 and addr + n <= 0x0A000000):
+                    return False
+            return True
+
+        evs = [
+            ("read", 0x00000000, 4, None),
+            ("read", 0x09FFFFFC, 8, None),
+            ("read", 0x09FFFFFC, 8, b"\0" * 8),
+            ("read", 0x0A100000, 4, b"\0" * 4),
+            ("dump", 0x09FFFF00, b"\0" * 0x800),
+            ("read", 0x09A05F10, 0, None),
+            ("read", 0x89A05F10, 4, None),
+            ("read", 0x09A05F10, 4, b"\1" * 4),
+        ]
+        self.assertFalse(old_frame_ok(Frame(1.0, 2.0, evs)))
+        sent = L.sanitize_frame(Frame(1.0, 2.0, evs), send=True)
+        self.assertTrue(old_frame_ok(sent))
+        self.assertEqual(sent.events, [("read", 0x89A05F10, 4, None), ("read", 0x09A05F10, 4, b"\1" * 4)])
 
 
 class BadReadOverConnTests(unittest.TestCase):
@@ -342,7 +381,7 @@ class BadReadOverConnTests(unittest.TestCase):
         idle.push(Frame(1.0, 2.0, list(frames[5].events)))
         sent = [(e[0], e[1]) for e in idle.outq[-1].events]
         self.assertNotIn(("dump", top - 0x10), sent)
-        self.assertIn(("read", 0x00000010), sent)
+        self.assertNotIn(("read", 0x00000010), sent)
         c2.close()
         d2.close()
         conn.close("test done")

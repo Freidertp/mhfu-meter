@@ -113,8 +113,15 @@ are not meters (port scanners).
 ### Receiving (`Conn._reader`)
 
 * Inflate is capped at 16 MiB per chunk; the stream decoder's partial tail is capped at 4 MiB.
-* Each decoded frame must pass `frame_ok`: finite clocks; for every read/dump event `0 < n <= 0x10000` and the address
-  range inside PSP RAM (`RAM_BASE .. +32 MiB`). A violation closes the connection.
+* Each decoded frame must pass `frame_ok`: finite clocks and no read/dump event larger than `0x10000` bytes. A violation
+  closes the connection. Events that are legitimate but carry nothing usable (a read of `n <= 0`, an empty dump, a read
+  or dump with data outside PSP RAM `RAM_BASE .. +64 MiB`) are dropped from the frame (`sanitize_frame`); a read that
+  returned nothing is kept at any address. The replay falls back to the RAM image for a dropped read, as for any miss.
+* The sender applies the stricter check of v10 to v16 before a frame goes on the wire (`sanitize_frame(send=True)`):
+  every read/dump event, with or without data, must have `0 < n <= 0x10000` and lie inside `RAM_BASE .. +32 MiB`.
+  Those receivers close the connection on any other event ("frame outside the limits"). The sender records such
+  events itself: the poller reads at game pointers, which can be null or stale, and the entity dumps of `0x800` bytes
+  can run past the end of RAM. The local sink and the RAM recording keep the full frame.
 * Frames go to `PeerPipeline`: a `PeerMemory` (a `ReplayMemory` fed from a queue) under a real `Poller`. The stream may
   start anywhere; the sender's attach state is taken from its frames (reads mean attached; `close` means gone), the game
   id was already checked in the handshake. If the peer RAM image exceeds 2048 pages (8 MB) the pipeline is rebuilt.
