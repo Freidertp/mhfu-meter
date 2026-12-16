@@ -6,6 +6,24 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
+## [Unreleased]
+
+### Fixed
+
+- Updater: when Windows (Smart App Control or another App Control policy) blocked the restart of the freshly
+  installed meter, the update helper crashed with a traceback and the user thought the update had failed. The helper
+  now retries through the shell and, if that is blocked too, shows "MHFU Meter was updated to vN. Windows blocked the
+  automatic restart. Open MHFU Meter again." The update stays installed, a blocked restart does not count as a failed
+  start, and the next start you make finishes it. The meter logs "updated to vN" once after an update.
+- Live link: the connection dropped mid-quest with "frame outside the limits" when the partner's meter read at a
+  stale game pointer or dumped a block that ran past the end of RAM. The receiver now drops such events instead of
+  closing the connection, and the sender no longer sends them, so the meter links cleanly with v10 to v16 as well.
+- Live link: when the partner's stream stopped in the middle of a quest, a partner hit whose HP drop had not been seen
+  yet was counted a second time, so the merge check failed ("hits 2517 vs HP lost 2485") and the local result was
+  saved instead of the merged one.
+- "icon extraction failed:" was logged with no reason. It now always names the error, and says how to set `iso_path`
+  when no game ISO is found.
+
 ## [16]
 
 Release 15 was never published (its Windows build failed while writing these notes), so this is the first
