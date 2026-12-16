@@ -3,6 +3,10 @@ from __future__ import annotations
 import signal
 import sys
 import time
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from types import FrameType
 
 STATUS_TEXT = {
     "no_emulator": "PPSSPP not running",
@@ -12,13 +16,17 @@ STATUS_TEXT = {
 }
 
 
-def _mmss(s):
+class _SnapshotSource(Protocol):
+    def snapshot(self) -> dict[str, Any]: ...
+
+
+def _mmss(s: float) -> str:
     s = int(max(0, s))
     return f"{s // 60:02d}:{s % 60:02d}"
 
 
-def render(snap: dict) -> str:
-    out = []
+def render(snap: dict[str, Any]) -> str:
+    out: list[str] = []
     st = snap["status"]
     q = snap["quest"]
     if q is None:
@@ -40,11 +48,11 @@ def render(snap: dict) -> str:
     )
     out.append("")
     out.append(f"{'Source':<12}{'Damage':>8}{'%':>7}{'DPS':>8}{'Hits':>6}{'Max':>6}{'Avg':>7}")
-    for s in snap["sources"]:
-        out.append(
-            f"{(s['label'] + ('*' if s['local'] else '')):<12}{s['damage']:>8}{s['pct']:>7.1f}"
-            f"{s['dps']:>8.1f}{s['hits']:>6}{s['max_hit']:>6}{s['avg_hit']:>7.1f}"
-        )
+    out.extend(
+        f"{(s['label'] + ('*' if s['local'] else '')):<12}{s['damage']:>8}{s['pct']:>7.1f}"
+        f"{s['dps']:>8.1f}{s['hits']:>6}{s['max_hit']:>6}{s['avg_hit']:>7.1f}"
+        for s in snap["sources"]
+    )
     t = snap["totals"]
     out.append(f"{'Total':<12}{t['damage']:>8}{'':>7}{t['dps']:>8.1f}   combat {_mmss(t['combat_s'])}")
     out.append("")
@@ -56,14 +64,18 @@ def render(snap: dict) -> str:
     return "\n".join(out) + "\n"
 
 
-def run_text(engine, hz=5):
-    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+def _raise_interrupt(signum: int, frame: FrameType | None) -> None:
+    raise KeyboardInterrupt
+
+
+def run_text(engine: _SnapshotSource, hz: float = 5) -> int:
+    signal.signal(signal.SIGTERM, _raise_interrupt)
     w = sys.stdout
     w.write("\x1b[?25l\x1b[2J")
     try:
         while True:
             body = render(engine.snapshot())
-            w.write("\x1b[H" + "".join(l + "\x1b[K\n" for l in body.splitlines()) + "\x1b[J")
+            w.write("\x1b[H" + "".join(line + "\x1b[K\n" for line in body.splitlines()) + "\x1b[J")
             w.flush()
             time.sleep(1.0 / hz)
     except KeyboardInterrupt:

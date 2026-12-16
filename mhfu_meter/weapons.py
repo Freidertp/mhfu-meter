@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 WEAPON_KEYS = ("gs", "ls", "sns", "db", "hammer", "hh", "lance", "gl", "lbg", "hbg", "bow")
 WEAPON_NAMES = {
     "gs": "Great Sword",
@@ -14,7 +16,7 @@ WEAPON_NAMES = {
     "hbg": "Heavy Bowgun",
     "bow": "Bow",
 }
-RAW_TO_KEY: dict = {
+RAW_TO_KEY: dict[int, str] = {
     0: "gs",
     1: "hbg",
     2: "hammer",
@@ -29,12 +31,12 @@ RAW_TO_KEY: dict = {
 }
 
 
-def decode(raw) -> str | None:
+def decode(raw: Any) -> str | None:
     try:
         return RAW_TO_KEY.get(raw)
     except TypeError:
         return None
 
 
-def valid(key) -> bool:
+def valid(key: object) -> bool:
     return isinstance(key, str) and key in WEAPON_NAMES

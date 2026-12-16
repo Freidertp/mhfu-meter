@@ -4,6 +4,11 @@ import random
 import threading
 import time
 from datetime import datetime, timedelta
+from typing import Any
+
+Quest = dict[str, Any]
+Hit = dict[str, Any]
+Snapshot = dict[str, Any]
 
 ENDED_HOLD_S = 14.0
 VILLAGE_S = 6.0
@@ -40,13 +45,13 @@ _SOURCES = {
 }
 
 
-def _gen_quest(n):
+def _gen_quest(n: int) -> Quest:
     rnd = random.Random(1000 + n)
     targets = _TARGETS[n % len(_TARGETS)]
-    pools = [[name, sp, mhp] for name, sp, mhp in targets]
+    pools: list[list[Any]] = [[name, sp, mhp] for name, sp, mhp in targets]
     wp = _WPN[n % len(_WPN)]
     wpn = {"h0": wp[0], "h1": wp[1]}
-    hits = []
+    hits: list[Hit] = []
     nxt = {"h0": 1.0, "h1": 2.0}
     mean = {"h0": 2.0, "h1": 2.8}
     faint_t = 14.0 + rnd.random() * 8
@@ -152,9 +157,9 @@ def _gen_quest(n):
     return q
 
 
-def _gen_taken(q, rnd):
+def _gen_taken(q: Quest, rnd: random.Random) -> None:
     pools, ft = q["pools"], q["faint_t"]
-    evs = []
+    evs: list[dict[str, Any]] = []
     for h in (0, 1):
         t, hp = 9.0 + 3 * h + rnd.random() * 4, 100
         fainted = False
@@ -218,11 +223,11 @@ def _gen_taken(q, rnd):
     q["faint_log"] = fe[-8:]
 
 
-def _mkey(i):
+def _mkey(i: int) -> str:
     return f"{0x090C7AE0 + i * 0x4000:08x}#{i + 1}"
 
 
-def _log_hit(h, pools):
+def _log_hit(h: Hit) -> dict[str, Any]:
     pi = h["_pi"]
     src = h["source"]
     out = {
@@ -248,7 +253,7 @@ def _log_hit(h, pools):
     return out
 
 
-def _prep(q):
+def _prep(q: Quest) -> Quest:
     if "loghits" in q:
         return q
     pools = q["pools"]
@@ -256,8 +261,8 @@ def _prep(q):
     for h in q["hits"]:
         h["hpb"] = left[h["_pi"]]
         left[h["_pi"]] -= h["dmg"]
-    q["loghits"] = [_log_hit(h, pools) for h in q["hits"]]
-    curves = []
+    q["loghits"] = [_log_hit(h) for h in q["hits"]]
+    curves: list[list[list[float]]] = []
     for i, p in enumerate(pools):
         hp, pts, last = p[2], [[0.0, p[2]]], -1.0
         for h in q["hits"]:
@@ -270,7 +275,7 @@ def _prep(q):
         curves.append(pts)
     q["curves"] = curves
     t_end = q["duration"]
-    ev = []
+    ev: list[list[Any]] = []
     pool0 = pools[0]
     mid = (pool0[3] if len(pool0) > 3 else t_end) * 0.5
     for t, kind, detail, src in (
@@ -287,30 +292,30 @@ def _prep(q):
 
 
 class DemoEngine:
-    def __init__(self, fast=1.0, skip=0.0):
+    def __init__(self, fast: float = 1.0, skip: float = 0.0) -> None:
         self._skip = skip
         self._t0 = time.monotonic() - skip
         self._fast = fast
-        self._forced = None
+        self._forced: str | None = None
         self._lock = threading.Lock()
-        self._cache = {}
-        self._recs = {}
+        self._cache: dict[int, Quest] = {}
+        self._recs: dict[tuple[str, bool], dict[str, Any]] = {}
         self._wall0 = datetime.now()
 
-    def start(self):
+    def start(self) -> None:
         self._t0 = time.monotonic() - self._skip
         self._wall0 = datetime.now()
 
-    def stop(self):
+    def stop(self) -> None:
         pass
 
-    def force_status(self, status):
+    def force_status(self, status: str | None) -> None:
         if status is not None and status not in FORCEABLE:
             raise ValueError(status)
         with self._lock:
             self._forced = status
 
-    def snapshot(self):
+    def snapshot(self) -> Snapshot:
         with self._lock:
             forced = self._forced
         now = (time.monotonic() - self._t0) * self._fast
@@ -321,7 +326,7 @@ class DemoEngine:
             return self._empty("village")
         return self._quest_snapshot(n, t, ended=(phase == "ended"))
 
-    def _done(self):
+    def _done(self) -> int:
         now = (time.monotonic() - self._t0) * self._fast
         n, phase, _ = self._locate(now, self._forced)
         done = n + (1 if phase in ("ended", "village") else 0)
@@ -329,10 +334,10 @@ class DemoEngine:
             done = max(done, 1)
         return done
 
-    _PAST = ((60, "clear"), (61, "clear"), (62, "fail"), (63, "clear"))
+    _PAST: tuple[tuple[int, str], ...] = ((60, "clear"), (61, "clear"), (62, "fail"), (63, "clear"))
 
-    def _catalog(self):
-        out = []
+    def _catalog(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
         for n in range(self._done() - 1, -1, -1):
             q = self._quest(n)
             out.append(
@@ -362,28 +367,28 @@ class DemoEngine:
             )
         return out
 
-    def history(self, limit=20):
+    def history(self, limit: int = 20) -> list[dict[str, Any]]:
         return [self._summary(e) for e in self._catalog()][:limit]
 
-    def load_quest(self, quest_id):
+    def load_quest(self, quest_id: str) -> dict[str, Any]:
         for e in self._catalog():
             if e["id"] == quest_id:
                 return self._record(e)
         raise KeyError(quest_id)
 
-    def session(self):
+    def session(self) -> list[dict[str, Any]]:
         return [
             self._record(e)
             for e in reversed(self._catalog())
             if not e["old"] and e["id"] == self._qid(e["n"]) and e["when"] >= self._wall0
         ]
 
-    def _quest(self, n):
+    def _quest(self, n: int) -> Quest:
         if n not in self._cache:
             self._cache[n] = _prep(_gen_quest(n))
         return self._cache[n]
 
-    def _locate(self, now, forced):
+    def _locate(self, now: float, forced: str | None) -> tuple[int, str, float]:
         n, start = 0, 0.0
         while True:
             q = self._quest(n)
@@ -402,7 +407,7 @@ class DemoEngine:
             n += 1
 
     @staticmethod
-    def _empty(status):
+    def _empty(status: str) -> Snapshot:
         return {
             "status": status,
             "quest": None,
@@ -414,15 +419,15 @@ class DemoEngine:
             "log": None,
         }
 
-    def _log(self, q, t, outcome_dead):
+    def _log(self, q: Quest, t: float, outcome_dead: bool) -> dict[str, Any]:
         pools = q["pools"]
         hits = [h for h, raw in zip(q["loghits"], q["hits"]) if raw["t"] <= t]
-        mons = {}
+        mons: dict[str, dict[str, Any]] = {}
         active = next((i for i, p in enumerate(pools) if len(p) < 4 or p[3] > t), len(pools) - 1)
         for i, p in enumerate(pools):
             mine = [h for h in hits if h["m"] == _mkey(i) and not h["pre"]]
             dead = len(p) > 3 and p[3] <= t
-            rage = []
+            rage: list[list[Any]] = []
             if i == 0:
                 for a, b in q["enraged"]:
                     if a <= t:
@@ -493,7 +498,10 @@ class DemoEngine:
                 m["events"] = [e for e in q["events"] if e[0] <= t]
             mons[_mkey(i)] = m
         first = hits[0]["t"] if hits else 0.0
-        drawn = lambda f: round(max(0.0, min(t, q["duration"]) - first) * f, 1) if hits else 0.0
+
+        def drawn(f: float) -> float:
+            return round(max(0.0, min(t, q["duration"]) - first) * f, 1) if hits else 0.0
+
         hunters = {
             "0": {"weapon": q["weapons"]["h0"], "name": "Hunter", "local": True, "hp_max": 100, "drawn_s": drawn(0.72)},
             "1": {
@@ -504,13 +512,13 @@ class DemoEngine:
                 "drawn_s": drawn(0.55) if q["n"] % 3 != 2 else None,
             },
         }
-        taken = []
+        taken: list[dict[str, Any]] = []
         for e in q["taken"]:
             if e["t"] <= t:
                 d = {k: v for k, v in e.items() if k != "_pi"}
                 d["m"] = _mkey(e["_pi"])
                 taken.append(d)
-        faints = []
+        faints: list[dict[str, Any]] = []
         if t >= q["faint_t"]:
             fl = [{k: v for k, v in e.items() if k != "_pi"} | {"m": _mkey(e["_pi"])} for e in q["faint_log"]]
             faints.append(
@@ -518,11 +526,11 @@ class DemoEngine:
             )
         return {"v": 1, "hits": hits, "monsters": mons, "hunters": hunters, "taken": taken, "faints": faints}
 
-    def _quest_snapshot(self, n, t, ended):
+    def _quest_snapshot(self, n: int, t: float, ended: bool) -> Snapshot:
         q = self._quest(n)
         hits = [h for h in q["hits"] if h["t"] <= t]
-        dmg_by_pool = {}
-        stats = {}
+        dmg_by_pool: dict[int, int] = {}
+        stats: dict[str, dict[str, int]] = {}
         live_hits = [h for h in hits if not h.get("pre")]
         first = live_hits[0]["t"] if live_hits else 0.0
         end_t = min(t, q["duration"])
@@ -540,7 +548,7 @@ class DemoEngine:
                     s["max_hit"] = max(s["max_hit"], h["dmg"])
                 s["crits"] += 1 if h["crit"] == 1 else 0
         total = sum(s["damage"] for s in stats.values())
-        sources = []
+        sources: list[dict[str, Any]] = []
         for sid, s in sorted(stats.items(), key=lambda kv: -kv[1]["damage"]):
             kind, label, local = _SOURCES[sid]
             sources.append(
@@ -561,7 +569,7 @@ class DemoEngine:
                     "name": _NAMES.get(sid),
                 }
             )
-        monsters = []
+        monsters: list[dict[str, Any]] = []
         enraged = any(a <= t < b for a, b in q["enraged"])
         left = next((int(b - t) + 1 for a, b in q["enraged"] if a <= t < b), None)
         poisoned = any(h["source"] == "poison" and 0 <= t - h["t"] < 4 for h in q["hits"])
@@ -631,10 +639,10 @@ class DemoEngine:
             },
         }
 
-    def _qid(self, n):
+    def _qid(self, n: int) -> str:
         return (self._wall0 + timedelta(minutes=n)).strftime("%Y%m%d-%H%M%S")
 
-    def _summary(self, e):
+    def _summary(self, e: dict[str, Any]) -> dict[str, Any]:
         rec = self._record(e)
         return {
             k: rec[k]
@@ -651,7 +659,7 @@ class DemoEngine:
             )
         }
 
-    def _record(self, e):
+    def _record(self, e: dict[str, Any]) -> dict[str, Any]:
         key = (e["id"], e["old"])
         if key in self._recs:
             return self._recs[key]
@@ -713,7 +721,6 @@ class DemoEngine:
         }
         if e["old"]:
             rec.pop("log")
-            rec["target_species"] = rec["target_species"]
             for pl, lab in zip(rec["players"], ("You", "P2")):
                 pl.pop("name"), pl.pop("local")
                 pl["label"] = lab

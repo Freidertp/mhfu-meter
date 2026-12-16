@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import contextlib
+import ctypes
+import functools
 import json
 import os
 import shutil
@@ -9,9 +12,20 @@ import sys
 import tempfile
 import time
 import zipfile
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any, Literal, TypeVar, cast
 
 from .. import paths
+
+T = TypeVar("T")
+State = dict[str, Any]
+Plan = dict[str, Any]
+Outcome = Literal["failed", "installed", "rolled_back"]
+AliveFn = Callable[[int], bool]
+SleepFn = Callable[[float], object]
+ClockFn = Callable[[], float]
+SpawnFn = Callable[..., int]
 
 EXE = "mhfu-meter.exe"
 TOP = "mhfu-meter"
@@ -27,25 +41,27 @@ class InstallError(Exception):
     pass
 
 
-def _log(msg):
+def log(msg: str) -> None:
     print("mhfu-meter update: " + msg, file=sys.stderr, flush=True)
 
 
 class Dirs:
-    def __init__(self, local=None, env=None, platform=None):
+    def __init__(
+        self, local: str | Path | None = None, env: Mapping[str, str] | None = None, platform: str | None = None
+    ) -> None:
         self.local = Path(local) if local else paths.state_dir(env, platform).parent
         self.updates = self.local / "updates"
         self.versions = self.local / "versions"
         self.state_file = self.local / "state" / "update.json"
 
 
-def install_dir():
+def install_dir() -> Path | None:
     if not getattr(sys, "frozen", False):
         return None
     return Path(sys.executable).resolve().parent
 
 
-def load_state(d):
+def load_state(d: Dirs) -> State:
     try:
         with open(d.state_file, encoding="utf-8") as f:
             s = json.load(f)
@@ -63,7 +79,7 @@ def load_state(d):
     return s
 
 
-def save_state(d, s):
+def save_state(d: Dirs, s: State) -> bool:
     p = d.state_file
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -73,47 +89,42 @@ def save_state(d, s):
         _retry(lambda: os.replace(tmp, p))
         return True
     except OSError as e:
-        _log(f"cannot save state: {e}")
+        log(f"cannot save state: {e}")
         return False
 
 
-def mark_bad(d, build):
+def mark_bad(d: Dirs, build: int) -> None:
     s = load_state(d)
     if build not in s["bad"]:
         s["bad"] = sorted(s["bad"] + [build])
     save_state(d, s)
 
 
-def _retry(fn, tries=10, wait=0.5):
-    for i in range(tries):
+def _retry(fn: Callable[[], T], tries: int = 10, wait: float = 0.5) -> T:
+    for _ in range(tries - 1):
         try:
             return fn()
         except OSError:
-            if i == tries - 1:
-                raise
             time.sleep(wait)
+    return fn()
 
 
-def _rm_readonly(func, path, _exc):
-    try:
+def _rm_readonly(func: Callable[[str], object], path: str, _exc: object) -> None:
+    with contextlib.suppress(OSError):
         os.chmod(path, stat.S_IWRITE)
         func(path)
-    except OSError:
-        pass
 
 
-def rmtree(p):
+def rmtree(p: str | Path) -> None:
     p = Path(p)
     if p.is_dir() and not p.is_symlink():
         shutil.rmtree(p, onerror=_rm_readonly)
     elif p.exists() or p.is_symlink():
-        try:
+        with contextlib.suppress(OSError):
             p.unlink()
-        except OSError:
-            pass
 
 
-def _copy_item(src, dst):
+def _copy_item(src: Path, dst: Path) -> None:
     if src.is_dir():
         shutil.copytree(src, dst)
     else:
@@ -123,14 +134,14 @@ def _copy_item(src, dst):
 ITEMS = (EXE, "_internal")
 
 
-def build_items(folder):
+def build_items(folder: str | Path) -> list[str]:
     folder = Path(folder)
     if not (folder / EXE).is_file():
         raise InstallError(f"{folder} has no {EXE}")
     return [n for n in ITEMS if (folder / n).exists()]
 
 
-def writable(folder):
+def writable(folder: str | Path) -> bool:
     try:
         fd, tmp = tempfile.mkstemp(dir=str(folder), prefix=".mhfu-write-test-")
         os.close(fd)
@@ -140,7 +151,7 @@ def writable(folder):
         return False
 
 
-def safe_extract(zip_path, dest):
+def safe_extract(zip_path: str | Path, dest: str | Path) -> Path:
     dest = Path(dest)
     rmtree(dest)
     dest.mkdir(parents=True)
@@ -181,7 +192,7 @@ def safe_extract(zip_path, dest):
     return build
 
 
-def backup_running(install, d, tag):
+def backup_running(install: str | Path, d: Dirs, tag: str) -> Path:
     install = Path(install)
     d.versions.mkdir(parents=True, exist_ok=True)
     dst = d.versions / tag
@@ -199,7 +210,7 @@ def backup_running(install, d, tag):
     return dst
 
 
-def swap_in(install, src):
+def swap_in(install: str | Path, src: str | Path) -> None:
     install, src = Path(install), Path(src)
     names = build_items(src)
     old_names = build_items(install) if (install / EXE).is_file() else []
@@ -210,26 +221,23 @@ def swap_in(install, src):
     for n in names:
         _copy_item(src / n, new_tmp / n)
     old_tmp.mkdir()
-    moved_old, placed = [], []
+    moved_old: list[str] = []
+    placed: list[str] = []
     try:
         for n in sorted(set(names) | set(old_names)):
             if (install / n).exists():
-                _retry(lambda n=n: os.replace(install / n, old_tmp / n))
+                _retry(functools.partial(os.replace, install / n, old_tmp / n))
                 moved_old.append(n)
         for n in names:
-            _retry(lambda n=n: os.replace(new_tmp / n, install / n))
+            _retry(functools.partial(os.replace, new_tmp / n, install / n))
             placed.append(n)
     except OSError as e:
         for n in placed:
-            try:
+            with contextlib.suppress(OSError):
                 rmtree(install / n)
-            except OSError:
-                pass
         for n in moved_old:
-            try:
+            with contextlib.suppress(OSError):
                 os.replace(old_tmp / n, install / n)
-            except OSError:
-                pass
         rmtree(new_tmp)
         rmtree(old_tmp)
         raise InstallError(f"swap failed: {e}") from None
@@ -237,13 +245,11 @@ def swap_in(install, src):
     rmtree(old_tmp)
 
 
-def pid_alive(pid):
+def pid_alive(pid: Any) -> bool:
     if not isinstance(pid, int) or pid <= 0:
         return False
     if sys.platform.startswith("win"):
-        import ctypes
-
-        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32 = cast("Any", ctypes).WinDLL("kernel32", use_last_error=True)
         h = k32.OpenProcess(0x1000, False, pid)
         if not h:
             return False
@@ -261,7 +267,9 @@ def pid_alive(pid):
     return True
 
 
-def wait_exit(pid, timeout, alive=pid_alive, sleep=time.sleep, clock=time.monotonic):
+def wait_exit(
+    pid: int, timeout: float, alive: AliveFn = pid_alive, sleep: SleepFn = time.sleep, clock: ClockFn = time.monotonic
+) -> bool:
     end = clock() + timeout
     while alive(pid):
         if clock() >= end:
@@ -270,18 +278,18 @@ def wait_exit(pid, timeout, alive=pid_alive, sleep=time.sleep, clock=time.monoto
     return True
 
 
-def spawn(exe, args=(), cwd=None):
-    kw = {"cwd": str(cwd or Path(exe).parent), "close_fds": True}
+def spawn(exe: str | Path, args: Sequence[object] = (), cwd: str | Path | None = None) -> int:
+    kw: dict[str, Any] = {"cwd": str(cwd or Path(exe).parent), "close_fds": True}
     if sys.platform.startswith("win"):
         kw["creationflags"] = 0x00000008 | 0x00000200
     else:
         kw.update(
             start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
-    return subprocess.Popen([str(exe)] + [str(a) for a in args], **kw).pid
+    return subprocess.Popen([str(exe), *(str(a) for a in args)], **kw).pid
 
 
-def boot_start(d, build, pid, alive=pid_alive):
+def boot_start(d: Dirs, build: int, pid: int, alive: AliveFn = pid_alive) -> str:
     s = load_state(d)
     b = s["boot"]
     fails = 0
@@ -300,7 +308,7 @@ def boot_start(d, build, pid, alive=pid_alive):
     return "ok"
 
 
-def boot_healthy(d, pid):
+def boot_healthy(d: Dirs, pid: int) -> None:
     s = load_state(d)
     if s["boot"].get("pid") == pid and not s["boot"].get("healthy"):
         s["boot"]["healthy"] = True
@@ -308,12 +316,12 @@ def boot_healthy(d, pid):
         save_state(d, s)
 
 
-def is_healthy(d, pid):
+def is_healthy(d: Dirs, pid: int) -> bool:
     b = load_state(d)["boot"]
     return b.get("pid") == pid and bool(b.get("healthy"))
 
 
-def write_plan(d, plan):
+def write_plan(d: Dirs, plan: Plan) -> Path:
     d.updates.mkdir(parents=True, exist_ok=True)
     p = d.updates / "apply.json"
     with open(p, "w", encoding="utf-8") as f:
@@ -321,28 +329,28 @@ def write_plan(d, plan):
     return p
 
 
-def launch_apply(d, plan, helper_exe, spawn_fn=spawn):
+def launch_apply(d: Dirs, plan: Plan, helper_exe: str | Path, spawn_fn: SpawnFn = spawn) -> int:
     p = write_plan(d, plan)
     return spawn_fn(helper_exe, ["--apply-update", str(p)], cwd=Path(helper_exe).parent)
 
 
 def apply(
-    plan,
-    d,
+    plan: Plan,
+    d: Dirs,
     *,
-    spawn_fn=spawn,
-    alive=pid_alive,
-    healthy=None,
-    sleep=time.sleep,
-    clock=time.monotonic,
-    wait_old_s=WAIT_OLD_S,
-    watch_s=WATCH_S,
-    kill_fn=None,
-):
+    spawn_fn: SpawnFn = spawn,
+    alive: AliveFn = pid_alive,
+    healthy: AliveFn | None = None,
+    sleep: SleepFn = time.sleep,
+    clock: ClockFn = time.monotonic,
+    wait_old_s: float = WAIT_OLD_S,
+    watch_s: float = WATCH_S,
+    kill_fn: Callable[[int], object] | None = None,
+) -> Outcome:
     healthy = healthy or (lambda pid: is_healthy(d, pid))
     install = Path(plan["install"])
     if plan.get("wait_pid") and not wait_exit(plan["wait_pid"], wait_old_s, alive, sleep, clock):
-        _log("the old meter did not exit; update cancelled")
+        log("the old meter did not exit; update cancelled")
         return "failed"
     args = list(plan.get("args") or [])
     exe = install / EXE
@@ -351,7 +359,7 @@ def apply(
         try:
             swap_in(install, plan["new_dir"])
         except (InstallError, OSError) as e:
-            _log(f"install of v{new_build} failed: {e}")
+            log(f"install of v{new_build} failed: {e}")
             spawn_fn(exe, args)
             return "failed"
         s = load_state(d)
@@ -362,34 +370,42 @@ def apply(
             "t": time.time(),
         }
         save_state(d, s)
-        _log("installed v%d" % new_build)
+        log(f"installed v{new_build:d}")
         for _ in range(ATTEMPTS):
             pid = spawn_fn(exe, args)
             if _watch(pid, healthy, alive, sleep, clock, watch_s, kill_fn or kill):
                 rmtree(Path(plan["new_dir"]).parent)
                 return "installed"
-            _log("v%d exited during startup" % new_build)
+            log(f"v{new_build:d} exited during startup")
         bad = new_build
     else:
         bad = plan.get("bad_build")
-    prev = plan.get("prev_dir")
+    prev: Any = plan.get("prev_dir")
     if bad is not None:
         mark_bad(d, bad)
     try:
         swap_in(install, prev)
     except (InstallError, OSError, TypeError) as e:
-        _log(f"rollback failed: {e}")
+        log(f"rollback failed: {e}")
         return "failed"
     s = load_state(d)
     s["installed"] = {"build": plan.get("prev_build"), "t": time.time(), "rolled_back_from": bad}
     s["boot"] = {}
     save_state(d, s)
-    _log("rolled back to v{}".format(plan.get("prev_build")))
+    log(f"rolled back to v{plan.get('prev_build')}")
     spawn_fn(exe, args)
     return "rolled_back"
 
 
-def _watch(pid, healthy, alive, sleep, clock, watch_s, kill):
+def _watch(
+    pid: int,
+    healthy: AliveFn,
+    alive: AliveFn,
+    sleep: SleepFn,
+    clock: ClockFn,
+    watch_s: float,
+    kill: Callable[[int], object],
+) -> bool:
     end = clock() + watch_s
     while clock() < end:
         if healthy(pid):
@@ -403,33 +419,29 @@ def _watch(pid, healthy, alive, sleep, clock, watch_s, kill):
     return False
 
 
-def kill(pid):
-    try:
+def kill(pid: int) -> None:
+    with contextlib.suppress(OSError):
         os.kill(pid, 9 if not sys.platform.startswith("win") else 15)
-    except OSError:
-        pass
 
 
-def helper_main(plan_path, d=None):
+def helper_main(plan_path: str | Path, d: Dirs | None = None) -> int:
     d = d or Dirs()
     try:
         with open(plan_path, encoding="utf-8") as f:
             plan = json.load(f)
     except (OSError, ValueError) as e:
-        _log(f"bad plan: {e}")
+        log(f"bad plan: {e}")
         return 2
     if not isinstance(plan, dict) or not plan.get("install"):
-        _log("bad plan")
+        log("bad plan")
         return 2
     r = apply(plan, d)
-    try:
+    with contextlib.suppress(OSError):
         os.unlink(plan_path)
-    except OSError:
-        pass
     return 0 if r != "failed" else 1
 
 
-def rollback_plan(d, install, args=()):
+def rollback_plan(d: Dirs, install: str | Path, args: Sequence[str] = ()) -> Plan:
     s = load_state(d)
     inst = s["installed"]
     return {
