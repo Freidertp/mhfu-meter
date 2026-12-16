@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from typing import Any
 
 from .. import analysis as A
 from .. import kitchen
@@ -26,7 +27,7 @@ STATUS_TEXT = {
 DRILL_MODE = {"attacks": "damage", "part": "parts", "taken": "taken", "cart": "carts", "koattacks": "ko"}
 
 
-def sanitize(snap):
+def sanitize(snap: Any) -> dict[str, Any]:
     if not isinstance(snap, dict):
         raise TypeError("snapshot is not a dict")
     out = dict(snap)
@@ -39,7 +40,7 @@ def sanitize(snap):
     return out
 
 
-def _status_line(status, state):
+def _status_line(status: Any) -> str:
     if status in STATUS_TEXT:
         return STATUS_TEXT[status]
     if status == "village":
@@ -47,7 +48,7 @@ def _status_line(status, state):
     return str(status)
 
 
-def use_state_theme(state):
+def use_state_theme(state: dict[str, Any]) -> None:
     th = paint_mod.use(state.get("theme"))
     if state.get("font"):
         f = state["font"]
@@ -60,12 +61,11 @@ def use_state_theme(state):
         )
 
 
-def render(cr, state, width, opacity, draw=True):
+def render(cr: Any, state: dict[str, Any], width: float, opacity: float, draw: bool = True) -> float:
     uistate.ensure(state)
     use_state_theme(state)
     snap = state["snap"]
     status = snap["status"]
-    snap.get("quest") or {}
     p = Painter(cr, width, opacity, draw)
     p.hover = state.get("hover")
     p.ranks = bool(state.get("rank_numbers")) or K.force_ranks
@@ -103,7 +103,7 @@ def render(cr, state, width, opacity, draw=True):
                     p.icon(me["weapon"], lx - 2 - K.icon_w, 0, th, src_color(me.get("id")), 1.0)
             p.call("draw_hp_bar", K.pad, th + 1, width - 2 * K.pad, 3, pct, hp_color(pct), False)
         else:
-            p.text(_status_line(status, state), K.pad, 0, th, 11, False, K.dim, w=width - 2 * K.pad)
+            p.text(_status_line(status), K.pad, 0, th, 11, False, K.dim, w=width - 2 * K.pad)
         state["hdr_bottom"] = h
         state["regions"], state["menu_regions"], state["tips"], state["tip_rows"] = [], [], {}, {}
         state["_clipped"] = p.clipped
@@ -145,7 +145,7 @@ def render(cr, state, width, opacity, draw=True):
     return max(y + K.pad, bottom + K.pad)
 
 
-def _bars(snap, m):
+def _bars(snap: dict[str, Any], m: dict[str, Any]) -> list[Any]:
     try:
         mon = ((snap.get("log") or {}).get("monsters") or {}).get(m.get("key"))
         return A.status_bars(mon, (snap.get("quest") or {}).get("elapsed_s") or 0) if mon else []
@@ -153,7 +153,9 @@ def _bars(snap, m):
         return []
 
 
-def _body(p, st, cx, y, view, drill, live):
+def _body(
+    p: Painter, st: dict[str, Any], cx: views.Ctx, y: float, view: str, drill: tuple[Any, ...] | None, live: bool
+) -> float:
     if drill:
         kind, arg = drill[0], drill[1] if len(drill) > 1 else None
         if kind == "attacks":
@@ -189,7 +191,7 @@ def _body(p, st, cx, y, view, drill, live):
     return fn(p, st, cx, y) if fn else y
 
 
-def _idle_view(p, snap, state, cx, y):
+def _idle_view(p: Painter, snap: dict[str, Any], state: dict[str, Any], cx: views.Ctx, y: float) -> float:
     last = (state.get("history") or [None])[0]
     if not last:
         return y + p.message("Waiting for quest", y + 2, 30)
@@ -218,8 +220,8 @@ def _idle_view(p, snap, state, cx, y):
                 "frac": fnum(x.get("damage")) / top if top else 0,
                 "cells": [
                     cx.n(x.get("damage")),
-                    "{:.1f}%".format(fnum(x.get("pct"))),
-                    "{:.1f}".format(fnum(x.get("dps"))),
+                    f"{fnum(x.get('pct')):.1f}%",
+                    f"{fnum(x.get('dps')):.1f}",
                 ],
             },
             (54, 42, 38),
@@ -228,15 +230,15 @@ def _idle_view(p, snap, state, cx, y):
     return y
 
 
-def _hypr_json(*args):
+def _hypr_json(*args: str) -> Any:
     try:
-        out = subprocess.run(["hyprctl", *args, "-j"], capture_output=True, text=True, timeout=1.5)
+        out = subprocess.run(["hyprctl", *args, "-j"], capture_output=True, text=True, timeout=1.5, check=False)
         return json.loads(out.stdout) if out.returncode == 0 else None
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 
 
-def game_monitor_name():
+def game_monitor_name() -> str | None:
     clients, monitors = _hypr_json("clients"), _hypr_json("monitors")
     if not isinstance(clients, list) or not isinstance(monitors, list):
         return None

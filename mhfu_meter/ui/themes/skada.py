@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 import cairo
 
 from ..paint import K, hp_color
 from . import Theme
+
+if TYPE_CHECKING:
+    from ..paint import Painter
+    from . import RGB
 
 BAR_BG = (0.3, 0.3, 0.3)
 BAR_BG_A = 0.6
@@ -14,11 +20,11 @@ WIN_A = 0.5
 TITLE_A = 0.71
 
 
-def _a(opacity):
+def _a(opacity: float) -> float:
     return min(1.0, WIN_A * opacity / 0.85)
 
 
-def _panel(p, w, h, opacity):
+def _panel(p: Painter, w: float, h: float, opacity: float) -> None:
     cr = p.cr
     th = K.title_h if h > K.compact_h else 1
     cr.set_operator(cairo.OPERATOR_SOURCE)
@@ -32,7 +38,7 @@ def _panel(p, w, h, opacity):
     cr.stroke()
 
 
-def _titlebar(p, w, th):
+def _titlebar(p: Painter, w: float, th: float) -> None:
     cr = p.cr
     cr.set_operator(cairo.OPERATOR_SOURCE)
     cr.set_source_rgba(0, 0, 0, min(1.0, TITLE_A * p.opacity / 0.85))
@@ -45,7 +51,9 @@ def _titlebar(p, w, th):
     cr.stroke()
 
 
-def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
+def _bar(
+    p: Painter, x: float, y: float, w: float, h: float, frac: float, color: RGB, local: bool, hover: bool, has_bar: bool
+) -> None:
     if has_bar:
         p.rect(x, y, w, h, BAR_BG, BAR_BG_A, 0)
         bw = max(w * frac, K.min_bar_w if frac > 0 else 0)
@@ -54,36 +62,36 @@ def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
         p.rect(x, y, w, h, (1, 1, 1), 0.14, 0)
 
 
-def _hp_bar(p, x, y, w, h, pct, color, dead):
+def _hp_bar(p: Painter, x: float, y: float, w: float, h: float, pct: float, color: RGB, dead: bool) -> None:
     p.rect(x, y, w, h, BAR_BG, BAR_BG_A, 0)
     p.rect(x, y, w * pct / 100.0, h, color, BAR_A, 0)
 
 
-def _chip(p, x, y, w, h, color):
+def _chip(p: Painter, x: float, y: float, w: float, h: float, color: RGB) -> None:
     p.rect(x, y, w, h, color, 0.18, 0)
 
 
-def _menu(p, x, y, w, h):
+def _menu(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x - 1, y - 1, w + 2, h + 2, (0, 0, 0), 1.0, 0)
     p.rect(x, y, w, h, (0.07, 0.07, 0.07), 0.97, 0)
 
 
-def _menu_hover(p, x, y, w, h):
+def _menu_hover(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x, y, w, h, (1, 1, 1), 0.16, 0)
 
 
-def _footer_sep(p, x, y, w):
+def _footer_sep(p: Painter, x: float, y: float, w: float) -> None:
     p.rect(x, y, w, 1, (0, 0, 0), 0.7, 0)
 
 
-def _dur(p, x, y, w, h, frac):
+def _dur(p: Painter, x: float, y: float, w: float, h: float, frac: float) -> None:
     ty = y + h - 4
     p.rect(x, ty, w, 2, BAR_BG, BAR_BG_A, 0)
     if frac > 0:
         p.rect(x, ty, max(w * frac, 2), 2, K.amber, 0.9, 0)
 
 
-def _gear(p, cx, cy, color, alpha):
+def _gear(p: Painter, cx: float, cy: float, color: RGB, alpha: float) -> None:
     cr = p.cr
     cr.set_source_rgba(*color, alpha)
     cr.set_line_width(1.6)
@@ -97,7 +105,7 @@ def _gear(p, cx, cy, color, alpha):
     cr.stroke()
 
 
-def _merge(titles, cells):
+def _merge(titles: Sequence[str], cells: Sequence[str]) -> str | None:
     t = list(titles)
     if "%" not in t or len(cells) != len(t) or (not cells[0] and any(cells)):
         return None
@@ -115,7 +123,7 @@ def _merge(titles, cells):
     return "{} ({})".format(cells[first], ", ".join(e for e in extra if e))
 
 
-def _hp_block(p, m, y, bars):
+def _hp_block(p: Painter, m: dict[str, Any], y: float, bars: list[dict[str, Any]]) -> float:
     from ..paint import fmt_int, fnum
 
     pad, W, rh = K.pad, p.W, K.row_h
@@ -154,7 +162,7 @@ def _hp_block(p, m, y, bars):
             chips.append(("Enraged", K.red))
             if isinstance(m.get("rage_s"), (int, float)) and m["rage_s"] > 0:
                 r = int(m["rage_s"])
-                chips.append(("Rage %d:%02d" % (r // 60, r % 60), K.dim))
+                chips.append((f"Rage {r // 60}:{r % 60:02d}", K.dim))
     left = []
     if not dead and m.get("area"):
         left.append(str(m["area"]))
@@ -175,7 +183,7 @@ def _hp_block(p, m, y, bars):
 BUNDLED = "Archivo Meter Condensed"
 
 
-def _has_bundled():
+def _has_bundled() -> bool:
     try:
         from .. import textengine
 

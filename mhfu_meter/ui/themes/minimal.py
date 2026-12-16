@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from ..paint import K, round_rect
 from . import Theme
+from ._shared import no_chip
+
+if TYPE_CHECKING:
+    from ..paint import Painter
+    from . import RGB
 
 
-def _panel(p, w, h, opacity):
+def _panel(p: Painter, w: float, h: float, opacity: float) -> None:
     import cairo
 
     cr = p.cr
@@ -19,11 +26,13 @@ def _panel(p, w, h, opacity):
     cr.stroke()
 
 
-def _titlebar(p, w, th):
+def _titlebar(p: Painter, w: float, th: float) -> None:
     p.rect(K.pad, th, w - 2 * K.pad, 1, K.ink, 0.12, 0)
 
 
-def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
+def _bar(
+    p: Painter, x: float, y: float, w: float, h: float, frac: float, color: RGB, local: bool, hover: bool, has_bar: bool
+) -> None:
     if hover:
         p.rect(x - 2, y, w + 4, h, K.ink, 0.07, 2)
     if has_bar:
@@ -34,30 +43,26 @@ def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
         p.rect(x, y + 4, 2, h - 10, K.accent, 1.0, 0)
 
 
-def _dur(p, x, y, w, h, frac):
+def _dur(p: Painter, x: float, y: float, w: float, h: float, frac: float) -> None:
     p.rect(x, y + h - 4, w * frac, 1, K.amber, 0.9, 0)
 
 
-def _hp_bar(p, x, y, w, h, pct, color, dead):
+def _hp_bar(p: Painter, x: float, y: float, w: float, h: float, pct: float, color: RGB, dead: bool) -> None:
     mid = y + h / 2 - 1
     p.rect(x, mid, w, 2, K.ink, 0.12, 0)
     p.rect(x, mid, w * pct / 100.0, 2, K.dim if dead else color, 0.95, 0)
 
 
-def _chip(p, x, y, w, h, color):
-    pass
-
-
-def _menu(p, x, y, w, h):
+def _menu(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x - 1, y - 1, w + 2, h + 2, K.ink, 0.14, 3)
     p.rect(x, y, w, h, K.menu_bg, 0.99, 2)
 
 
-def _menu_hover(p, x, y, w, h):
+def _menu_hover(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x, y, w, h, K.ink, 0.08, 2)
 
 
-def _footer_sep(p, x, y, w):
+def _footer_sep(p: Painter, x: float, y: float, w: float) -> None:
     p.rect(x, y, w, 1, K.ink, 0.12, 0)
 
 
@@ -109,7 +114,7 @@ THEME = Theme(
     draw_titlebar=_titlebar,
     draw_bar=_bar,
     draw_hp_bar=_hp_bar,
-    draw_chip=_chip,
+    draw_chip=no_chip,
     draw_dur=_dur,
     draw_menu=_menu,
     draw_menu_hover=_menu_hover,
