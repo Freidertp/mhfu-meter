@@ -20,7 +20,7 @@ class Plan:
     max_hp: int = 7000
     defmult: float = 0.95
     names: tuple[str, ...] = ("Hunter", "Partner")
-    weapons: tuple[str, ...] = ("hbg", "hammer")
+    weapons: tuple[str, ...] = ("hbg", "hammer", "ls", "bow")
     owners: list[tuple[float, str]] = field(default_factory=lambda: [(0.0, "A"), (25.0, "B"), (55.0, "A"), (70.0, "B")])
     hit_every: float = 0.55
     seed: int = 7
@@ -35,6 +35,10 @@ class Plan:
     lobby_s: float = 1.0
     swap_b_index: bool = False
     kill: bool = True
+    t_x: tuple[float, float] = (31000.5, 77000.75)
+    wall_skew_x: tuple[float, float] = (-0.6, 1.3)
+    timer_skew_x: tuple[int, int] = (0, 0)
+    perms: dict[str, tuple[int, ...]] = field(default_factory=dict)
 
 
 def truth(plan: Plan) -> tuple[list[Hit], list[int]]:
@@ -44,7 +48,7 @@ def truth(plan: Plan) -> tuple[list[Hit], list[int]]:
     per = [0, 0, 0, 0]
     t = 1.5
     while t < plan.duration - 2.0 and hp > 0:
-        h = rnd.randrange(2)
+        h = rnd.randrange(len(plan.names))
         raw = rnd.randrange(18, 112)
         motion = rnd.choice((20, 45, 52, 100))
         owner = owner_at(plan, t)
@@ -68,8 +72,16 @@ def owner_at(plan: Plan, t: float) -> str | None:
     return cur
 
 
+def _perm(plan: Plan, console: str) -> tuple[int, ...]:
+    if console in plan.perms:
+        return plan.perms[console]
+    if console == "B" and plan.swap_b_index:
+        return (1, 0, 2, 3)
+    return (0, 1, 2, 3)
+
+
 def _hidx(plan: Plan, console: str, h: int) -> int:
-    return 1 - h if (console == "B" and plan.swap_b_index) else h
+    return _perm(plan, console)[h]
 
 
 def views(plan: Plan) -> tuple[list[Sample], list[Sample], list[int], list[Hit]]:
@@ -77,15 +89,29 @@ def views(plan: Plan) -> tuple[list[Sample], list[Sample], list[int], list[Hit]]
     return _view(plan, "A", hits), _view(plan, "B", hits), per, hits
 
 
+def views_n(plan: Plan) -> tuple[list[list[Sample]], list[int], list[Hit]]:
+    hits, per = truth(plan)
+    return [_view(plan, c, hits) for c in "ABCD"[: len(plan.names)]], per[: len(plan.names)], hits
+
+
+def _console_clock(plan: Plan, me: str) -> tuple[float, float, int]:
+    k = "ABCD".index(me)
+    if k == 0:
+        return plan.t_a, plan.wall, 0
+    if k == 1:
+        return plan.t_b, plan.wall + plan.wall_skew_b, plan.timer_skew_b
+    return plan.t_x[k - 2], plan.wall + plan.wall_skew_x[k - 2], plan.timer_skew_x[k - 2]
+
+
 def _view(plan: Plan, me: str, hits: list[Hit]) -> list[Sample]:
     dt = 1.0 / plan.hz
-    t0 = plan.t_a if me == "A" else plan.t_b
-    wall0 = plan.wall + (plan.wall_skew_b if me == "B" else 0.0)
-    mptr = 0x09D00000 if me == "A" else 0x09D04440
-    hptrs = [0x09C80000 + 0x2000 * i + (0 if me == "A" else 0x10000) for i in range(2)]
-    local = 0 if me == "A" else 1
-    if plan.swap_b_index and me == "B":
-        local = 0
+    ci = "ABCD".index(me)
+    t0, wall0, tskew = _console_clock(plan, me)
+    nh = len(plan.names)
+    mptr = 0x09D00000 + 0x4440 * ci
+    hptrs = [0x09C80000 + 0x2000 * i + 0x10000 * ci for i in range(nh)]
+    perm = _perm(plan, me)
+    local = perm[ci]
     out: list[Sample] = []
     n_lobby = int(plan.lobby_s * plan.hz)
     for k in range(n_lobby):
@@ -97,7 +123,7 @@ def _view(plan: Plan, me: str, hits: list[Hit]) -> list[Sample]:
     hi = 0
     n = int(plan.duration * plan.hz)
     node_n = 0
-    seen_rnd = random.Random(plan.seed * 31 + (1 if me == "B" else 2))
+    seen_rnd = random.Random(plan.seed * 31 + {"A": 2, "B": 1, "C": 3, "D": 4}[me])
     for k in range(n):
         tq = k * dt
         pending = [0] * 8
@@ -140,10 +166,10 @@ def _view(plan: Plan, me: str, hits: list[Hit]) -> list[Sample]:
                 hp -= dmg
         hp_view = max(0, hp)
         own = 1 if owner_at(plan, tq) == me else 0
-        timer = 90000 - int(tq * 30) + (plan.timer_skew_b if me == "B" else 0)
+        timer = 90000 - int(tq * 30) + tskew
         hunters: list[HunterS] = []
-        for i in range(2):
-            gi = 1 - i if (me == "B" and plan.swap_b_index) else i
+        for i in range(nh):
+            gi = perm.index(i)
             hunters.append(
                 HunterS(
                     index=i,

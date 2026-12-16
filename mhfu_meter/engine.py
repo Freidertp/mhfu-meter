@@ -812,16 +812,9 @@ class Engine:
             lk.drain()
             return
         mg.set_connected(lk.connected(), getattr(lk, "peer_name", None))
-        set_sources = getattr(mg, "set_sources", None)
-        sources = getattr(lk, "sources", None)
-        if set_sources is not None and sources is not None:
-            set_sources(sources())
-        for item in lk.drain():
-            if len(item) >= 4:
-                src, gen, ps = item[0], item[1], item[2]
-                mg.add_peer(gen, ps, now, src)
-            else:
-                mg.add_peer(item[0], item[1], now)
+        mg.set_sources(lk.sources())
+        for src, gen, ps, _st in lk.drain():
+            mg.add_peer(gen, ps, now, src)
         mg.push_local(s.t if s is not None else now, s, self.poller.status)
         mg.pump(now)
 
