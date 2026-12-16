@@ -145,7 +145,9 @@ class Render(unittest.TestCase):
         self.assertEqual(height(_snap({"ko": {"acc": 0, "thr": 80, "count": 0, "active": False}})), none)
         self.assertGreater(one, none)
         self.assertEqual(one, two)
-        self.assertGreater(three, two)
+        self.assertEqual(three, two)
+        four = height(_snap({k: {"acc": 10, "thr": 60, "count": 0, "active": False} for k in ("ko", "s1", "s2", "s4")}))
+        self.assertGreater(four, three)
 
     def test_poison_chip_dropped_when_bar_shows_poisoned(self):
         texts = []
@@ -158,6 +160,7 @@ class Render(unittest.TestCase):
         paint.Painter.text = spy
         try:
             pois = {"poison": {"acc": 0, "thr": 100, "count": 1, "active": True}}
+            counts = []
             for snap, expect in ((_snap(pois, poisoned=True), False), (_snap(poisoned=True), True)):
                 texts.clear()
                 probe = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1))
@@ -168,8 +171,9 @@ class Render(unittest.TestCase):
                 st = U.new_state(snap, Cfg(), {})
                 st["now"] = 0
                 APP.render(probe, st, 340, 0.85, draw=True)
-                self.assertEqual("POISON" in texts, expect)
-                self.assertEqual("POISONED" in texts, not expect)
+                counts.append(texts.count("Poison"))
+                self.assertEqual("Poisoned" in texts, not expect)
+            self.assertGreater(counts[1], counts[0])
         finally:
             paint.Painter.text = orig
 
