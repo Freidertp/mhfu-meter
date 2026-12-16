@@ -6,7 +6,10 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
-## [15]
+## [16]
+
+Release 15 was never published (its Windows build failed while writing these notes), so this is the first
+release with the changes below.
 
 A redesign of the meter panel (default Skada theme), plus maintenance fixes. Other themes get the same layout with their
 own colours. Records, the live link and the updater are unchanged, so v15 links with v10 to v14.
@@ -20,13 +23,15 @@ own colours. Records, the live link and the updater are unchanged, so v15 links 
   together with a takeover for an `acc[]` re-sync.
 - Compact mode showed a DPS slightly different from the Damage table (25.1 against 25.4). Both now use the same
   computation.
+- `tools/release_notes.py` no longer fails on the Windows build when the changelog has a character outside the
+  console code page.
 - `tools/render_food.py --help` printed a crash instead of the usage.
 - Kitchen view: a Felyne chef name that does not decode cleanly now shows "Chef N" instead of unreadable text.
 
 ### Changed
 
 - The monster's target is a tag with an eye and the hunter's name, first on the line under the HP bar: filled with the
-  hunter's colour when the monster is after you, outlined for your partner or the Felyne. It replaces "→ Name".
+  hunter's colour when the monster is after you, outlined for your partner or the Felyne. It replaces the old arrow and name.
 - Rage is one red "Enraged 0:22" tag at the right of that line, and a capturable monster shows a green "Capture" tag.
 - Stun, Tranq, Poison, Sleep and Paralysis are small bars, three per row, with "51 / 80" inside. A triggered status
   fills its bar and says "Stunned", "Poisoned", "Asleep", "Paralyzed" or "Tranquilized".

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import re
 import sys
 from pathlib import Path
@@ -47,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
         text = args.changelog.read_text(encoding="utf-8")
     except OSError:
         text = ""
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="replace")
     sys.stdout.write(build_notes(text, args.number, args.sha256 or "unavailable", args.commit))
     return 0
 
