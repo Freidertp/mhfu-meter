@@ -39,27 +39,27 @@ def fmt_short(n):
         s = str(round(v))
     elif v < 999500:
         k = v / 1000.0
-        s = "%dk" % round(k) if k >= 9.95 else (f"{k:.1f}k").replace(".0k", "k")
+        s = f"{round(k)}k" if k >= 9.95 else (f"{k:.1f}k").replace(".0k", "k")
     else:
         m = v / 1e6
-        s = "%dM" % round(m) if m >= 9.95 else (f"{m:.1f}M").replace(".0M", "M")
+        s = f"{round(m)}M" if m >= 9.95 else (f"{m:.1f}M").replace(".0M", "M")
     return "-" + s if n < 0 and s != "0" else s
 
 
 def mmss(s):
     s = int(max(0, s))
-    return "%d:%02d" % (s // 60, s % 60)
+    return f"{s // 60}:{s % 60:02d}"
 
 
 def clock(s):
     s = int(max(0, s))
-    return "%02d:%02d" % (s // 60, s % 60)
+    return f"{s // 60:02d}:{s % 60:02d}"
 
 
 def hlabel(h):
     if h.get("felyne"):
         return h["name"] or "Felyne"
-    return h["name"] or ("You" if h["local"] else "P%d" % (h["index"] + 1))
+    return h["name"] or ("You" if h["local"] else "P{}".format(h["index"] + 1))
 
 
 def split(key):
@@ -208,7 +208,7 @@ class UI:
         t = self.t
         carts = t["carts"]
         for key, items in self.v.items():
-            mode, seg, drill = split(key)
+            mode, _seg, drill = split(key)
             rs = P.rows(items)
             top = rs[0].strings() if rs else []
             want = clock(round(t["elapsed_s"], 1))
@@ -243,11 +243,11 @@ class UI:
                     self.ck("ui.title.segment", len(top) > 1 and top[1] != "", "a segment label", top[1:2], key)
             chips = [i.text for i in items if i.chip]
             cart_chips = [c for c in chips if c.startswith("Carts ")]
-            want_chip = ["Carts %d" % carts] if carts > 0 and not drill else []
+            want_chip = [f"Carts {carts}"] if carts > 0 and not drill else []
             self.ck(
                 "ui.chip.carts",
                 cart_chips == want_chip,
-                ["Carts %d" % carts] if carts > 0 else [],
+                [f"Carts {carts}"] if carts > 0 else [],
                 cart_chips,
                 key,
                 "oracle faint edges {} + seed {}".format(
@@ -289,7 +289,7 @@ class UI:
 
     def hp_blocks(self):
         for key, items in self.v.items():
-            mode, seg, drill = split(key)
+            mode, _seg, drill = split(key)
             if mode in ("history", "timeline", "hits") or drill:
                 continue
             sk = P.theme() == "skada"
@@ -350,7 +350,7 @@ class UI:
                     tm["name"],
                     strs,
                     key,
-                    "species %d" % tm["species"],
+                    "species {}".format(tm["species"]),
                 )
                 want_area = (
                     None if tm["dead"] or not tm.get("present", True) else CONFIRMED_AREAS.get(tm.get("section"))
@@ -399,7 +399,7 @@ class UI:
                     self.ck(
                         "ui.hp.ragetime",
                         secs is not None and abs(secs - rl / 30.0) <= 1.5,
-                        "Rage %.0fs" % (rl / 30.0),
+                        f"Rage {rl / 30.0:.0f}s",
                         rc,
                         key,
                         "s16 +0x56C frames / 30",
@@ -529,7 +529,7 @@ class UI:
                 sorted(want_names),
                 sorted(got_names),
                 key,
-                "hunters with damage by oracle: %s" % {i: round(self.hunter_dmg(i)[0]) for i in t["hunters"]},
+                "hunters with damage by oracle: {}".format({i: round(self.hunter_dmg(i)[0]) for i in t["hunters"]}),
             )
             total = 0
             for r in rows:
@@ -626,8 +626,9 @@ class UI:
                     lost,
                     shown,
                     key,
-                    "oracle HP lost on large monsters (%d before the first frame)"
-                    % sum(m["lost_before"] for m in self.mons),
+                    "oracle HP lost on large monsters ({} before the first frame)".format(
+                        sum(m["lost_before"] for m in self.mons)
+                    ),
                 )
                 if len(rows) <= MAX_ROWS:
                     self.ck("ui.damage.total_sum", total == shown, shown, total, key, "sum of the rows")
@@ -654,7 +655,7 @@ class UI:
                             frames,
                             src["hits"],
                             key,
-                            "frames in which acc[%d] grew while the monster lived" % loc["index"],
+                            "frames in which acc[{}] grew while the monster lived".format(loc["index"]),
                         )
                     mx = max([m["acc"][loc["index"]]["max_dmg"] for m in self.mons] or [0])
                     want = re.fullmatch(r"([\d,]+) / ([\d,]+)", trows.get("Min / max hit", ""))
@@ -713,7 +714,7 @@ class UI:
                     srow["damage"],
                     tot,
                     key,
-                    "rows are shown up to %d; sum of attack rows == the player's damage" % 12,
+                    "rows are shown up to 12; sum of attack rows == the player's damage",
                 )
             if idx is not None:
                 frames = sum(m["acc"][idx]["hits"] for m in self.mons)
@@ -725,17 +726,17 @@ class UI:
                 self.ck(
                     "ui.attacks.hits",
                     hits_live + hits_sync == frames + syn,
-                    "%d + %d synced" % (frames, syn),
+                    f"{frames} + {syn} synced",
                     hits_live + hits_sync,
                     key,
-                    "attack-row hits (excl. pre-start) vs frames where acc[%d] grew + synced log hits" % idx,
+                    f"attack-row hits (excl. pre-start) vs frames where acc[{idx}] grew + synced log hits",
                 )
                 if self.t["hunters"].get(idx, {}).get("player", True):
                     drops = sum(m.get("remote_drops", 0) for m in self.mons)
                     self.ck(
                         "ui.attacks.synced",
                         syn <= drops,
-                        "<= %d" % drops,
+                        f"<= {drops}",
                         syn,
                         key,
                         "a player's synced hits vs frames with an HP drop while +0x6DB == 0 (one per drop at most)",
@@ -747,7 +748,7 @@ class UI:
                     f"{lo:.0f}..{hi:.0f}",
                     tot,
                     key,
-                    "oracle damage of hunter %d" % idx,
+                    f"oracle damage of hunter {idx}",
                 )
 
     def parts(self):
@@ -786,14 +787,14 @@ class UI:
                 subs = [x.text for x in r.texts if x.text.startswith("broken")]
                 if pt is None:
                     continue
-                want = ["broken" + (" x%d" % pt["count"] if pt["count"] > 1 else "")] if pt["broken"] else []
+                want = ["broken" + (" x{}".format(pt["count"]) if pt["count"] > 1 else "")] if pt["broken"] else []
                 self.ck(
                     "ui.parts.broken",
                     subs == want,
                     want,
                     subs,
                     key,
-                    "part %d: bit %d of u8 +0x577, depletions u8 +0x%X" % (i, i, 0x57C + 8 * i + 6),
+                    f"part {i}: bit {i} of u8 +0x577, depletions u8 +0x{0x57C + 8 * i + 6:X}",
                 )
             if tm is None or not tm["parts_data"]:
                 self.sk("ui.parts.broken", "no part blocks in this data")
@@ -845,7 +846,7 @@ class UI:
                         self.ck(
                             "ui.taken.dps",
                             abs(float(c[1]) - w["taken"] / max(w1 - w0, 1.0)) <= 0.11,
-                            "%.2f" % (w["taken"] / max(w1 - w0, 1.0)),
+                            "{:.2f}".format(w["taken"] / max(w1 - w0, 1.0)),
                             c[1],
                             key,
                             lab,
@@ -886,7 +887,7 @@ class UI:
                         neg[-k:],
                         [g for g in got if g[0] < 0],
                         key,
-                        "last HP drops of hunter %d (change, HP after)" % idx,
+                        f"last HP drops of hunter {idx} (change, HP after)",
                     )
 
     def carts(self):
@@ -925,11 +926,11 @@ class UI:
                         last = rs[-1].strings()
                         self.ck(
                             "ui.carts.fatal",
-                            (last[-2], last[-1]) == ("%+d" % ev[-1][2], "0"),
-                            ("%+d" % ev[-1][2], "0"),
+                            (last[-2], last[-1]) == (f"{ev[-1][2]:+d}", "0"),
+                            (f"{ev[-1][2]:+d}", "0"),
                             (last[-2], last[-1]),
                             key,
-                            "the hit that took hunter %d to 0 HP" % f["index"],
+                            "the hit that took hunter {} to 0 HP".format(f["index"]),
                         )
 
     def stun_status(self):
@@ -946,21 +947,21 @@ class UI:
             acc, thr = tm["status"].get("ko", [0, 0])
             strs = [s for r in P.rows(items) for s in r.strings()]
             if thr > 0:
-                want = "%d / %d" % (acc, thr)
+                want = f"{acc} / {thr}"
                 self.ck(
                     "ui.stun.buildup", want in strs, want, strs, key, "KO acc +0x440 / thr +0x566 on the last frame"
                 )
             stuns = [e for e in tm["events"] if e[1] == "stun"]
             if stuns:
                 got = next((s for s in strs if re.match(r"^\d+   ", s)), None)
-                want = "%d   %s" % (len(stuns), ", ".join(mmss(e[0]) for e in stuns[:5]))
+                want = "{}   {}".format(len(stuns), ", ".join(mmss(e[0]) for e in stuns[:5]))
                 self.ck(
                     "ui.stun.procs",
                     got == want,
                     want,
                     got,
                     key,
-                    "rising edges of +0x522 & 0x10 at %s" % [round(e[0], 1) for e in stuns],
+                    f"rising edges of +0x522 & 0x10 at {[round(e[0], 1) for e in stuns]}",
                 )
             else:
                 self.ck("ui.stun.procs", "0" in strs or thr <= 0, "Stuns 0", strs, key)
@@ -977,7 +978,7 @@ class UI:
                     continue
                 c = cells(r)
                 tq = slot == "s1"
-                want = ["immune" if thr <= 0 else "%d/%d" % (min(acc, thr) if tq else acc, thr)] + (
+                want = ["immune" if thr <= 0 else f"{min(acc, thr) if tq else acc}/{thr}"] + (
                     [str(tm["procs"][slot])] if tm["procs"].get(slot) else []
                 )
                 self.ck(
@@ -1030,11 +1031,12 @@ class UI:
         self.ck(
             "ui.timeline.rage",
             ok,
-            "Enraged %s%%   %dx   avg %ss"
-            % (f"{min(ups):.0f}..{max(ups):.0f}", len(tm["rage"]), f"{min(means):.0f}..{max(means):.0f}"),
+            "Enraged {}%   {}x   avg {}s".format(
+                f"{min(ups):.0f}..{max(ups):.0f}", len(tm["rage"]), f"{min(means):.0f}..{max(means):.0f}"
+            ),
             txt,
             key,
-            "oracle intervals %s" % [[round(a, 1), None if b is None else round(b, 1)] for a, b in tm["rage"]],
+            "oracle intervals {}".format([[round(a, 1), None if b is None else round(b, 1)] for a, b in tm["rage"]]),
         )
 
     def hits_view(self):

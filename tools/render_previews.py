@@ -237,7 +237,7 @@ def main(argv=None):
     if args.no_sheets:
         return 0
     for st in states:
-        items = [("%s (%d px)" % (themes.get(tn).label, themes.get(tn).width), shots[(tn, st)]) for tn in names]
+        items = [(f"{themes.get(tn).label} ({themes.get(tn).width} px)", shots[(tn, st)]) for tn in names]
         sheet(items, out / f"compare_{st}.png", STATE_TITLES.get(st, st), args.scale)
     for tn in names:
         t = themes.get(tn)
@@ -245,7 +245,7 @@ def main(argv=None):
         sheet(
             items,
             out / tn / "overview.png",
-            "%s  |  %d px  |  %s" % (t.label, t.width, t.description),
+            f"{t.label}  |  {t.width} px  |  {t.description}",
             args.scale,
             cols=4,
         )

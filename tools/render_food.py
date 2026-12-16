@@ -59,7 +59,7 @@ def main(argv):
     print("wrote", out, "clipped:", st.get("_clipped"))
     if "-v" in sys.argv:
         for c in (k or {}).get("combos", []):
-            print("%-70s %s" % (kitchen.combo_names(c), c["effect"]))
+            print("{:<70} {}".format(kitchen.combo_names(c), c["effect"]))
 
 
 if __name__ == "__main__":

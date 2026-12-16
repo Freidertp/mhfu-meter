@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -16,11 +20,15 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - run: pip install ruff
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install ruff==0.17.7 mypy==2.4.1
       - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
       - run: python tools/check_public.py
 
-  test-linux:
+  test:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -29,7 +37,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth fontconfig fonts-dejavu-core \
-            python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0
+            python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 python3-coverage
           sudo apt-get install -y --no-install-recommends gir1.2-gtk4layershell-1.0 libgtk4-layer-shell0 || echo "gtk4-layer-shell unavailable, those tests skip"
-      - name: Unit tests
-        run: xvfb-run -a /usr/bin/python3 -m unittest discover -v
+      - name: Tests with coverage
+        env:
+          MHFU_SLOW: "1"
+        run: xvfb-run -a python3 -m coverage run -m unittest discover -v
+      - name: Coverage report
+        if: always()
+        run: |
+          python3 -m coverage report
+          {
+            echo "### Coverage"
+            echo
+            python3 -m coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"

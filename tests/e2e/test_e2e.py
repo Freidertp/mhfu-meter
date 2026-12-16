@@ -12,6 +12,7 @@ from tests.e2e import harness as H
 from tests.e2e import scenario as SC
 from tests.e2e import ui_probe as P
 from tests.e2e import uicheck as UC
+from tests.support.slow import slow
 
 ROOT = H.ROOT
 VERBOSE = bool(os.environ.get("MHFU_E2E_VERBOSE"))
@@ -47,7 +48,7 @@ class E2EBase(unittest.TestCase):
 
     def assertClean(self, res, label):
         if VERBOSE:
-            print("\n== %s: %d passed, %d skipped" % (label, len(res.passed), len(res.skipped)))
+            print(f"\n== {label}: {len(res.passed)} passed, {len(res.skipped)} skipped")
             print("   passed:", ", ".join(res.passed))
             for k, v in sorted(res.skipped.items()):
                 print(f"   skipped {k}: {v}")
@@ -55,8 +56,9 @@ class E2EBase(unittest.TestCase):
             lines = [str(m) for m in res.mismatches[:25]]
             more = len(res.mismatches) - len(lines)
             self.fail(
-                "%s: %d mismatches\n  %s%s"
-                % (label, len(res.mismatches), "\n  ".join(lines), "\n  ... %d more" % more if more > 0 else "")
+                "{}: {} mismatches\n  {}{}".format(
+                    label, len(res.mismatches), "\n  ".join(lines), f"\n  ... {more} more" if more > 0 else ""
+                )
             )
 
     def verify(self, name, truth, record, ended, live, session, png_dir):
@@ -368,9 +370,10 @@ def _being_written(rec_dir, quiet_s=120):
 
 
 def _recordings():
-    out = []
-    for d in sorted(glob.glob(os.path.join(ROOT, "recordings", "synthetic", "*", "meta.json"))):
-        out.append(("synthetic", os.path.dirname(d)))
+    out = [
+        ("synthetic", os.path.dirname(d))
+        for d in sorted(glob.glob(os.path.join(ROOT, "recordings", "synthetic", "*", "meta.json")))
+    ]
     for d in sorted(glob.glob(os.path.join(ROOT, "recordings", "*", "meta.json"))):
         if os.path.basename(os.path.dirname(d)) != "synthetic":
             try:
@@ -426,6 +429,7 @@ def eng_in_quest(res):
     return res.engine.tracker.q is not None
 
 
+@slow
 class RecordingTiers(E2EBase):
     png_always = True
 
@@ -433,8 +437,9 @@ class RecordingTiers(E2EBase):
         recs = [d for t, d in _recordings() if t == tier]
         if not recs:
             self.skipTest(
-                "no RAM recordings in recordings/%s; record one with python3 tools/record_ram.py"
-                % ("synthetic" if tier == "synthetic" else "")
+                "no RAM recordings in recordings/{}; record one with python3 tools/record_ram.py".format(
+                    "synthetic" if tier == "synthetic" else ""
+                )
             )
         try:
             importlib.import_module("mhfu_meter.mem_replay")
@@ -445,7 +450,7 @@ class RecordingTiers(E2EBase):
             with self.subTest(recording=name):
                 res, truths, pairs = replay_with_oracle(d)
                 self.assertEqual(
-                    len(res.records), len(truths), "records %d vs oracle quests %d" % (len(res.records), len(truths))
+                    len(res.records), len(truths), f"records {len(res.records)} vs oracle quests {len(truths)}"
                 )
                 self.assertTrue(truths, "no quest in the recording")
                 for i, (truth, rec) in enumerate(zip(truths, res.records)):
@@ -476,12 +481,12 @@ class RecordingTiers(E2EBase):
                         hs = rec["log"]["hits"]
                         drops = sum(m["remote_drops"] for m in truth["monsters"])
                         for i in (0, 1):
-                            mine = [h for h in hs if h["src"] == "h%d" % i and not h.get("pre") and not h.get("dot")]
+                            mine = [h for h in hs if h["src"] == f"h{i}" and not h.get("pre") and not h.get("dot")]
                             syn = [h for h in mine if h.get("syn")]
                             self.assertLessEqual(len(syn), drops)
                             self.assertEqual(len(mine) - len(syn), sum(m["acc"][i]["hits"] for m in truth["monsters"]))
-                            self.assertTrue(syn and all(140.9 <= h["t"] <= 317.5 for h in syn), "h%d synced hits" % i)
-                            rows = analysis.attacks(rec["log"], "quest", "h%d" % i)
+                            self.assertTrue(syn and all(140.9 <= h["t"] <= 317.5 for h in syn), f"h{i} synced hits")
+                            rows = analysis.attacks(rec["log"], "quest", f"h{i}")
                             self.assertEqual(sum(r["hits"] for r in rows if r["key"] != "pre"), len(mine))
                         self.assertEqual(
                             sum(x["damage"] for x in rec["sources"]), sum(m["hp_lost"] for m in truth["monsters"])
@@ -489,13 +494,11 @@ class RecordingTiers(E2EBase):
                     if name == "20261212-093448":
                         self.assertTrue(rec.get("captured"))
                     pd = (
-                        os.path.join(d, "e2e", "quest%d" % i)
+                        os.path.join(d, "e2e", f"quest{i}")
                         if tier == "real"
-                        else self.png("recordings", name, "quest%d" % i)
+                        else self.png("recordings", name, f"quest{i}")
                     )
-                    self.verify(
-                        "%s#%d" % (name, i), truth, _jr(rec), ended, pairs.get(i), [_jr(r) for r in res.records], pd
-                    )
+                    self.verify(f"{name}#{i}", truth, _jr(rec), ended, pairs.get(i), [_jr(r) for r in res.records], pd)
 
     def test_synthetic_raw_recordings(self):
         self._run_tier("synthetic")
