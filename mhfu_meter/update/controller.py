@@ -94,6 +94,7 @@ class Updater:
         client: UpdateClient | None = None,
         clock: Callable[[], float] = time.monotonic,
         spawn_fn: installer.SpawnFn = installer.spawn,
+        shell_fn: installer.ShellFn = installer.shell_open,
     ) -> None:
         self.current = version.BUILD if current is None else current
         self.install_dir = Path(install) if install else installer.install_dir()
@@ -101,6 +102,7 @@ class Updater:
         self.client = client or GitHubClient(getattr(cfg_update, "token", ""))
         self.clock = clock
         self.spawn_fn = spawn_fn
+        self.shell_fn = shell_fn
         st = installer.load_state(self.dirs)
         self.state = Offer(self.current, st["bad"])
         self.staged_dir: dict[int, Path] = {}
@@ -165,7 +167,9 @@ class Updater:
                 "prev_build": self.current,
                 "args": list(args),
             }
-            installer.launch_apply(self.dirs, plan, backup / installer.EXE, spawn_fn=self.spawn_fn)
+            installer.launch_apply(
+                self.dirs, plan, backup / installer.EXE, spawn_fn=self.spawn_fn, shell_fn=self.shell_fn
+            )
             installer.log(f"installing {version.tag_of(build)}; restarting")
             return True
         except (OSError, KeyError, TypeError, ValueError) as e:

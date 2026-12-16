@@ -135,6 +135,28 @@ If the swap itself fails (not the build's fault) the old meter is restarted and 
   `bad_build`) and exits. This covers crashes that happen after the helper stopped watching.
 * A rolled-back build is in `bad` and is never offered again.
 
+## Blocked launches (Smart App Control, App Control policies)
+
+Windows can refuse to start a freshly installed unsigned exe (`OSError` with `winerror 4551`, `1260`, `5`). All launches
+by the updater go through `install.start`: first `subprocess.Popen`, then on any `OSError` a shell launch
+(`os.startfile`, `shell_open`), which counts as a normal user launch. Both are injectable (`spawn_fn`, `shell_fn`).
+
+* **New exe blocked after a successful swap**: the helper tries the shell. A shell launch cannot be watched (no pid), so
+  the install counts as done (`installed`) and the boot record covers later crashes. If the shell fails too, the helper
+  shows a message box (`message_box`, title `MHFU Meter`): "MHFU Meter was updated to vN. Windows blocked the automatic
+  restart. Open MHFU Meter again.", clears the boot record, deletes the staged folder, and exits with code 0 (outcome
+  `blocked`). This is not a failed start: nothing is marked bad, no rollback runs, `installed` stays at the new build and
+  the backup stays in `versions\`. A manual start records a normal boot and, once healthy, finalizes the update.
+* **Restart of the old build blocked** (swap failed, or after a rollback): same fallback and message box, worded for that
+  case.
+* **`updated to vN`**: `boot_healthy` logs `mhfu-meter update: updated to vN` exactly once per update (flag
+  `installed.announced`), on the helper-started and the manual path alike. Never after a rollback.
+* **The helper itself blocked** (copy in `versions\vN\` under `%LOCALAPPDATA%`): `launch_apply` also falls back to the
+  shell; if that fails too it raises, `Updater._install` logs `cannot start the installer`, re-enables the offer, and
+  the running meter keeps running. Nothing was swapped, so no update is lost and nothing is bricked. If the helper
+  starts and is killed later, the old meter has already exited and the user must start it manually; the install folder
+  is then either fully old or fully new (`swap_in` is all or nothing).
+
 ## Command line entry points (`meter_main.py`)
 
 | Arguments | Behaviour |
