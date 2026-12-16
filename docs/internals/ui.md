@@ -16,9 +16,10 @@ engine snapshot ──► core.MeterCore ──► frame.render ──► views.
 |---|---|---|
 | `ui/core.py` `MeterCore` | Host-independent logic: UI state, snapshot refresh, auto-mode visibility, measuring, input mapping | none |
 | `ui/frame.py` | `render(cr, state, width, opacity, draw)`: snapshot to painted panel; `sanitize()`; `game_monitor_name()` | none |
-| `ui/views.py` | Chrome (title bar, chips, dropdowns, footer) and one painter per mode | none |
+| `ui/views.py` | Chrome (title bar, chips row for saved quests, dropdowns, footer) and one painter per mode | none |
+| `ui/compact.py` | Compact mode: the whole panel as one monster HP bar line | none |
 | `ui/uistate.py` | State dict, prefs (`ui.json`), hit-testing, `Controller` (actions, History, copy/PNG) | none |
-| `ui/paint.py` | `Painter` (text, rows, bars, chips, regions, tips), `K` (active theme proxy), formatting helpers | none |
+| `ui/paint.py` | `Painter` (text, rows, bars, chips, tags, regions, tips), `K` (active theme proxy), formatting helpers | none |
 | `ui/textengine.py` | Text backends: Pango (Linux default) or Qt (Windows) | PyGObject or PySide6, lazily |
 | `ui/tooltip.py` | Floating tooltip layout/painting; `TipPopup` (GTK layer surface) | GTK only in `TipPopup` |
 | `ui/themes/` | `Theme` dataclass + one module per theme (see `themes.md`) | none |
@@ -53,7 +54,7 @@ with `--view`, `--status`, `--theme`, `--anchor`, `--monitor`, `--compact`, `--s
 | `drill` | Drill-down target tuple (for example `("attacks", source)`), or `None`; right-click goes back |
 | `menu` | `None`, `"mode"`, `"seg"` or `"main"` dropdown |
 | `saved` | A saved quest record opened from History (views then render it instead of the live snapshot) |
-| `compact` | One-line mode (right-click toggles it) |
+| `compact` | One-line mode, the monster HP bar with your numbers (right-click toggles it) |
 | `hover`, `confirm` | Hovered action; an armed destructive action (see below) |
 | `regions`, `menu_regions`, `tips`, `tip_rows` | Filled by the painter while rendering (see hit-testing) |
 | `numbers`, `rank_numbers`, `locked` | Persistent preferences |
@@ -73,7 +74,7 @@ compact, elsewhere it is "back"; left click uses the region under the pointer.
 
 Destructive actions (delete a saved quest, "clear all") use a two-click confirmation: the first click arms the action
 for 5 s (`CONFIRM_S`) and the UI shows the question; the identical second click runs it; any other click cancels and is
-swallowed. Transient messages ("Copied", "Saved PNG") are chips with a 1.5 s lifetime.
+swallowed. Transient notices ("Copied", "Saved PNG") live 1.5 s and replace the segment selector in the title bar.
 
 Copy summary uses `wl-copy` on Linux; the Qt host injects a runner that uses the Qt clipboard instead (`clipboard_runner`).
 PNG export renders at 2x into `Pictures/mhfu-meter/<quest>-<view>.png` and also puts the image on the clipboard.
@@ -96,26 +97,43 @@ Qt host a tray "Show meter" toggle (`force_show`) overrides auto mode.
 
 Every `view_*(p, st, cx, y)` returns the new y. `Ctx` is the per-render view of the data (live snapshot or saved
 record, quest or session segment) with an analysis cache keyed on the data version, so a 5 Hz tick without new data costs
-nothing. `views.py` also draws the chrome: title bar (mode and segment menus, time, gear menu), the chips row (status
-chips, quest outcome, Link, partial-record marks, "Update vN"), the in-panel dropdowns, and the footer.
+nothing. `views.py` also draws the chrome: the title bar, the in-panel dropdowns, and the footer.
+
+Title bar: mode menu, segment selector (or a notice for 1.5 s), then at the right Carts, elapsed time, "best m:ss"
+(`_best_text`, the quest time of your best clear of this monster), the link square and the gear menu. The link square
+is green while the link is on; otherwise "Link lost" in amber. Its tooltip is the link label. A quest that has ended
+shows the outcome word in the title when the end-of-quest summary is not shown. During a live quest there is no chips
+row. Saved quests keep it (status chips, quest outcome, partial-record marks); "Update vN" is a chip too.
 
 | Mode | Content |
 |---|---|
-| Damage | One bar per source (hunters, Felyne, Poison, Monster, Remote, Other), damage, %, DPS; hover tooltip with hit statistics; optional Total row (`show_total`, otherwise the total is in the title tooltip) |
+| Damage | One bar per source, damage, %, DPS; hover tooltip with hit statistics; optional Total row (`show_total`, otherwise the total is in the title tooltip). Only hunters and Felyne are ranked; Monster, Poison and the rest follow below, dimmed and unnumbered (`analysis.hunters_first`). Poison is violet in Skada |
+| Damage, quest ended | End-of-quest summary (status `ended`): banner ("Quest clear 0:43"), info line with the targets, carts and the comparison with your best ("New best - 0:03 faster", "0:12 slower than best 0:46"; `best_delta_excluding` leaves out the run that just finished), Total row, highlights line |
 | Attacks (drill from Damage) | Per-attack rows of one source; gunners get one row per loaded ammo (columns Dmg % Hits Avg, or Dmg % only with `drill_cols = "short"`, the rest in the tooltip); status buildup caused by the ammo is a dim trailing label (`status_inline`) or tooltip only |
-| Parts | Monster part state and breaks, with a durability mark (theme `draw_dur`); drill to who broke it |
+| Parts | Bars in theme `part_color` (ochre in Skada), a green "Broken x2" tag, a dark "70 / 100" tag and a durability mark (theme `draw_dur`; Skada: 3 px line); drill to who broke it |
 | Taken, Carts | Damage taken per hunter and faints; drill-downs list the events (time, monster, change, HP after) |
 | Stun, Status | Stun buildup and procs; status buildup/procs and ACTIVE |
 | Activity, Areas | Active share and weapon-out time; time per area |
-| Timeline | HP line with break/stun/status marks, cumulative damage per hunter, hit ticks along the bottom, enrage summary |
+| Timeline | Square graph boxes. HP line on a 100% / 50% / 0% axis with event shapes (diamond break, square stun, circle status) and a legend of the kinds present, cumulative damage per hunter (hunters only, with totals), hit ticks along the bottom, enrage summary |
 | Hits | The last hits (`HITS_ROWS`) with raw/damage values |
 | Compare | The local hunter against another player, side by side (needs two players; click cycles the opponent, `compare_with`) |
-| History | Saved quests, 8 per page (`HISTORY_ROWS`), pin/delete, wheel scrolling, trend sparkline for the current target species |
+| History | Saved quests, 8 per page (`HISTORY_ROWS`), pin/delete, wheel scrolling, trend sparkline for the current target species. A row has the duration at the right, an outcome-coloured left edge, the date on line 2, carts in red and no hunter name; the fastest clear per monster carries a gold "Best" (`history.best_clear_ids`, `history_word`) |
 | Food | Felyne Kitchen: chefs, best meals, ingredient pairs; layouts below |
 
-Live-only elements: the monster HP block under the title (name, `cur / max (pct%)`, DEAD, ENRAGED, CAPTURE ticks, POISON,
-target, compact status buildup bars from `Painter.status_bars`). `frame._idle_view` shows the last saved result or a
-waiting message when no quest is running, and `STATUS_TEXT` explains `no_emulator`, `no_game`, `unsupported`, `village`.
+Live-only elements: the monster HP block under the title. Drill-downs during a quest keep the HP bar and info line (without
+the status bars). The block is a bar with the name, `cur / max (pct%)` or "Dead", then an info line (`Painter.info_cluster`):
+
+- Target tag first (`target_tag`, `target_of`): an eye and the target's name, filled with the class colour when the
+  monster targets you, an outline for a partner or a Felyne.
+- A single red "Enraged m:ss" tag, a green "Capture" tag (theme `tag_red`, `tag_green`; `Painter.tag`), "Poison" as text.
+- Status bars (`Painter.status_bars`): mini bars, three per row, labelled "51 / 80" or, when triggered, "Stunned" etc.
+
+`frame._idle_view` shows the last saved result or a waiting message when no quest is running, and `STATUS_TEXT` explains
+`no_emulator`, `no_game`, `unsupported`, `village`.
+
+Compact mode (`ui/compact.py`): the line is the monster HP bar with the name, %, target tag, your damage and DPS. The numbers
+come from the same `damage_table` as the Damage view, so they always match. Themes with line HP bars (`hp_bar_h` <= 3) draw
+the bar as a line under the text.
 
 Food layouts, chosen by `[ui] food_style`: `list` (full list in `views.py`), `a` Top picks (default: chefs in the title,
 best meals as underlined rows, the rest behind "N more"), `b` Effect first (one block per effect with a large coloured
@@ -128,7 +146,7 @@ per stat (attack warm orange, health, stamina, defense, elemental resistances).
 1. `frame.render` activates the state's theme (`paint.use`), puts the `[ui] font` family first with the theme's list as
    fallback, builds a `Painter(cr, width, opacity, draw)`, and runs a **measuring pass** (`draw=False`) first so the
    background can be sized (`state["hint_h"]`); then the real pass runs. The measuring pass also fills the hit-test regions.
-2. Views call painter primitives (`text`, `row`, `header`, `chip`, `kv`, `hp_block`, `tip`, ...). Rows take a spec:
+2. Views call painter primitives (`text`, `row`, `header`, `chip`, `tag`, `eye`, `border`, `kv`, `hp_block`, `tip`, ...). Rows take a spec:
    label, local flag, colour, fraction, number cells, weapon key, rank, sub-label, click action, bar, dim.
 3. Themes parameterize the painter through scalar fields and optional `draw_*` hooks (`Painter.call("draw_bar", ...)`
    only runs while drawing). `paint.K` is a proxy to the active theme; views read `K.<field>`, never constants.

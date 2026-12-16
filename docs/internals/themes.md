@@ -39,10 +39,10 @@ Layout rules a theme must respect: the layout width (`width / zoom`) should stay
 |---|---|
 | Size | `width` 320 (on-screen logical px), `zoom` 1.0 (the layout is painted at this zoom; `layout_width = width / zoom`; zoom also multiplies `[ui] scale`) |
 | Typography | `font` (Pango-style comma-separated family list, with fallbacks), `font_num` (numbers, table cells), `font_title` (title bar, monster name), `font_scale`, `weight` 400, `weight_bold` 700, `weight_title`, `tnum` (tabular figures), `text_condense` (horizontal text scale; below 1 fakes a condensed face when none is installed), `header_upper`, `header_spacing`, `header_size` 8.5, `header_alpha` 0.8, `title_upper`, `title_spacing`, `text_shadow` and `text_halo` (alpha of a 1 px drop shadow or dark outline under all text), `shadow_color` |
-| Palette | `bg`, `bg2` (bottom colour of a vertical gradient, `None` = flat), `txt`, `dim`, `accent`, `red`, `amber`, `green`, `cyan`, `ink` (tint for tracks, hover, zebra: white on dark themes, dark on light), `local_edge`, `local_icon`, `src_colors` (per source: `h0`..`h3`, `poison`, `monster`, `remote`, `other`) |
+| Palette | `bg`, `bg2` (bottom colour of a vertical gradient, `None` = flat), `txt`, `dim`, `accent`, `red`, `amber`, `green`, `cyan`, `ink` (tint for tracks, hover, zebra: white on dark themes, dark on light), `tag_red` (Enraged tag), `tag_green` (Capture, Broken tags), `track`, `track_alpha` (bar track colour and alpha, used by the status mini bars), `part_color` (Parts bars, `None` = `accent`; Skada ochre), `local_edge`, `local_icon`, `src_colors` (per source: `h0`..`h3`, `poison`, `monster`, `remote`, `other`) |
 | Menus and tooltip | `menu_bg`, `menu_border_alpha`, `tip_bg` (`None` = `menu_bg`), `tip_alpha`, `tip_border` (`None` = `ink` at `menu_border_alpha`), `tip_border_alpha`, `tip_title` (`None` = `accent`) |
 | Frame | `border`, `border_alpha`, `border_w`, `radius`, `sep_alpha` (title separator), `dur_legend` (Parts footer text naming the durability mark the theme draws) |
-| Metrics (layout px, before zoom) | `pad` 8, `title_h` 24, `row_h` 20, `row_gap` 2, `hp_bar_h` 5, `icon` 14, `foot_h` 36, `compact_h` 30 |
+| Metrics (layout px, before zoom) | `pad` 8, `title_h` 24, `row_h` 20, `row_gap` 2, `hp_bar_h` 5 (3 or less draws the compact line bar under the text), `icon` 14, `foot_h` 36, `compact_h` 30 |
 | Bars | `bar_track_alpha`, `bar_alpha`, `bar_alpha_local`, `bar_radius`, `local_edge_w`, `hover_alpha`, `chip_alpha`, `icon_mix` (non-local icons: player colour mixed this much toward `ink`), `min_bar_w` (smallest visible fill for a non-zero value) |
 | Text sizes | `row_text_size` 11, `title_size` 11, `monster_size` 12, `foot_size` 10.5 (second footer line is 0.5 smaller), `cell_text_size` 10.5 |
 | Row layout | `rank_inline` ("1. Name" as one label after the icon), `force_ranks` (show ranks whatever `[ui] rank_numbers` says), `merge_cells(titles, cells) -> str or None` (folds the number columns into one string per row, so no column titles are drawn) |
@@ -65,16 +65,16 @@ translucent window. Metrics follow a real Skada profile.
 | Bar background (track) | grey (0.3, 0.3, 0.3) at alpha 0.6 |
 | Window | black at alpha 0.5 at the default overlay opacity 0.85 (scales with opacity), 1 px black border, square corners, no shadows |
 | Title bar | 19 px, black at alpha 0.71 (scales with opacity), 1 px black border; `sep_alpha` 0 |
-| Compact mode | `compact_h` 26, no title bar (one plain window) |
+| Compact mode | `compact_h` 26, no title bar (one plain window); the HP bar with name, %, target tag, your damage and DPS |
 | Hover | white overlay at alpha 0.14 on a bar |
-| Chips | tinted background at alpha 0.18 |
+| Chips and tags | chips: tinted background at alpha 0.18; tags: solid `tag_red` / `tag_green` fill or an outline |
 | Tooltip | black at alpha 0.85, black 1 px border; menu background (0.07, 0.07, 0.07) at 0.97 with a 1 px black outline |
-| Source colours | h0 green, h1 blue, h2 orange, h3 purple, poison green, monster tan, remote teal, other grey |
+| Source colours | h0 green, h1 blue, h2 orange, h3 purple, poison violet, monster tan, remote teal, other grey |
 | Accent / text | accent gold (1.0, 0.82, 0.0); text white; dim (0.78, 0.78, 0.78) |
 | Typography | weight 600 for regular, bold and title; sizes 13 (rows, cells, title, monster), header 11, footer 11.5; no tabular figures; ranks inline ("1. Name", always shown) |
 | Number format | one merged cell: `1,323 (1.9, 91.9%)` = amount, then (rate, percent); in attack/part drill-downs `535 (72.5%, 9 hits)`; Total row `1,679 (5.6)`. Tables without a `%` column keep their own columns (`merge_cells` returns `None`) |
-| Monster HP block | one bar: name left, `482 / 1,679 (28.7%)` right (`Dead` for a dead monster); thin ticks mark the capture threshold (green, alpha 0.9) and the limp threshold (white, 0.45); a small text line below holds Capture / Poison / Enraged / Rage m:ss chips, the area and `→ target`, then the compact status bars |
-| Durability (Parts) | 2 px amber bar under the row text |
+| Monster HP block | one bar: name left, `482 / 1,679 (28.7%)` right (`Dead` for a dead monster); thin ticks mark the capture threshold (green, alpha 0.9) and the limp threshold (white, 0.45); an info line below holds the target tag (eye and name), a red "Enraged m:ss" tag, a green "Capture" tag, "Poison" text and the area, then the mini status bars, three per row |
+| Durability (Parts) | 3 px line under the row text |
 | Menu glyph | flat gear icon (ring with eight teeth) |
 
 Fonts: the theme asks for the bundled condensed family first and lists free families after it; when the first family is

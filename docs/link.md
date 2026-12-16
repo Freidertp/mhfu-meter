@@ -135,8 +135,9 @@ saves quests into your history.
 
 ### In the game
 
-* The panel shows a quiet chip `Link: Partner` while connected, `Link: off` when configured but not connected, or
-  `Link: update needed` when the two meters run incompatible versions.
+* The title bar shows a small green square while connected and "Link lost" in amber when configured but not connected
+  (also when the two meters run incompatible versions). Hover it for the label (`Link: Partner`, `Link: off`,
+  `Link: update needed`).
 * In the Damage view, the tooltip of the title has a `Link` row.
 * While the link works, the numbers lose their `~` even when the partner's console is the one simulating the monster.
 * A quest saved with a merged result says `merged with Partner` in its history tooltip.
@@ -180,7 +181,7 @@ Messages appear in the terminal (Linux, `systemctl --user status mhfu-meter` or 
 | `merge: the partner's stream is a different party or quest` | You are not in the same quest, or the hunter names differ. |
 | `merge: no aligned data from the partner (link slow ...)` | The link is slow or dropped; those hits stay as local estimates (`~`). |
 | `quest ...: merge check failed, saved the local result` | The final check (total damage equals HP lost) failed, so the usual local result was saved. Report it with `meter.log`. |
-| `Link: off` chip, no error | Not connected yet. The guest retries by itself; check the host is running and reachable. |
+| "Link lost" in the title bar (`Link: off` in its tooltip), no error | Not connected yet. The guest retries by itself; check the host is running and reachable. |
 
 ## 6. Technical details
 

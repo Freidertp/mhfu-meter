@@ -6,7 +6,10 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
-## [Unreleased]
+## [15]
+
+A redesign of the meter panel (default Skada theme), plus maintenance fixes. Other themes get the same layout with their
+own colours. Records, the live link and the updater are unchanged, so v15 links with v10 to v14.
 
 ### Fixed
 
@@ -15,11 +18,36 @@ at v11. `pyproject.toml` carries the same number as its static version.
   and then fail its check and fall back to the local record. The merge now tracks each console's own hits until their
   HP drop is seen, counts the old owner's last hit across the hand-over, and no longer mistakes a hit that arrives
   together with a takeover for an `acc[]` re-sync.
+- Compact mode showed a DPS slightly different from the Damage table (25.1 against 25.4). Both now use the same
+  computation.
 - `tools/render_food.py --help` printed a crash instead of the usage.
 - Kitchen view: a Felyne chef name that does not decode cleanly now shows "Chef N" instead of unreadable text.
 
 ### Changed
 
+- The monster's target is a tag with an eye and the hunter's name, first on the line under the HP bar: filled with the
+  hunter's colour when the monster is after you, outlined for your partner or the Felyne. It replaces "→ Name".
+- Rage is one red "Enraged 0:22" tag at the right of that line, and a capturable monster shows a green "Capture" tag.
+- Stun, Tranq, Poison, Sleep and Paralysis are small bars, three per row, with "51 / 80" inside. A triggered status
+  fills its bar and says "Stunned", "Poisoned", "Asleep", "Paralyzed" or "Tranquilized".
+- During a quest the row of chips is gone. Carts, the quest time next to your best clear ("00:30  best 00:46") and a
+  small green link square sit in the title bar; "Link lost" in amber replaces the square when the link drops. Short
+  notices such as "Copied" show for 1.5 s where the segment selector is. A saved quest keeps its chips row.
+- Damage table: only hunters and the Felyne are ranked and listed first. Monster and Poison come below, dimmed and
+  without a number. Poison is violet everywhere in the Skada theme, so it no longer shares the first hunter's green.
+- Opening a hunter's attacks (or any other drill-down) during a quest keeps the monster's HP bar and its line visible.
+- Parts: ochre bars with white text, a green "Broken" / "Broken x2" tag, a dark "70 / 100" tag and a white durability
+  line at the bottom of the row.
+- Timeline: legend under the HP graph with a shape per event (diamond for a break, square for a stun, circle for a
+  status, triangle for a cart), readable "100%", "50%" and "0%" labels, a damage graph of the hunters only with their
+  totals, and square boxes.
+- History: the quest time is large at the right of each row, a coloured edge shows the outcome, the fastest clear of
+  each monster is marked "Best" in gold, the date is on the second line and carts are red. Your name is no longer
+  repeated on every row.
+- Compact mode is the monster's HP bar with its name, percentage, the target tag, and your damage and DPS.
+- End of quest: a "Quest clear 0:43" banner (red for a failed quest), the monster, carts and "New best - 0:03 faster"
+  or "0:12 slower than best 0:46", the damage table with a Total row, and a line with the biggest hit, stuns and broken
+  parts.
 - The player tooltip says "Hit count may be low" when some of that player's hits come from drops synced from the
   partner's console without the live link (damage totals stay exact). Documented in
   `docs/internals/damage-attribution.md`.

@@ -212,7 +212,7 @@ Rendered offscreen from the built-in demo (`--demo`) with synthetic data.
 |---|---|
 | ![Damage view](docs/images/damage.png) | ![Attacks drill-down](docs/images/attacks.png) |
 | ![Monster parts](docs/images/parts.png) | ![Timeline](docs/images/timeline.png) |
-| ![Quest history](docs/images/history.png) | ![End of quest with the live link chip](docs/images/ended.png) |
+| ![Quest history](docs/images/history.png) | ![End of quest summary](docs/images/ended.png) |
 
 ## Documentation
 
