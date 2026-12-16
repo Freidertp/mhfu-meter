@@ -4,9 +4,15 @@ import argparse
 import os
 import sys
 import time
+from collections.abc import Callable, MutableMapping, Sequence
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ..update.controller import Updater
+    from .settings import UiSettings
 
 
-def _prepare_platform(env=None):
+def _prepare_platform(env: MutableMapping[str, str] | None = None) -> None:
     env = os.environ if env is None else env
     if env.get("MHFU_QT_PLATFORM"):
         env["QT_QPA_PLATFORM"] = env["MHFU_QT_PLATFORM"]
@@ -18,7 +24,7 @@ def _prepare_platform(env=None):
         env["QT_QPA_PLATFORM"] = "xcb"
 
 
-def _qt():
+def _qt() -> tuple[Any, Any, Any]:
     from PySide6 import QtCore, QtGui, QtWidgets
 
     return QtCore, QtGui, QtWidgets
@@ -37,7 +43,9 @@ STATUS_TIP = {
 }
 
 
-def screen_for_rect(screens, rect):
+def screen_for_rect(
+    screens: Sequence[tuple[float, float, float, float, float]], rect: Sequence[float] | None
+) -> int | None:
     if not rect:
         return None
     cx, cy = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
@@ -47,8 +55,10 @@ def screen_for_rect(screens, rect):
     return None
 
 
-def clipboard_runner(text_fn, image_fn):
-    def run(cmd, data):
+def clipboard_runner(
+    text_fn: Callable[[str], object], image_fn: Callable[[bytes], object]
+) -> Callable[[Sequence[str], Any], None]:
+    def run(cmd: Sequence[str], data: Any) -> None:
         if not cmd or cmd[0] != "wl-copy":
             raise FileNotFoundError(cmd[0] if cmd else "")
         if "--type" in cmd and "image/png" in cmd:
@@ -59,15 +69,15 @@ def clipboard_runner(text_fn, image_fn):
     return run
 
 
-def position_key(screen_name, platform=None):
+def position_key(screen_name: str | None, platform: str | None = None) -> str:
     return "qt:" + (screen_name or "")
 
 
-def wheel_dy(angle_y):
+def wheel_dy(angle_y: float) -> float:
     return -angle_y / 120.0
 
 
-def make_classes():
+def make_classes() -> tuple[type, type]:
     QtCore, QtGui, QtWidgets = _qt()
     import cairo
 
@@ -77,8 +87,9 @@ def make_classes():
     from .paint import Painter
 
     Qt = QtCore.Qt
+    QWidget: Any = QtWidgets.QWidget
 
-    def to_qimage(surf, dpr):
+    def to_qimage(surf: cairo.ImageSurface, dpr: float) -> Any:
         img = QtGui.QImage(
             surf.get_data(),
             surf.get_width(),
@@ -89,23 +100,23 @@ def make_classes():
         img.setDevicePixelRatio(dpr)
         return img
 
-    def base_flags():
+    def base_flags() -> Any:
         f = Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
         if QtGui.QGuiApplication.platformName() == "xcb":
             f |= Qt.X11BypassWindowManagerHint
         return f
 
-    class TipWindow(QtWidgets.QWidget):
-        def __init__(self, scale):
+    class TipWindow(QWidget):
+        def __init__(self, scale: float) -> None:
             super().__init__(None, base_flags() | Qt.WindowTransparentForInput)
             self.setAttribute(Qt.WA_TranslucentBackground)
             self.setAttribute(Qt.WA_ShowWithoutActivating)
             self.scale = scale
-            self.tip = None
-            self.theme_state = None
+            self.tip: Any = None
+            self.theme_state: Any = None
             self._measure = Painter(cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)), 300, 1.0, False)
 
-        def show_tip(self, tip, gx, gy, theme_state, screen_geo):
+        def show_tip(self, tip: Any, gx: float, gy: float, theme_state: Any, screen_geo: Any) -> None:
             use_state_theme(theme_state)
             self.tip, self.theme_state = tip, theme_state
             w, h, _ = tooltip.layout(self._measure, tip)
@@ -118,12 +129,12 @@ def make_classes():
                 _win_noactivate(self)
             self.update()
 
-        def hide_tip(self):
+        def hide_tip(self) -> None:
             self.tip = None
             if self.isVisible():
                 self.hide()
 
-        def paintEvent(self, ev):
+        def paintEvent(self, ev: Any) -> None:
             if self.tip is None:
                 return
             dpr = self.devicePixelRatioF()
@@ -140,8 +151,17 @@ def make_classes():
             qp.drawImage(0, 0, to_qimage(surf, dpr))
             qp.end()
 
-    class Overlay(QtWidgets.QWidget):
-        def __init__(self, engine, cfg, view=None, compact=False, vis=None, tray=False, updater=None):
+    class Overlay(QWidget):
+        def __init__(
+            self,
+            engine: Any,
+            cfg: UiSettings,
+            view: str | None = None,
+            compact: bool = False,
+            vis: Any = None,
+            tray: bool = False,
+            updater: Updater | None = None,
+        ) -> None:
             flags = base_flags()
             if cfg.click_through:
                 flags |= Qt.WindowTransparentForInput
@@ -170,13 +190,14 @@ def make_classes():
             self.state["version"] = TAG
             self.updater = updater
             self._upd_t = -1e9
+            self._tray_t = -1e9
             self.height_px = 60
-            self.panel_xy = None
-            self.screen_ = None
+            self.panel_xy: tuple[int, int] | None = None
+            self.screen_: Any = None
             self.placed_on_game = False
-            self.drag = None
-            self.press = None
-            self.pointer = None
+            self.drag: tuple[Any, tuple[float, float], tuple[float, float]] | None = None
+            self.press: tuple[float, float] | None = None
+            self.pointer: tuple[float, float] | None = None
             self.force_show = False
             self.tip = TipWindow(cfg.scale) if not cfg.click_through else None
             self.state["tip_inpanel"] = False
@@ -195,7 +216,7 @@ def make_classes():
                 self._show()
             self.tick()
 
-        def _game_screen(self):
+        def _game_screen(self) -> Any:
             app = QtGui.QGuiApplication
             if IS_WIN:
                 try:
@@ -222,7 +243,7 @@ def make_classes():
             name = game_monitor_name()
             return next((s for s in app.screens() if name and s.name() == name), None)
 
-        def _pick_screen(self):
+        def _pick_screen(self) -> None:
             app = QtGui.QGuiApplication
             scr = None
             if self.cfg.monitor:
@@ -233,21 +254,21 @@ def make_classes():
                 self.placed_on_game = scr is not None
             self.screen_ = scr or app.primaryScreen()
 
-        def _bounds(self):
+        def _bounds(self) -> tuple[int, int, int, int] | None:
             g = self.screen_.geometry() if self.screen_ is not None else None
             if g is None or g.width() <= 0:
                 return None
             return (g.width(), g.height(), self.width(), self.height())
 
-        def _key(self):
+        def _key(self) -> str:
             return position_key(self.screen_.name() if self.screen_ is not None else "")
 
-        def _topleft(self, b):
+        def _topleft(self, b: Sequence[float]) -> tuple[int, int]:
             if self.panel_xy is not None:
                 return self.panel_xy
             return pos_mod.anchor_to_topleft(self.cfg.anchor, self.cfg.margin_x, self.cfg.margin_y, *b)
 
-        def _apply_position(self, reload=False):
+        def _apply_position(self, reload: bool = False) -> None:
             b = self._bounds()
             if b is None:
                 return
@@ -259,14 +280,14 @@ def make_classes():
             g = self.screen_.geometry()
             self.move(g.x() + int(x), g.y() + int(y))
 
-        def _resize(self):
+        def _resize(self) -> None:
             w = int(self.cfg.width * self.cfg.scale)
             h = int(self.height_px * self.cfg.scale + 0.999)
             if (w, h) != (self.width(), self.height()):
                 self.resize(w, h)
                 self.setFixedSize(w, h)
 
-        def _retry_screen(self):
+        def _retry_screen(self) -> None:
             if self.placed_on_game or self.cfg.monitor:
                 return
             scr = self._game_screen()
@@ -276,17 +297,17 @@ def make_classes():
                     self.screen_ = scr
                     self._apply_position(reload=True)
 
-        def _show(self):
+        def _show(self) -> None:
             if not self.isVisible():
                 self.show()
                 _win_noactivate(self)
                 _win_topmost(self)
 
-        def set_force_show(self, on):
+        def set_force_show(self, on: object) -> None:
             self.force_show = bool(on)
             self.tick()
 
-        def tick(self):
+        def tick(self) -> None:
             visible = self.isVisible()
             if self.vis is not None or self.force_show:
                 want, changed = self.core.tick_visibility(visible) if self.vis is not None else (True, False)
@@ -315,13 +336,13 @@ def make_classes():
             self._update_status()
             self._tray_status()
 
-        def _status(self):
+        def _status(self) -> str:
             try:
                 return str(self.engine.snapshot().get("status") or "no_emulator")
             except Exception:
                 return str(self.state["snap"].get("status") or "no_emulator")
 
-        def _update_status(self):
+        def _update_status(self) -> None:
             if self.updater is None:
                 return
             now = time.monotonic()
@@ -338,7 +359,7 @@ def make_classes():
                 if tag:
                     act.setText(f"Install update ({tag})")
 
-        def ask_update(self):
+        def ask_update(self) -> None:
             if self.updater is None:
                 return
             tag = self.updater.offer_tag(self._status())
@@ -363,11 +384,11 @@ def make_classes():
             self._upd_t = -1e9
             self._update_status()
 
-        def _tray_status(self):
+        def _tray_status(self) -> None:
             if self.tray is None:
                 return
             now = time.monotonic()
-            if now - getattr(self, "_tray_t", -1e9) < 1.0:
+            if now - self._tray_t < 1.0:
                 return
             self._tray_t = now
             st = self._status()
@@ -375,7 +396,7 @@ def make_classes():
             note = self.updater.note() if self.updater is not None else ""
             self.tray.setToolTip(tip + ("\n" + note if note else ""))
 
-        def _set_height(self, hf):
+        def _set_height(self, hf: float) -> None:
             h = int(hf + 0.999)
             if h != self.height_px:
                 self.height_px = h
@@ -383,10 +404,10 @@ def make_classes():
                 self._apply_position()
             self.update()
 
-        def _relayout(self):
+        def _relayout(self) -> None:
             self._set_height(self.core.relayout())
 
-        def paintEvent(self, ev):
+        def paintEvent(self, ev: Any) -> None:
             dpr = self.devicePixelRatioF()
             w = max(1, int(self.width() * dpr + 0.5))
             h = max(1, int(self.height() * dpr + 0.5))
@@ -400,13 +421,12 @@ def make_classes():
             qp.setCompositionMode(QtGui.QPainter.CompositionMode_Source)
             qp.drawImage(0, 0, to_qimage(surf, dpr))
             qp.end()
-            self._last_surface = surf
 
-        def _xy(self, ev):
+        def _xy(self, ev: Any) -> tuple[float, float]:
             p = ev.position()
             return p.x() / self.cfg.scale, p.y() / self.cfg.scale
 
-        def mousePressEvent(self, ev):
+        def mousePressEvent(self, ev: Any) -> None:
             b = ev.button()
             if b == Qt.LeftButton:
                 g = ev.globalPosition()
@@ -420,7 +440,7 @@ def make_classes():
             elif b in (Qt.RightButton, Qt.MiddleButton):
                 self._click(*self._xy(ev), 3 if b == Qt.RightButton else 2)
 
-        def mouseMoveEvent(self, ev):
+        def mouseMoveEvent(self, ev: Any) -> None:
             if self.drag is not None:
                 sess, (gx0, gy0), (sx, sy) = self.drag
                 b = self._bounds()
@@ -439,7 +459,7 @@ def make_classes():
                 self.update()
             self._update_tip()
 
-        def mouseReleaseEvent(self, ev):
+        def mouseReleaseEvent(self, ev: Any) -> None:
             if ev.button() != Qt.LeftButton or self.drag is None:
                 return
             sess = self.drag[0]
@@ -450,18 +470,18 @@ def make_classes():
             elif self.press is not None:
                 self._click(self.press[0], self.press[1], 1)
 
-        def wheelEvent(self, ev):
+        def wheelEvent(self, ev: Any) -> None:
             if self.core.scroll(wheel_dy(ev.angleDelta().y())):
                 self._relayout()
                 ev.accept()
 
-        def leaveEvent(self, ev):
+        def leaveEvent(self, ev: Any) -> None:
             self.pointer = None
             if self.core.hover(None):
                 self.update()
             self._hide_tip()
 
-        def _click(self, x, y, button):
+        def _click(self, x: float, y: float, button: int) -> None:
             for e in self.core.click(x, y, button):
                 if e == "reset_pos":
                     pos_mod.clear_position(self._key())
@@ -472,30 +492,31 @@ def make_classes():
             self._update_tip()
             self._relayout()
 
-        def _hide_tip(self):
+        def _hide_tip(self) -> None:
             if self.tip is not None:
                 self.tip.hide_tip()
 
-        def _update_tip(self):
+        def _update_tip(self) -> None:
             if self.tip is None:
                 return
             st = self.state
-            tip = tooltip.content(st, st.get("hover")) if self.pointer is not None and self.drag is None else None
-            if tip is None or not self.isVisible():
+            pointer = self.pointer
+            tip = tooltip.content(st, st.get("hover")) if pointer is not None and self.drag is None else None
+            if tip is None or pointer is None or not self.isVisible():
                 self._hide_tip()
                 return
-            g = self.mapToGlobal(QtCore.QPoint(int(self.pointer[0]), int(self.pointer[1])))
+            g = self.mapToGlobal(QtCore.QPoint(int(pointer[0]), int(pointer[1])))
             scr = self.screen_ or QtGui.QGuiApplication.primaryScreen()
             self.tip.show_tip(tip, g.x(), g.y(), st, scr.geometry())
 
-        def closeEvent(self, ev):
+        def closeEvent(self, ev: Any) -> None:
             self._hide_tip()
             super().closeEvent(ev)
 
     return Overlay, TipWindow
 
 
-def _win_noactivate(w):
+def _win_noactivate(w: Any) -> None:
     if IS_WIN:
         try:
             from . import win_overlay
@@ -505,7 +526,7 @@ def _win_noactivate(w):
             pass
 
 
-def _win_topmost(w):
+def _win_topmost(w: Any) -> None:
     if IS_WIN and w.isVisible():
         try:
             from . import win_overlay
@@ -515,7 +536,7 @@ def _win_topmost(w):
             pass
 
 
-def tray_pixmap(size=32):
+def tray_pixmap(size: int = 32) -> Any:
     QtCore, QtGui, _ = _qt()
     pm = QtGui.QPixmap(size, size)
     pm.fill(QtCore.Qt.transparent)
@@ -532,8 +553,8 @@ def tray_pixmap(size=32):
     return pm
 
 
-def _make_tray(overlay):
-    QtCore, QtGui, QtWidgets = _qt()
+def _make_tray(overlay: Any) -> Any:
+    _, QtGui, QtWidgets = _qt()
     if not QtWidgets.QSystemTrayIcon.isSystemTrayAvailable():
         return None
     tray = QtWidgets.QSystemTrayIcon(QtGui.QIcon(tray_pixmap()), overlay)
@@ -555,7 +576,7 @@ def _make_tray(overlay):
     return tray
 
 
-def _single_instance():
+def _single_instance() -> Any:
     QtCore, _, _ = _qt()
     from .. import paths
 
@@ -569,7 +590,7 @@ def _single_instance():
     return lock if lock.tryLock(100) else None
 
 
-def _setup_icons(cfg):
+def _setup_icons(cfg: UiSettings) -> None:
     from .icons import set_sprites
 
     try:
@@ -585,7 +606,7 @@ def _setup_icons(cfg):
         print(f"mhfu-meter: game icons unavailable ({e!r}); using vector icons", file=sys.stderr)
 
 
-def _make_updater(update_cfg):
+def _make_updater(update_cfg: Any) -> Updater | None:
     if update_cfg is None:
         return None
     try:
@@ -602,10 +623,19 @@ def _make_updater(update_cfg):
 
 
 def run_overlay(
-    engine, *, view=None, compact=False, seconds=None, cfg=None, vis=None, tray=None, single=False, update_cfg=None
-):
+    engine: Any,
+    *,
+    view: str | None = None,
+    compact: bool = False,
+    seconds: float | None = None,
+    cfg: UiSettings | None = None,
+    vis: Any = None,
+    tray: bool | None = None,
+    single: bool = False,
+    update_cfg: Any = None,
+) -> int:
     _prepare_platform()
-    QtCore, QtGui, QtWidgets = _qt()
+    QtCore, _, QtWidgets = _qt()
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([sys.argv[0] if sys.argv else "mhfu-meter"])
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("mhfu-meter")
@@ -634,7 +664,7 @@ def run_overlay(
         del lock
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     from . import settings as settings_mod
     from .uistate import MODE_IDS
 

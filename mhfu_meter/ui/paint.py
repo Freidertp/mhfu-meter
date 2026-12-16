@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import itertools
 import math
+from collections.abc import Callable, Iterable, Sequence
+from typing import TYPE_CHECKING, Any
 
 import cairo
 
@@ -8,12 +11,18 @@ from . import textengine
 from . import themes as _themes
 from .icons import draw_weapon
 
+if TYPE_CHECKING:
+    from .themes import Theme
+
+Color = Sequence[float]
+Region = tuple[float, float, float, float, Any]
+
 
 class _Active:
-    def __init__(self):
+    def __init__(self) -> None:
         object.__setattr__(self, "_t", None)
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         t = object.__getattribute__(self, "_t")
         if t is None:
             t = _themes.get()
@@ -24,7 +33,7 @@ class _Active:
 K = _Active()
 
 
-def use(theme):
+def use(theme: str | Theme | None) -> Theme:
     t = theme if isinstance(theme, _themes.Theme) else _themes.get(theme)
     object.__setattr__(K, "_t", t)
     return t
@@ -42,45 +51,49 @@ ICON_W = _D.icon_w
 TITLE_H = _D.title_h
 
 
-def fmt_time(s):
+def fmt_time(s: Any) -> str:
     s = max(0, int(s or 0))
     return f"{s // 60:02d}:{s % 60:02d}"
 
 
-def fmt_int(n):
+def fmt_int(n: Any) -> str:
     try:
         return f"{int(n):,}"
     except (TypeError, ValueError):
         return "0"
 
 
-def fnum(v, default=0.0):
+def fnum(v: Any, default: float = 0.0) -> float:
     try:
         return float(v)
     except (TypeError, ValueError):
         return default
 
 
-def lerp(a, b, t):
+def lerp(a: Color, b: Color, t: float) -> tuple[float, ...]:
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
-def hp_color(pct):
+def hp_color(pct: float) -> Color:
     stops = [(15, K.red), (35, K.amber), (60, K.green)]
     if pct <= stops[0][0]:
         return K.red
-    for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
+    for (p0, c0), (p1, c1) in itertools.pairwise(stops):
         if pct <= p1:
             return lerp(c0, c1, (pct - p0) / (p1 - p0))
     return K.green
 
 
-def src_color(sid):
+def src_color(sid: str | None) -> Color:
     sc = K.src_colors
     return sc.get(sid, sc["other"])
 
 
-def round_rect(cr, x, y, w, h, r):
+def set_rgba(cr: cairo.Context, color: Color, alpha: float) -> None:
+    cr.set_source_rgba(color[0], color[1], color[2], alpha)
+
+
+def round_rect(cr: cairo.Context, x: float, y: float, w: float, h: float, r: float) -> None:
     r = max(0.0, min(r, w / 2, h / 2))
     if r <= 0:
         cr.rectangle(x, y, max(0.0, w), max(0.0, h))
@@ -93,32 +106,43 @@ def round_rect(cr, x, y, w, h, r):
     cr.close_path()
 
 
-def default_panel(p, w, h, opacity):
+def default_panel(p: Painter, w: float, h: float, opacity: float) -> None:
     cr = p.cr
     cr.set_operator(cairo.OPERATOR_SOURCE)
     round_rect(cr, 0, 0, w, h, K.radius)
     if K.bg2 is not None:
         g = cairo.LinearGradient(0, 0, 0, h)
-        g.add_color_stop_rgba(0, *K.bg, opacity)
-        g.add_color_stop_rgba(1, *K.bg2, opacity)
+        g.add_color_stop_rgba(0, K.bg[0], K.bg[1], K.bg[2], opacity)
+        g.add_color_stop_rgba(1, K.bg2[0], K.bg2[1], K.bg2[2], opacity)
         cr.set_source(g)
     else:
-        cr.set_source_rgba(*K.bg, opacity)
+        set_rgba(cr, K.bg, opacity)
     cr.fill()
     cr.set_operator(cairo.OPERATOR_OVER)
     if K.border is not None and K.border_alpha > 0:
         bw = K.border_w
         round_rect(cr, bw / 2, bw / 2, w - bw, h - bw, max(0, K.radius - bw / 2))
-        cr.set_source_rgba(*K.border, K.border_alpha)
+        set_rgba(cr, K.border, K.border_alpha)
         cr.set_line_width(bw)
         cr.stroke()
 
 
-def default_titlebar(p, w, th):
+def default_titlebar(p: Painter, w: float, th: float) -> None:
     p.rect(K.pad, th, w - 2 * K.pad, 1, K.dim, K.sep_alpha, 0)
 
 
-def default_bar(p, x, y, w, h, frac, color, local, hover, has_bar):
+def default_bar(
+    p: Painter,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    frac: float,
+    color: Color,
+    local: bool,
+    hover: bool,
+    has_bar: bool,
+) -> None:
     if has_bar:
         p.rect(x, y, w, h, K.ink, K.bar_track_alpha, K.bar_radius)
         p.rect(
@@ -136,54 +160,61 @@ def default_bar(p, x, y, w, h, frac, color, local, hover, has_bar):
         p.rect(x, y, w, h, K.ink, K.hover_alpha, K.bar_radius)
 
 
-def default_hp_bar(p, x, y, w, h, pct, color, dead):
+def default_hp_bar(p: Painter, x: float, y: float, w: float, h: float, pct: float, color: Color, dead: bool) -> None:
     r = 1 if h <= 3 else 2
     p.rect(x, y, w, h, K.ink, 0.12, r)
     p.rect(x, y, w * pct / 100.0, h, color, 0.95, r)
 
 
-def default_chip(p, x, y, w, h, color):
+def default_chip(p: Painter, x: float, y: float, w: float, h: float, color: Color) -> None:
     p.rect(x, y, w, h, color, K.chip_alpha, 3)
 
 
-def default_menu(p, x, y, w, h):
+def default_menu(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x - 1, y - 1, w + 2, h + 2, K.ink, K.menu_border_alpha, 5)
     p.rect(x, y, w, h, K.menu_bg, 0.99, 4)
 
 
-def default_menu_hover(p, x, y, w, h):
+def default_menu_hover(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x, y, w, h, K.ink, 0.12, 3)
 
 
-def default_dur(p, x, y, w, h, frac):
+def default_dur(p: Painter, x: float, y: float, w: float, h: float, frac: float) -> None:
     p.rect(x + 3, y + h - 3, (w - 6) * frac, 2, K.amber, 0.9, 1)
 
 
-def default_footer_sep(p, x, y, w):
-    p.rect(x, y, w, 1, K.dim, 0.2, 0)
-
-
-def hook(name):
-    return getattr(K, name, None) or globals()["default_" + name[5:]]
+def hook(name: str) -> Callable[..., Any]:
+    fn: Callable[..., Any] = getattr(K, name, None) or globals()["default_" + name[5:]]
+    return fn
 
 
 class Painter:
-    def __init__(self, cr, width, opacity, draw):
+    def __init__(self, cr: cairo.Context, width: float, opacity: float, draw: bool) -> None:
         self.cr, self.W, self.opacity, self.draw = cr, width, opacity, draw
-        self.regions = []
-        self.menu_regions = []
-        self.tips = {}
-        self.tip_rows = {}
-        self.hover = None
+        self.regions: list[Region] = []
+        self.menu_regions: list[Region] = []
+        self.tips: dict[Any, tuple[str, str]] = {}
+        self.tip_rows: dict[Any, list[tuple[str, str]]] = {}
+        self.hover: Any = None
         self.ranks = False
         self.sub_regions = self.regions
-        self.clipped = []
+        self.clipped: list[tuple[str, str | None]] = []
+        self._header_titles: list[str] = []
 
-    def call(self, name, *args):
+    def call(self, name: str, *args: Any) -> None:
         if self.draw:
             hook(name)(self, *args)
 
-    def _layout(self, s, size, bold, w=None, align=None, role=None, spacing=0.0):
+    def _layout(
+        self,
+        s: object,
+        size: float,
+        bold: bool,
+        w: float | None = None,
+        align: str | None = None,
+        role: str | None = None,
+        spacing: float = 0.0,
+    ) -> textengine.TextLayout:
         fam = K.font
         weight = K.weight_bold if bold else K.weight
         if role == "num":
@@ -197,10 +228,26 @@ class Painter:
             self.cr, s, fam, weight, size * K.font_scale, K.tnum, spacing, width, align if w is not None else None
         )
 
-    def measure(self, s, size=11, bold=False, role=None, spacing=0.0):
+    def measure(
+        self, s: object, size: float = 11, bold: bool = False, role: str | None = None, spacing: float = 0.0
+    ) -> float:
         return self._layout(s, size, bold, role=role, spacing=spacing).size()[0] * K.text_condense
 
-    def text(self, s, x, y, h, size=11, bold=False, color=None, alpha=1.0, w=None, align="l", role=None, spacing=0.0):
+    def text(
+        self,
+        s: object,
+        x: float,
+        y: float,
+        h: float,
+        size: float = 11,
+        bold: bool = False,
+        color: Color | None = None,
+        alpha: float = 1.0,
+        w: float | None = None,
+        align: str = "l",
+        role: str | None = None,
+        spacing: float = 0.0,
+    ) -> None:
         if color is None:
             color = K.txt
         if align == "r":
@@ -225,51 +272,65 @@ class Painter:
                 lay.halo(cr, (*K.shadow_color, K.text_halo * alpha), 2.0)
             if K.text_shadow > 0:
                 cr.move_to(x, ty + 1)
-                cr.set_source_rgba(*K.shadow_color, K.text_shadow * alpha)
+                set_rgba(cr, K.shadow_color, K.text_shadow * alpha)
                 lay.show(cr)
             cr.move_to(x, ty)
-            cr.set_source_rgba(*color, alpha)
+            set_rgba(cr, color, alpha)
             lay.show(cr)
             if cond != 1.0:
                 cr.restore()
 
-    def fit(self, s, size, bold, maxw, role=None):
+    def fit(self, s: object, size: float, bold: bool, maxw: float, role: str | None = None) -> float:
         return min(maxw, self.measure(s, size, bold, role) + 2)
 
-    def name(self, label, x, y, h, size, local, maxw, color=None, you_alpha=0.6):
+    def name(
+        self,
+        label: str,
+        x: float,
+        y: float,
+        h: float,
+        size: float,
+        local: object,
+        maxw: float,
+        color: Color | None = None,
+    ) -> None:
         self.text(label, x, y, h, size, bool(local), color, w=maxw)
 
-    def rect(self, x, y, w, h, color, alpha=1.0, r=2):
+    def rect(self, x: float, y: float, w: float, h: float, color: Color, alpha: float = 1.0, r: float = 2) -> None:
         if self.draw and w > 0:
             round_rect(self.cr, x, y, w, h, r)
-            self.cr.set_source_rgba(*color, alpha)
+            set_rgba(self.cr, color, alpha)
             self.cr.fill()
 
-    def icon(self, key, x, y, h, color, alpha=0.95, size=None):
+    def icon(
+        self, key: str, x: float, y: float, h: float, color: Color, alpha: float = 0.95, size: float | None = None
+    ) -> None:
         size = K.icon if size is None else size
         if self.draw and key:
             draw_weapon(self.cr, key, x, y + (h - size) / 2, size, color, alpha)
 
-    def line(self, x0, y0, x1, y1, color, alpha=1.0, w=1.0):
+    def line(
+        self, x0: float, y0: float, x1: float, y1: float, color: Color, alpha: float = 1.0, w: float = 1.0
+    ) -> None:
         if self.draw:
             cr = self.cr
-            cr.set_source_rgba(*color, alpha)
+            set_rgba(cr, color, alpha)
             cr.set_line_width(w)
             cr.move_to(x0, y0)
             cr.line_to(x1, y1)
             cr.stroke()
 
-    def tri(self, cx, cy, color, alpha=0.9, s=3.0):
+    def tri(self, cx: float, cy: float, color: Color, alpha: float = 0.9, s: float = 3.0) -> None:
         if self.draw:
             cr = self.cr
             cr.move_to(cx - s, cy - s * 0.5)
             cr.line_to(cx + s, cy - s * 0.5)
             cr.line_to(cx, cy + s * 0.7)
             cr.close_path()
-            cr.set_source_rgba(*color, alpha)
+            set_rgba(cr, color, alpha)
             cr.fill()
 
-    def menu_glyph(self, cx, cy, color=None, alpha=0.85):
+    def menu_glyph(self, cx: float, cy: float, color: Color | None = None, alpha: float = 0.85) -> None:
         color = K.txt if color is None else color
         if K.draw_menu_glyph:
             if self.draw:
@@ -278,11 +339,11 @@ class Painter:
         for dy in (-4, 0, 4):
             self.rect(cx - 6, cy + dy - 0.75, 12, 1.5, color, alpha, 0.7)
 
-    def lock_glyph(self, cx, cy, color=None):
+    def lock_glyph(self, cx: float, cy: float, color: Color | None = None) -> None:
         if self.draw:
             color = K.amber if color is None else color
             cr = self.cr
-            cr.set_source_rgba(*color, 0.95)
+            set_rgba(cr, color, 0.95)
             cr.set_line_width(1.4)
             cr.arc(cx, cy - 2, 2.6, math.pi, 0)
             cr.line_to(cx + 2.6, cy)
@@ -292,21 +353,31 @@ class Painter:
             round_rect(cr, cx - 4, cy - 0.5, 8, 6, 1.2)
             cr.fill()
 
-    def chip(self, x, y, h, s, color, bold=True, size=9.5, alpha=None):
+    def chip(self, x: float, y: float, h: float, s: str, color: Color, bold: bool = True, size: float = 9.5) -> float:
         w = self.measure(s, size, bold) + 10
         self.call("draw_chip", x, y + 2, w, h - 4, color)
         self.text(s, x + 5, y, h, size, bold, color)
         return w
 
-    def region(self, x0, y0, x1, y1, action):
+    def region(self, x0: float, y0: float, x1: float, y1: float, action: Any) -> None:
         self.sub_regions.append((x0, y0, x1, y1, action))
 
-    def tip(self, action, l1, l2="", rows=None):
+    def tip(self, action: Any, l1: str, l2: str = "", rows: Iterable[tuple[Any, Any]] | None = None) -> None:
         self.tips[action] = (l1, l2)
         if rows:
             self.tip_rows[action] = [(str(a), str(b)) for a, b in rows if b is not None]
 
-    def label(self, s, x, y, h, w=None, align="l", color=None, alpha=None):
+    def label(
+        self,
+        s: object,
+        x: float,
+        y: float,
+        h: float,
+        w: float | None = None,
+        align: str = "l",
+        color: Color | None = None,
+        alpha: float | None = None,
+    ) -> None:
         s = str(s).upper() if K.header_upper else s
         self.text(
             s,
@@ -322,8 +393,10 @@ class Painter:
             spacing=K.header_spacing,
         )
 
-    def header(self, y, titles, cols, h=14, tips=None):
-        self._hdr = list(titles)
+    def header(
+        self, y: float, titles: Sequence[str], cols: Sequence[float], h: float = 14, tips: dict[str, Any] | None = None
+    ) -> float:
+        self._header_titles = list(titles)
         if K.merge_cells and K.merge_cells(titles, [""] * len(titles)) is not None:
             return 0
         x = self.W - K.pad - 4
@@ -337,7 +410,14 @@ class Painter:
             x -= w
         return h
 
-    def row(self, y, spec, cols=(), rh=None, any_icon=False):
+    def row(
+        self,
+        y: float,
+        spec: dict[str, Any],
+        cols: Sequence[float] = (),
+        rh: float | None = None,
+        any_icon: bool = False,
+    ) -> float:
         rh = K.row_h if rh is None else rh
         cols = [c * K.col_scale for c in cols]
         W = self.W
@@ -354,8 +434,8 @@ class Painter:
         dim = spec.get("dim")
         x = W - PAD - 4
         cells = list(spec.get("cells") or [])
-        if K.merge_cells and cells and getattr(self, "_hdr", None) and len(self._hdr) == len(cells):
-            m = K.merge_cells(self._hdr, cells)
+        if K.merge_cells and cells and self._header_titles and len(self._header_titles) == len(cells):
+            m = K.merge_cells(self._header_titles, cells)
             if m is not None:
                 cells = [m]
                 cols = [self.measure(m, K.cell_text_size, True, role="num") + 6]
@@ -397,17 +477,17 @@ class Painter:
             self.name(label, lx, y, rh, ts, local, maxw)
         return rh + K.row_gap
 
-    def message(self, s, y, h=26):
+    def message(self, s: object, y: float, h: float = 26) -> float:
         self.text(s, K.pad, y, h, 11, False, K.dim, w=self.W - 2 * K.pad)
         return h
 
-    def kv(self, y, k, v, h=16, vcolor=None):
+    def kv(self, y: float, k: str, v: object, h: float = 16, vcolor: Color | None = None) -> float:
         self.text(k, K.pad + 4, y, h, 10, False, K.dim)
         kw = self.measure(k, 10) + 12
         self.text(v, self.W - K.pad - 4, y, h, 10, False, vcolor, w=self.W - 2 * K.pad - 8 - kw, align="r", role="num")
         return h
 
-    def hp_block(self, m, y, bars=None):
+    def hp_block(self, m: dict[str, Any], y: float, bars: Iterable[dict[str, Any]] | None = None) -> float:
         if K.draw_hp_block:
             return K.draw_hp_block(self, m, y, list(bars or []))
         PAD = K.pad
@@ -442,7 +522,7 @@ class Painter:
             self.text("DEAD", rx, y, 18, 9.5, True, K.dim, align="r")
         elif m.get("target_label"):
             self.text("\u2192 " + str(m["target_label"]), rx, y, 18, 9.5, False, K.dim, w=100, align="r")
-        chips = []
+        chips: list[tuple[str, Color]] = []
         if not dead:
             if m.get("capturable"):
                 chips.append(("CAPTURE", K.green))
@@ -452,8 +532,8 @@ class Painter:
                 chips.append(("ENRAGED", K.red))
                 if isinstance(m.get("rage_s"), (int, float)) and m["rage_s"] > 0:
                     r = int(m["rage_s"])
-                    chips.append(("Rage %d:%02d" % (r // 60, r % 60), K.dim))
-        used = 0
+                    chips.append((f"Rage {r // 60}:{r % 60:02d}", K.dim))
+        used = 0.0
         for s, c in chips:
             w = self.measure(s, 9.5, True) + 8
             self.text(s, rx - used, y + 18, 14, 9.5, True, c, align="r")
@@ -471,7 +551,7 @@ class Painter:
                 self.rect(x - 0.75, by - 2, 1.5, bh + 4, K.green if key == "capture_pct" else K.txt, alpha, 0.5)
         return 39 + bh + self.status_bars(bars, by + bh + 5)
 
-    def status_bars(self, bars, y):
+    def status_bars(self, bars: Sequence[dict[str, Any]], y: float) -> float:
         if not bars:
             return 0
         PAD, gap, lh = K.pad, 12, 15
@@ -502,11 +582,13 @@ class Painter:
                 self.rect(x, ry + 12, max(1.0, cw * b["frac"]), 2, col, 0.95 if trig else 0.8, 0)
         return 4 + lh * ((len(bars) + 1) // 2)
 
-    def cumulative_line(self, pts, color, alpha=1.0, w=1.2):
+    def cumulative_line(
+        self, pts: Sequence[tuple[float, float]], color: Color, alpha: float = 1.0, w: float = 1.2
+    ) -> None:
         if not self.draw or len(pts) < 2:
             return
         cr = self.cr
-        cr.set_source_rgba(*color, alpha)
+        set_rgba(cr, color, alpha)
         cr.set_line_width(w)
         cr.move_to(*pts[0])
         for p in pts[1:]:

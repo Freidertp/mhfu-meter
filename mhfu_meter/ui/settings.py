@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 from .. import paths
 
@@ -32,13 +35,13 @@ class UiSettings:
     font: str = ""
 
 
-def _num(v, lo, hi, default, cast):
+def _num(v: object, lo: float, hi: float, default: Any, cast: Callable[[float], Any]) -> Any:
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return default
     return cast(min(max(v, lo), hi))
 
 
-def load(path=CONFIG_PATH, theme=None) -> UiSettings:
+def load(path: str | Path = CONFIG_PATH, theme: str | None = None) -> UiSettings:
     s = UiSettings(theme=theme or "skada")
     try:
         with open(path, "rb") as f:
@@ -81,7 +84,7 @@ def load(path=CONFIG_PATH, theme=None) -> UiSettings:
     return apply_theme(s, "width" in table)
 
 
-def apply_theme(s, width_set):
+def apply_theme(s: UiSettings, width_set: bool) -> UiSettings:
     from . import themes
 
     t = themes.get(s.theme)
