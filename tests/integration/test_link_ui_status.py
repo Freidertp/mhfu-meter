@@ -44,26 +44,43 @@ def link_row(st):
     return dict(st["tip_rows"].get(("mode_menu",)) or []).get("Link")
 
 
+def link_region(st):
+    return [r for r in st["regions"] if r[4] == ("link",)]
+
+
 class LinkUi(unittest.TestCase):
     def test_connected(self):
         st, txt = render(ON)
-        self.assertIn("Link: Partner", txt)
+        self.assertFalse([t for t in txt if t.startswith("Link")])
+        self.assertEqual(len(link_region(st)), 1)
+        self.assertEqual(tooltip.content(st, ("link",))[0], "Link: Partner")
         self.assertEqual(link_row(st), "Partner")
         self.assertIn(("Link", "Partner"), tooltip.content(st, ("mode_menu",))[1])
 
+    def test_square_sits_left_of_gear(self):
+        st, _ = render(ON)
+        x0, _y0, x1, _y1, _a = link_region(st)[0]
+        main = next(r for r in st["regions"] if r[4] == ("main_menu",))
+        self.assertLessEqual(x1, main[0])
+        self.assertGreater(x0, 0)
+
     def test_down(self):
         st, txt = render(OFF)
-        self.assertIn("Link: off", txt)
+        self.assertIn("Link lost", txt)
+        self.assertEqual(len(link_region(st)), 1)
+        self.assertEqual(tooltip.content(st, ("link",))[0], "Link: off")
         self.assertEqual(link_row(st), "off")
 
-    def test_unconfigured_no_chip_but_row(self):
+    def test_unconfigured_nothing_but_row(self):
         st, txt = render(dict(OFF, configured=False))
         self.assertFalse([t for t in txt if t.startswith("Link")])
+        self.assertFalse(link_region(st))
         self.assertEqual(link_row(st), "off")
 
     def test_no_link_key(self):
         st, txt = render(None)
         self.assertFalse([t for t in txt if t.startswith("Link")])
+        self.assertFalse(link_region(st))
         self.assertIsNone(link_row(st))
 
 

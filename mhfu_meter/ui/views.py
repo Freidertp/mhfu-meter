@@ -133,35 +133,116 @@ def seg_label(cx: Ctx) -> str:
     return "Quest"
 
 
+GEAR_HALF = 6.2
+
+
+def _link_item(p: Painter, st: State, rx: float) -> float:
+    lk = _as_dict(st["snap"].get("link"))
+    if not lk.get("configured"):
+        return rx
+    th = K.title_h
+    label = str(lk.get("label") or "Link")
+    if lk.get("state") == "on":
+        p.rect(rx - 6, th / 2 - 3, 6, 6, K.green, 1.0, 0)
+        x0, w = rx - 6, 6.0
+    else:
+        s = "Link lost"
+        w = p.measure(s, 10.5, True) + 2
+        p.text(s, rx, 0, th, 10.5, True, K.amber, align="r")
+        x0 = rx - w
+    p.region(x0 - 3, 0, min(rx + 4, p.W - K.pad - 20), th, ("link",))
+    p.tip(("link",), label)
+    return x0 - 10
+
+
+def _best_text(st: State, cx: Ctx) -> str | None:
+    vb = _vs_best(st, cx)
+    if vb and vb.get("best_s"):
+        return "best " + fmt_time(vb["best_s"])
+    return None
+
+
+def _left_need(p: Painter, st: State, cx: Ctx) -> tuple[float, float]:
+    view = st["view"]
+    if st.get("drill"):
+        return K.pad + p.measure("‹ " + drill_title(st, cx), K.title_size, True, role="title") + 8, 0.0
+    label = MODE_TITLES.get(view, "Damage")
+    if K.title_upper:
+        label = label.upper()
+    mode = K.pad + p.measure(label, K.title_size, True, role="title", spacing=K.title_spacing) + 14 + 8
+    seg = 0.0 if view in NO_SEGMENT_MODES else p.measure(seg_label(cx), 10.5, False) + 14
+    return mode, seg
+
+
 def title_bar(p: Painter, st: State, cx: Ctx, live: bool) -> dict[str, Any]:
     W = p.W
-    p.call("draw_titlebar", W, K.title_h)
+    th = K.title_h
+    p.call("draw_titlebar", W, th)
     view, drill = st["view"], st.get("drill")
-    q = _as_dict(st["snap"].get("quest"))
-    rx = W - K.pad
-    p.region(rx - 20, 0, W, K.title_h, ("main_menu",))
-    p.menu_glyph(rx - 8, K.title_h / 2, K.txt, 0.95 if st.get("menu") == "main" else 0.7)
-    rx -= 24
+    snap = st["snap"]
+    q = _as_dict(snap.get("quest"))
+    gear = W - K.pad
+    p.region(gear - 20, 0, W, th, ("main_menu",))
+    p.menu_glyph(gear - 8, th / 2, K.txt, 0.95 if st.get("menu") == "main" else 0.7)
+    lv = live and not cx.saved
+    if lv:
+        rx = _link_item(p, st, gear - 8 - GEAR_HALF - 8)
+        if rx > gear - 8 - GEAR_HALF - 18:
+            rx = gear - 24
+    else:
+        rx = gear - 24
     if st.get("locked"):
-        p.lock_glyph(rx - 4, K.title_h / 2 - 1)
+        p.lock_glyph(rx - 4, th / 2 - 1)
         rx -= 14
     up = st.get("update_offer")
     if up:
         txt = "Update " + str(up)
         cw = p.measure(txt, 9.5, True) + 10
-        cy = (K.title_h - 18) / 2
+        cy = (th - 18) / 2
         p.chip(rx - cw, cy, 18, txt, K.green)
-        p.region(rx - cw - 2, 0, rx + 2, K.title_h, ("update",))
+        p.region(rx - cw - 2, 0, rx + 2, th, ("update",))
         rx -= cw + 8
+    mode_need, seg_need = _left_need(p, st, cx)
+    carts_t = outcome = None
+    best = None
     if cx.saved:
         tm = fmt_time(_as_dict(st["saved"]).get("duration_s"))
     elif live:
         tm = fmt_time(q.get("elapsed_s"))
+        if view != "food":
+            carts = int(fnum(q.get("carts")))
+            if carts > 0 and not drill:
+                carts_t = f"Carts {carts}"
+            if snap.get("status") == "ended" and q.get("outcome") and (view != "damage" or drill):
+                o, ow = A.outcome_word(q)
+                outcome = (ow, K.outcome_colors.get(o, K.dim))
+            best = _best_text(st, cx)
     else:
         tm = ""
     if tm:
-        p.text(tm, rx, 0, K.title_h, 10.5, True, K.txt, align="r", role="num")
-        rx -= p.measure(tm, 10.5, True, role="num") + 8
+        tw = p.measure(tm, 10.5, True, role="num") + 2
+        cw_ = p.measure(carts_t, 10.5, True) + 12 if carts_t else 0
+        ow_ = p.measure(outcome[0], 10.5, True) + 12 if outcome else 0
+        bw = p.measure(best, 10.5, False, role="num") + 8 if best else 0
+        fixed = tw + 10 + cw_
+        if best and rx - fixed - ow_ - bw < mode_need + seg_need:
+            best = None
+            bw = 0
+        if outcome and rx - fixed - bw - ow_ < mode_need:
+            outcome = None
+        if best:
+            p.text(best, rx, 0, th, 10.5, False, K.dim, align="r", role="num")
+            p.region(rx - bw + 6, 0, rx + 2, th, ("best",))
+            p.tip(("best",), "Best clear", "Your fastest clear of this monster")
+            rx -= bw
+        p.text(tm, rx, 0, th, 10.5, True, K.txt, align="r", role="num")
+        rx -= tw + (10 if carts_t or outcome else 8)
+        if carts_t:
+            p.text(carts_t, rx, 0, th, 10.5, True, K.red, align="r")
+            rx -= cw_
+        if outcome:
+            p.text(outcome[0], rx, 0, th, 10.5, True, outcome[1], align="r")
+            rx -= ow_
     x = K.pad
     avail = rx - x
     if drill:
@@ -209,7 +290,11 @@ def title_bar(p: Painter, st: State, cx: Ctx, live: bool) -> dict[str, Any]:
         if view == "food" and st.get("food_style") == "a" and st["snap"].get("status") != "quest":
             food_ui.title_chefs(p, _as_dict(st["snap"].get("kitchen")), x + 4, rx, K.title_h)
     seg_x = seg_w = None
-    if view not in NO_SEGMENT_MODES and rx - x > 40:
+    note = _notice(st)
+    if note and rx - x > 24:
+        text, color = note
+        p.text(text, x, 0, K.title_h, 10.5, True, color, w=p.fit(text, 10.5, True, rx - x - 6, role=None))
+    elif view not in NO_SEGMENT_MODES and rx - x > 40:
         sl = seg_label(cx)
         sw = p.fit(sl, 10.5, False, rx - x - 12) + 12
         p.text(sl, x, 0, K.title_h, 10.5, False, K.accent if st.get("menu") == "seg" else K.dim, w=sw - 12)
@@ -246,16 +331,24 @@ def _vs_best(st: State, cx: Ctx) -> dict[str, Any] | None:
     return A.best_delta(fnum(q.get("elapsed_s")), hist, mons[0].get("species"))
 
 
-def chips_row(p: Painter, st: State, cx: Ctx, live: bool, y: float) -> float:
-    snap = st["snap"]
-    q = _as_dict(snap.get("quest"))
+def _notice(st: State) -> tuple[str, Any] | None:
     now = st.get("now") or time.monotonic()
-    chips = []
+    live_chips = {}
     for text, exp in list(st["chips"].items()):
         if exp < now:
             del st["chips"][text]
         else:
-            chips.append((text, K.green if "missing" not in text and "fail" not in text.lower() else K.amber))
+            live_chips[text] = exp
+    if not live_chips:
+        return None
+    text = max(live_chips, key=lambda t: live_chips[t])
+    return text, K.green if "missing" not in text and "fail" not in text.lower() else K.amber
+
+
+def chips_row(p: Painter, st: State, cx: Ctx, live: bool, y: float) -> float:
+    if live and not cx.saved:
+        return 0
+    chips: list[tuple[str, Any]] = []
     lead = None
     if cx.saved:
         rec = st["saved"]
@@ -270,21 +363,6 @@ def chips_row(p: Painter, st: State, cx: Ctx, live: bool, y: float) -> float:
             chips.append((ow, K.outcome_colors.get(o, K.dim)))
         if fnum(rec.get("carts")) > 0 and not st.get("drill"):
             chips.append((f"Carts {int(fnum(rec['carts']))}", K.red))
-    elif live and st.get("view") != "food":
-        if snap.get("status") == "ended" and q.get("outcome"):
-            o, ow = A.outcome_word(q)
-            chips.append((ow, K.outcome_colors.get(o, K.dim)))
-        if fnum(q.get("carts")) > 0 and not st.get("drill"):
-            chips.append((f"Carts {int(fnum(q['carts']))}", K.red))
-        vb = _vs_best(st, cx)
-        if vb:
-            dlt = vb["delta_s"]
-            chips.append(
-                ("Record {}{}".format("+" if dlt >= 0 else "-", _mmss(abs(dlt))), K.red if dlt > 0 else K.green)
-            )
-        lk = _as_dict(snap.get("link"))
-        if lk.get("configured") and lk.get("label"):
-            chips.append((str(lk["label"]), K.dim))
     if not chips and not lead:
         return 0
     h = 18

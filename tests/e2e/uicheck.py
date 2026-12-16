@@ -242,7 +242,9 @@ class UI:
                 if mode not in ("history", "hits"):
                     self.ck("ui.title.segment", len(top) > 1 and top[1] != "", "a segment label", top[1:2], key)
             chips = [i.text for i in items if i.chip]
-            cart_chips = [c for c in chips if c.startswith("Carts ")]
+            in_title = self.live
+            pool = top if in_title else chips
+            cart_chips = [c for c in pool if c.startswith("Carts ")]
             want_chip = [f"Carts {carts}"] if carts > 0 and not drill else []
             self.ck(
                 "ui.chip.carts",
@@ -254,15 +256,17 @@ class UI:
                     [(f["index"], round(f["t"], 1)) for f in t["faints"]], t["carts_seed"]
                 ),
             )
-            oc = [c for c in chips if c in ("CLEAR", "CAPTURED", "FAIL", "ENDED", "ABANDONED", "PARTIAL")]
+            words = ("CLEAR", "CAPTURED", "FAIL", "ENDED", "ABANDONED", "PARTIAL")
+            oc = [c for c in pool if c in words]
             word = ("CAPTURED" if t.get("captured") else t["outcome"].upper()) if t.get("outcome") else None
             if word and (self.p.get("partial") or (self.p.get("quest") or {}).get("partial")):
                 word = "PARTIAL"
             ended = (not self.live) or self.p.get("status") == "ended"
+            show = ended and (not in_title or mode != "damage" or bool(drill))
             self.ck(
                 "ui.chip.outcome",
-                oc == ([word] if ended else []),
-                [word] if ended else [],
+                oc == ([word] if show else []),
+                [word] if show else [],
                 oc,
                 key,
                 "oracle outcome rules (SPEC 4): carts={} qs0={} dead={}".format(
@@ -1135,7 +1139,7 @@ def check_ui(views, truth, pipeline, kind, numbers="full"):
 
 def check_record_chip(views_fn, truth, best_s):
     res = oracle.Result()
-    elapsed = round(truth["elapsed_s"], 1)
+    round(truth["elapsed_s"], 1)
     sp = truth["monsters"][0]["species"]
     hist = [
         {
@@ -1151,16 +1155,18 @@ def check_record_chip(views_fn, truth, best_s):
     for label, h, want in (("with history", hist, None), ("no history", [], [])):
         views = views_fn(h)
         items = views["damage/quest/-"]
-        chips = [i.text for i in items if i.chip and i.text.startswith("Record")]
+        rs = P.rows(items)
+        chips = [t for t in (rs[0].strings() if rs else []) if t.startswith("best ")]
         if want is None:
-            dlt = round(elapsed - best_s, 1)
-            want = ["Record {}{}".format("+" if dlt >= 0 else "-", mmss(abs(dlt)))]
+            want = [f"best {clock(best_s)}"]
         res.check(
-            "ui.chip.record",
+            "ui.title.best",
             chips == want,
             want,
             chips,
-            f"view=damage/quest/- {label}: oracle elapsed {elapsed:.1f}s vs best clear {best_s:.1f}s",
+            f"view=damage/quest/- {label}: oracle best clear {best_s:.1f}s",
             "ui-live",
         )
+        recs = [i.text for i in items if i.text.startswith("Record")]
+        res.check("ui.chip.record_gone", not recs, [], recs, f"view=damage/quest/- {label}", "ui-live")
     return res.finish()
