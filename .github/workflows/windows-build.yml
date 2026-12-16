@@ -1,4 +1,4 @@
-name: Windows build
+name: Windows release
 
 on:
   push:
@@ -11,24 +11,36 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write          # publish the release (GITHUB_TOKEN)
-  actions: read            # SignPath reads the workflow run and its artifact
+  contents: read
 
 env:
   RELEASE_OFFSET: 10       # releases up to v10 predate this repository; run 1 here is v11
 
 jobs:
   build:
+    name: Build and test
     runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read        # SignPath reads the workflow run and its artifact
+    outputs:
+      build_number: ${{ steps.number.outputs.build_number }}
     steps:
-      - uses: actions/checkout@v5
+      - name: Check out the repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
         with:
           python-version: "3.13"
+          cache: pip
+          cache-dependency-path: packaging/windows/requirements-build.txt
 
       - name: Install build tools
-        run: python -m pip install --upgrade pip pyinstaller PySide6-Essentials pycairo
+        run: python -m pip install -r packaging/windows/requirements-build.txt
 
       - name: Unit tests (Windows backend, paths, stream, live link, Qt host offscreen, updater)
         env:
@@ -36,10 +48,12 @@ jobs:
         run: python -m unittest tests.test_mem_win tests.test_paths tests.test_stream tests.test_link tests.test_link_restart tests.test_qt_host tests.test_update -v
 
       - name: Compute the release number
+        id: number
         shell: pwsh
         run: |
           $n = [int]"${{ github.run_number }}" + [int]$env:RELEASE_OFFSET
           "BUILD_NUMBER=$n" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
+          "build_number=$n" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding ascii
 
       - name: Bake the release number into the build
         shell: pwsh
@@ -147,22 +161,54 @@ jobs:
           APPDATA: ${{ runner.temp }}\\upd-appdata
         run: python packaging/windows/update_smoke.py dist\mhfu-meter "${{ runner.temp }}\upd"
 
-      - uses: actions/upload-artifact@v6
+      - name: Write the release notes
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $sum = Get-Content mhfu-meter-windows.zip.sha256
+          $notes = python tools/release_notes.py $env:BUILD_NUMBER --sha256 "$sum" --commit "${{ github.sha }}"
+          if ($env:SIGNED -eq "true") { $notes += "`n`nFree code signing provided by SignPath.io, certificate by SignPath Foundation. See docs/code-signing-policy.md." }
+          Set-Content -Path release-notes.md -Value ($notes -join "`n") -Encoding utf8
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v6
         with:
           name: mhfu-meter-windows
           path: dist/mhfu-meter/
 
-      - name: Publish the release
+      - name: Upload the release assets
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: pwsh
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-assets
+          path: |
+            mhfu-meter-windows.zip
+            mhfu-meter-windows.zip.sha256
+            release-notes.md
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download the release assets
+        uses: actions/download-artifact@v6
+        with:
+          name: release-assets
+
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.build.outputs.build_number }}
         run: |
-          $tag = "v$env:BUILD_NUMBER"
-          gh release view $tag --repo "${{ github.repository }}" *> $null
-          if ($LASTEXITCODE -eq 0) { Write-Host "$tag already published"; exit 0 }
-          $sum = Get-Content mhfu-meter-windows.zip.sha256
-          $notes = "Windows build $tag ($('${{ github.sha }}'.Substring(0,7))). SHA-256: $sum"
-          if ($env:SIGNED -eq "true") { $notes += "`n`nFree code signing provided by SignPath.io, certificate by SignPath Foundation. See docs/code-signing-policy.md." }
-          gh release create $tag mhfu-meter-windows.zip mhfu-meter-windows.zip.sha256 --repo "${{ github.repository }}" --target "${{ github.sha }}" --title $tag --notes $notes --latest
-          exit $LASTEXITCODE
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "$TAG already published"
+            exit 0
+          fi
+          gh release create "$TAG" mhfu-meter-windows.zip mhfu-meter-windows.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes-file release-notes.md --latest

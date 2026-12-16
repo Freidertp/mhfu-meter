@@ -1,0 +1,3 @@
+pyinstaller
+PySide6-Essentials
+pycairo
