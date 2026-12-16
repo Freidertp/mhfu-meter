@@ -578,8 +578,16 @@ class UI:
                 continue
             players = [r for r in rows if not r["icons"] or not r["icons"][0].startswith("_")]
             if self.n is fmt_full:
+                hunt = [int(r["cells"][0].replace(",", "").lstrip("~")) for r in rows if r in players]
+                rest = [int(r["cells"][0].replace(",", "").lstrip("~")) for r in rows if r not in players]
                 order = [int(r["cells"][0].replace(",", "").lstrip("~")) for r in rows]
-                self.ck("ui.damage.order", order == sorted(order, reverse=True), "descending", order, key)
+                self.ck(
+                    "ui.damage.order",
+                    hunt == sorted(hunt, reverse=True) and rest == sorted(rest, reverse=True) and order == hunt + rest,
+                    "hunters descending, then other sources descending",
+                    order,
+                    key,
+                )
             want_names = {hlabel(h) for i, h in t["hunters"].items() if h["player"] and self.hunter_dmg(i)[0] >= 1}
             got_names = {r["label"] for r in players}
             self.ck(
