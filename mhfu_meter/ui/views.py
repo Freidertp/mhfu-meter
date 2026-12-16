@@ -147,8 +147,10 @@ def _link_item(p: Painter, st: State, rx: float) -> float:
     th = K.title_h
     label = str(lk.get("label") or "Link")
     if lk.get("state") == "on":
-        p.rect(rx - 6, th / 2 - 3, 6, 6, K.green, 1.0, 0)
-        x0, w = rx - 6, 6.0
+        n = max(1, min(3, int(lk.get("count") or 1)))
+        for i in range(n):
+            p.rect(rx - 6 - i * 8, th / 2 - 3, 6, 6, K.green, 1.0, 0)
+        x0 = rx - 6 - (n - 1) * 8
     else:
         s = "Link lost"
         w = p.measure(s, 10.5, True) + 2

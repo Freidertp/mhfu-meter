@@ -577,9 +577,15 @@ class Engine:
         link = self.link
         info = merger.done_info.pop(local["id"], None) or {}
         peer = self._peer_label()
+        peers = self._peer_names()
         if merged is None:
             if link is not None and link.connected():
-                local["link"] = {"merged": False, "peer": peer, "reason": "the merged result was not ready in time"}
+                local["link"] = {
+                    "merged": False,
+                    "peer": peer,
+                    "peers": peers,
+                    "reason": "the merged result was not ready in time",
+                }
                 link.log(f"quest {local['id']}: saved the local result (merged result not ready)")
             return local
         if not info.get("with_peer"):
@@ -587,6 +593,7 @@ class Engine:
                 local["link"] = {
                     "merged": False,
                     "peer": peer,
+                    "peers": peers,
                     "reason": "; ".join(sorted(info.get("reasons", {}))) or "no data from the partner",
                 }
             return local
@@ -595,7 +602,12 @@ class Engine:
             bad = [
                 f"{d['name']}: hits {d['sum']} vs HP lost {d['lost']}" for d in det["monsters"].values() if not d["ok"]
             ]
-            local["link"] = {"merged": False, "peer": peer, "reason": "merge check failed (" + "; ".join(bad) + ")"}
+            local["link"] = {
+                "merged": False,
+                "peer": peer,
+                "peers": peers,
+                "reason": "merge check failed (" + "; ".join(bad) + ")",
+            }
             if link is not None:
                 link.log(f"quest {local['id']}: merge check failed, saved the local result: {'; '.join(bad)}")
             return local
@@ -603,6 +615,7 @@ class Engine:
             "merged": True,
             "exact": bool(exact),
             "peer": peer,
+            "peers": peers,
             "est_damage": det["est"],
             "hp_lost": det["lost"],
             "peer_frames": info.get("peer_src", 0),
@@ -722,7 +735,7 @@ class Engine:
         parts = [r for r in self._partials() if questsync.same_quest(questsync.quest_key(r), pkey, off)]
         if not parts:
             return None
-        rec = questsync.adopt(prec, parts, self._local_name, self._peer_label())
+        rec = questsync.adopt(prec, parts, self._local_name, self._peer_label(), self._peer_names())
         pinned = any(self.store.is_pinned(p["id"]) for p in parts)
         note = next(
             (meta.get("note") for meta in (self.store._meta().get(p["id"]) or {} for p in parts) if meta.get("note")),
@@ -754,13 +767,31 @@ class Engine:
             )
         return rec
 
-    def _peer_label(self) -> str | None:
+    def _merged_names(self) -> list[str]:
         if self.merger is not None and self.merger.stats.get("peer_names"):
-            return min(self.merger.stats["peer_names"])
-        if self.link is not None:
-            st = self.link.status()
-            return st.get("peer")
-        return None
+            return sorted(self.merger.stats["peer_names"])
+        return []
+
+    def _connected_names(self) -> list[str]:
+        if self.link is None:
+            return []
+        st = self.link.status()
+        names = [str(p["name"]) for p in st.get("partners") or [] if p.get("name")]
+        if not names and st.get("peer"):
+            names = [str(st["peer"])]
+        return sorted(set(names))
+
+    def _peer_names(self) -> list[str]:
+        return self._merged_names() or self._connected_names()
+
+    @staticmethod
+    def _shown_names(names: list[str]) -> str | None:
+        if len(names) <= 3:
+            return ", ".join(names) or None
+        return ", ".join(names[:3]) + f" and {len(names) - 3} more"
+
+    def _peer_label(self) -> str | None:
+        return ", ".join(self._peer_names()) or None
 
     def local_name(self) -> str:
         return self._local_name
@@ -781,8 +812,16 @@ class Engine:
             lk.drain()
             return
         mg.set_connected(lk.connected(), getattr(lk, "peer_name", None))
-        for gen, ps, _st in lk.drain():
-            mg.add_peer(gen, ps, now)
+        set_sources = getattr(mg, "set_sources", None)
+        sources = getattr(lk, "sources", None)
+        if set_sources is not None and sources is not None:
+            set_sources(sources())
+        for item in lk.drain():
+            if len(item) >= 4:
+                src, gen, ps = item[0], item[1], item[2]
+                mg.add_peer(gen, ps, now, src)
+            else:
+                mg.add_peer(item[0], item[1], now)
         mg.push_local(s.t if s is not None else now, s, self.poller.status)
         mg.pump(now)
 
@@ -794,24 +833,37 @@ class Engine:
                 "configured": configured,
                 "state": "off",
                 "peer": None,
+                "peers": [],
+                "count": 0,
                 "merged": False,
                 "label": "Link: off",
+                "full": False,
                 "update_needed": False,
                 "error": (lc.problem() or None) if lc else None,
             }
         st = self.link.status()
         up = st["state"] == "on"
-        peer = self._peer_label() if up else None
+        peers = self._peer_names() if up else []
+        peer = self._shown_names(peers) if up else None
+        count = (min(3, len(self._merged_names())) or 1) if up else 0
+        full = bool(not up and st.get("full"))
         merged = bool(up and self.merger is not None and self.merger.active())
         upd = bool(not up and st.get("update_needed"))
-        label = "Link: " + (peer or "on") if up else ("Link: update needed" if upd else "Link: off")
+        label = (
+            "Link: " + (peer or "on")
+            if up
+            else ("Link: update needed" if upd else "Link: full" if full else "Link: off")
+        )
         return {
             "configured": True,
             "state": "on" if up else "off",
             "peer": peer,
+            "peers": peers,
+            "count": count,
             "merged": merged,
             "label": label,
             "update_needed": upd,
+            "full": full,
             "error": st.get("error"),
             "rtt_ms": st.get("rtt_ms"),
             "listening": st.get("listening"),
