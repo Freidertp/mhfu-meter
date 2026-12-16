@@ -65,6 +65,7 @@ def render(cr: Any, state: dict[str, Any], width: float, opacity: float, draw: b
     p = Painter(cr, width, opacity, draw)
     p.hover = state.get("hover")
     p.ranks = bool(state.get("rank_numbers")) or K.force_ranks
+    p.sources = snap["sources"]
     if draw:
         height = state.get("hint_h")
         if height is None:

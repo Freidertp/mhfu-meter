@@ -80,6 +80,11 @@ class Theme:
     radius: float = 8.0
     dur_legend: str = "Bar = durability left"
     sep_alpha: float = 0.25
+    tag_red: RGB = (0.80, 0.16, 0.16)
+    tag_green: RGB = (0.15, 0.55, 0.25)
+    track: RGB = (0.30, 0.30, 0.30)
+    track_alpha: float = 0.6
+    part_color: RGB | None = None
 
     pad: int = 8
     title_h: int = 24

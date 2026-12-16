@@ -32,6 +32,13 @@ class _Active:
 
 K = _Active()
 
+WHITE: RGB = (1.0, 1.0, 1.0)
+BLACK: RGB = (0.0, 0.0, 0.0)
+TAG_H = 13
+TAG_TEXT = 10.5
+TARGET_NAME_W = 96
+STATUS_WORDS = {"ko": "Stunned", "s1": "Tranquilized", "s2": "Asleep", "s4": "Paralyzed", "poison": "Poisoned"}
+
 
 def use(theme: str | Theme | None) -> Theme:
     t = theme if isinstance(theme, _themes.Theme) else _themes.get(theme)
@@ -188,6 +195,7 @@ class Painter:
         self.sub_regions = self.regions
         self.clipped: list[tuple[str, str | None]] = []
         self._header_titles: list[str] = []
+        self.sources: list[dict[str, Any]] = []
 
     def call(self, name: str, *args: Any) -> None:
         if self.draw:
@@ -345,6 +353,77 @@ class Painter:
         w = self.measure(s, size, bold) + 10
         self.call("draw_chip", x, y + 2, w, h - 4, color)
         self.text(s, x + 5, y, h, size, bold, color)
+        return w
+
+    def border(self, x: float, y: float, w: float, h: float, t: float, color: Color, alpha: float = 1.0) -> None:
+        self.rect(x, y, w, t, color, alpha, 0)
+        self.rect(x, y + h - t, w, t, color, alpha, 0)
+        self.rect(x, y + t, t, h - 2 * t, color, alpha, 0)
+        self.rect(x + w - t, y + t, t, h - 2 * t, color, alpha, 0)
+
+    def eye(self, cx: float, cy: float, color: Color, alpha: float = 1.0) -> None:
+        if not self.draw:
+            return
+        cr = self.cr
+        cr.new_path()
+        set_rgba(cr, color, alpha)
+        cr.set_line_width(1.2)
+        cr.move_to(cx - 5.5, cy)
+        cr.curve_to(cx - 2.5, cy - 4.2, cx + 2.5, cy - 4.2, cx + 5.5, cy)
+        cr.curve_to(cx + 2.5, cy + 4.2, cx - 2.5, cy + 4.2, cx - 5.5, cy)
+        cr.stroke()
+        cr.arc(cx, cy, 1.9, 0, 2 * math.pi)
+        cr.fill()
+
+    def tag_w(self, s: object, size: float = TAG_TEXT) -> float:
+        return 5 + self.measure(s, size, True) + 5
+
+    def tag(
+        self,
+        x: float,
+        cy: float,
+        s: object,
+        fill: Color,
+        alpha: float = 0.95,
+        size: float = TAG_TEXT,
+        color: Color = WHITE,
+        outline: Color | None = None,
+    ) -> float:
+        w = self.tag_w(s, size)
+        y = cy - TAG_H / 2
+        self.rect(x, y, w, TAG_H, fill, alpha, 0)
+        if outline is not None:
+            self.border(x, y, w, TAG_H, 1, outline, 1.0)
+        self.text(s, x + 5, y, TAG_H, size, True, color)
+        return w
+
+    def target_of(self, m: dict[str, Any]) -> dict[str, Any] | None:
+        t = m.get("target")
+        lab = m.get("target_label")
+        if not isinstance(t, int) or isinstance(t, bool) or not lab:
+            return None
+        if m.get("dead") or fnum(m.get("hp"), 1.0) <= 0:
+            return None
+        sid = f"h{t}"
+        src = next((s for s in self.sources if isinstance(s, dict) and s.get("id") == sid), {})
+        return {"sid": sid, "label": str(lab), "local": bool(src.get("local")), "color": src_color(sid)}
+
+    def target_w(self, ti: dict[str, Any], size: float = TAG_TEXT) -> float:
+        return 5 + 11 + 4 + min(TARGET_NAME_W, self.measure(ti["label"], size, True)) + 5
+
+    def target_tag(self, x: float, cy: float, ti: dict[str, Any], size: float = TAG_TEXT) -> float:
+        tw = min(TARGET_NAME_W, self.measure(ti["label"], size, True))
+        w = 5 + 11 + 4 + tw + 5
+        y = cy - TAG_H / 2
+        if ti["local"]:
+            self.rect(x, y, w, TAG_H, lerp(ti["color"], BLACK, 0.22), 0.95, 0)
+            fg: Color = WHITE
+        else:
+            self.rect(x, y, w, TAG_H, BLACK, 0.55, 0)
+            self.border(x, y, w, TAG_H, 1, ti["color"], 1.0)
+            fg = lerp(ti["color"], WHITE, 0.45)
+        self.eye(x + 5 + 5.5, cy, fg, 1.0)
+        self.text(ti["label"], x + 5 + 11 + 4, y, TAG_H, size, True, fg, w=tw + 1)
         return w
 
     def region(self, x0: float, y0: float, x1: float, y1: float, action: Any) -> None:
