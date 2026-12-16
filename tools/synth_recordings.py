@@ -11,7 +11,7 @@ sys.path.insert(0, ROOT)
 
 from mhfu_meter.model import Sample
 from mhfu_meter.ramsynth import synthesize
-from tests.capture_adapter import samples as hitlog_samples
+from tests.support.capture_adapter import samples as hitlog_samples
 
 
 def load(path):

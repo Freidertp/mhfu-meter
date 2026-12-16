@@ -1,14 +1,12 @@
 import sys
+from pathlib import Path
 
 B = 0x08000000
 D = (sys.argv[1] if len(sys.argv) > 1 else "captures/kitchen").rstrip("/") + "/"
 N = ["k1", "menu1", "menu2", "ate1", "ate2"]
-d = {n: open(D + n + ".bin", "rb").read() for n in N}
+d = {n: Path(D + n + ".bin").read_bytes() for n in N}
 k1, m1, m2, a1, a2 = (d[n] for n in N)
-out = []
-for o in range(len(k1)):
-    if k1[o] == a2[o] and m1[o] == m2[o] and k1[o] != m1[o]:
-        out.append(o)
+out = [o for o in range(len(k1)) if k1[o] == a2[o] and m1[o] == m2[o] and k1[o] != m1[o]]
 print(len(out))
 runs = []
 for o in out:

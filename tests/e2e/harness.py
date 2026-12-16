@@ -10,7 +10,7 @@ from mhfu_meter import oracle
 from mhfu_meter.config import Config
 from mhfu_meter.model import Sample
 from mhfu_meter.tracker import Tracker
-from tests import capture_adapter
+from tests.support import capture_adapter
 
 
 class Run:

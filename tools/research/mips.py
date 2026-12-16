@@ -1,4 +1,5 @@
 import struct
+from pathlib import Path
 
 B = 0x08000000
 R = [
@@ -124,7 +125,7 @@ def dis(w, pc):
     if op in I:
         n = I[op]
         if op >= 0x20:
-            return f"{n} {R[rt] if op < 0x30 else 'f%d' % rt},{s16(imm)}({R[rs]})"
+            return f"{n} {R[rt] if op < 0x30 else f'f{rt}'},{s16(imm)}({R[rs]})"
         if op in (0x0C, 0x0D, 0x0E):
             return f"{n} {R[rt]},{R[rs]},{hex(imm)}"
         return f"{n} {R[rt]},{R[rs]},{s16(imm)}"
@@ -133,7 +134,7 @@ def dis(w, pc):
 
 class Mem:
     def __init__(self, path):
-        self.d = open(path, "rb").read()
+        self.d = Path(path).read_bytes()
 
     def u32(self, a):
         return struct.unpack_from("<I", self.d, a - B)[0]
