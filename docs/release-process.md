@@ -15,15 +15,17 @@ exe knows its own version. A checkout without that file is `dev` and never updat
 
 ## What the workflow does
 
-`windows-build.yml` runs on every push to `main` (and on manual dispatch) on `windows-latest`:
+`windows-build.yml` runs on every push to `main` (and on manual dispatch) in a `build` job on `windows-latest`:
 
 1. Installs PyInstaller, PySide6-Essentials and pycairo, and runs the portable unit tests with Qt offscreen.
 2. Computes `N`, writes `_version.py`, builds the one-folder exe with `packaging/windows/mhfu-meter.spec`.
 3. Smoke tests: the Qt demo headless for 3 s, the built exe running `--demo overlay` for 6 s with no traceback in
    `meter.log`, and the full update path with a fake local release (good update, broken update that must roll back).
 4. Zips the build (`mhfu-meter-windows.zip`, single top folder `mhfu-meter/`) and writes `mhfu-meter-windows.zip.sha256`.
-5. If `v<N>` does not exist yet, creates the release with both files. The notes are the CHANGELOG section `## [N]`,
-   extracted by `tools/release_notes.py`, followed by the commit and the SHA-256.
+5. Writes the release notes: the CHANGELOG section `## [N]`, extracted by `tools/release_notes.py`, followed by the
+   commit and the SHA-256.
+6. A separate `publish` job, the only one with `contents: write`, creates release `v<N>` with both files if it does not
+   exist yet.
 
 A newer push cancels a build still running (workflow `concurrency`), so releases go out in order. The workflow is
 independent of the CI workflow and runs only its own Windows tests, so a push whose Linux CI fails can still be

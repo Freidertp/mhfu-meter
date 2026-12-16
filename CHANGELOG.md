@@ -8,7 +8,7 @@ at v11. `pyproject.toml` carries the same number as its static version.
 
 ## [13]
 
-An engineering-quality release. There are no user-facing behaviour changes.
+Maintenance release: code quality, tests and documentation. The meter behaves exactly as in v12.
 
 ### Changed
 
@@ -18,12 +18,13 @@ An engineering-quality release. There are no user-facing behaviour changes.
   run with `MHFU_SLOW=1`. CI reports coverage.
 - Release notes are generated from this changelog by `tools/release_notes.py` instead of a one-line commit summary.
 - README and architecture documentation rewritten, with diagrams, a module map and a release process document.
-- The internal code signing application guide was removed from the public documentation.
 
 ### Added
 
 - A module-boundary test that guards the package layering.
 - Dependabot configuration, a pre-commit configuration and CODEOWNERS.
+- `tools/render_screenshots.py --gif` and `--social` render the README animation and the social preview image from
+  the demo engine.
 
 ## [12]
 

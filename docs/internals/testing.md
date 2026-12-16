@@ -149,6 +149,7 @@ game art) so themes can be compared and documented. They need the GTK/Pango path
 
 | Tool | Produces |
 |---|---|
+| `tools/render_screenshots.py [--gif] [--social] [--all] [--out docs/images]` | The README images in `docs/images/`: the six screenshots (default), `hero.gif` (`--gif`, needs ffmpeg) and the 1280x640 `social-preview.png` (`--social`), all from the demo engine in the Skada theme |
 | `tools/render_previews.py [--themes a,b] [--states damage,attacks] [--out previews] [--scale 2]` | `previews/<theme>/<state>.png`, `previews/<theme>/overview.png`, `previews/compare_<state>.png`: every theme x a fixed set of overlay states over the generated background |
 | `tools/render_tooltip_previews.py [--themes ...] [--out previews/tooltip]` | `<theme>_damage_tooltip.png` and `<theme>_drilldown_tooltip.png`: the floating tooltip with the pointer on the first bar / first attack row |
 | `tools/render_food.py [snapshot.bin] [out.png] [--hover N] [--style list\|a\|b\|c] [--more] [-v]` | The Food view from a kitchen RAM snapshot (`captures/kitchen/`); `--hover` takes a meal row number or `kind:N` such as `food_avoid:0` |

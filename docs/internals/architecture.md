@@ -17,7 +17,9 @@ emulator's RAM, attributes every point of damage to a hunter, and shows the resu
 ## Layers
 
 Imports point down the diagram only: `tracker.py` and `analysis.py` import no I/O or UI code, and `oracle.py` imports no
-other package module. A module-boundary test in `tests/` guards the package layering.
+other package module. `tests/unit/test_layers.py` enforces the boundaries: nothing outside `ui/` imports the UI or a GUI toolkit (except
+`isoicons.py`, which uses cairo, and the CLI's lazy host imports), and `oracle.py` stays independent of the pipeline it
+checks.
 
 ```mermaid
 flowchart TB
