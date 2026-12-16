@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import json
 import os
+import shutil
 import sys
 import threading
 import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Protocol
 
-from .. import version as V
-from . import install as I
-from .github import ASSET, SUM_ASSET, GitHubClient, UpdateError, parse_checksum, parse_release
+from .. import version
+from . import install as installer
+from .github import ASSET, SUM_ASSET, GitHubClient, Release, UpdateError, parse_checksum, parse_release
 
 CHECK_EVERY_S = 3 * 3600
 FIRST_CHECK_S = 20.0
@@ -16,106 +23,121 @@ RETRY_S = 15 * 60
 BUSY_STATUSES = ("quest", "ended")
 
 
-def _log(msg):
-    print("mhfu-meter update: " + msg, file=sys.stderr, flush=True)
+class UpdateClient(Protocol):
+    def latest(self) -> Release: ...
+
+    def checksum(self, rel: Release) -> str: ...
+
+    def download(self, rel: Release, dest: str, expect_sha: str) -> None: ...
 
 
 class Offer:
-    def __init__(self, current, bad=()):
+    def __init__(self, current: int | None, bad: Sequence[int] = ()) -> None:
         self.current = current
         self.bad = set(bad)
-        self.ready = None
-        self.later_for = None
+        self.ready: int | None = None
+        self.later_for: int | None = None
         self.installing = False
         self.failed = False
 
-    def found(self, build):
+    def found(self, build: int) -> bool:
         self.failed = False
-        return V.is_newer(build, self.current) and build not in self.bad and build != self.ready
+        return version.is_newer(build, self.current) and build not in self.bad and build != self.ready
 
-    def staged(self, build):
-        if V.is_newer(build, self.current) and build not in self.bad and (self.ready is None or build > self.ready):
+    def staged(self, build: int) -> None:
+        if (
+            version.is_newer(build, self.current)
+            and build not in self.bad
+            and (self.ready is None or build > self.ready)
+        ):
             self.ready = build
 
-    def offer(self, status):
+    def offer(self, status: str) -> int | None:
         if self.ready is None or self.installing or status in BUSY_STATUSES:
             return None
         if self.later_for is not None and self.ready <= self.later_for:
             return None
         return self.ready
 
-    def later(self):
+    def later(self) -> None:
         if self.ready is not None:
             self.later_for = self.ready
 
-    def start_install(self, status):
+    def start_install(self, status: str) -> int | None:
         if self.ready is None or self.installing or status in BUSY_STATUSES:
             return None
         self.installing = True
         return self.ready
 
-    def install_failed(self):
+    def install_failed(self) -> None:
         self.installing = False
         self.failed = True
 
 
-def enabled(cfg_update, platform=None):
+def enabled(cfg_update: object, platform: str | None = None) -> bool:
     plat = platform or sys.platform
     return (
         plat.startswith("win")
         and getattr(sys, "frozen", False)
-        and V.BUILD is not None
+        and version.BUILD is not None
         and bool(getattr(cfg_update, "enabled", True))
     )
 
 
 class Updater:
     def __init__(
-        self, cfg_update, current=None, install=None, dirs=None, client=None, clock=time.monotonic, spawn_fn=I.spawn
-    ):
-        self.current = V.BUILD if current is None else current
-        self.install_dir = Path(install) if install else I.install_dir()
-        self.dirs = dirs or I.Dirs()
+        self,
+        cfg_update: object,
+        current: int | None = None,
+        install: str | Path | None = None,
+        dirs: installer.Dirs | None = None,
+        client: UpdateClient | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        spawn_fn: installer.SpawnFn = installer.spawn,
+    ) -> None:
+        self.current = version.BUILD if current is None else current
+        self.install_dir = Path(install) if install else installer.install_dir()
+        self.dirs = dirs or installer.Dirs()
         self.client = client or GitHubClient(getattr(cfg_update, "token", ""))
         self.clock = clock
         self.spawn_fn = spawn_fn
-        st = I.load_state(self.dirs)
+        st = installer.load_state(self.dirs)
         self.state = Offer(self.current, st["bad"])
-        self.staged_dir = {}
-        self.backup = None
+        self.staged_dir: dict[int, Path] = {}
+        self.backup: Path | None = None
         self.error = ""
         self._lock = threading.Lock()
         self._files = threading.Lock()
         self._wake = threading.Event()
         self._stop = threading.Event()
-        self._thread = None
+        self._thread: threading.Thread | None = None
 
-    def start(self):
+    def start(self) -> None:
         if self._thread is None:
             self._thread = threading.Thread(target=self._loop, name="mhfu-update", daemon=True)
             self._thread.start()
 
-    def stop(self):
+    def stop(self) -> None:
         self._stop.set()
         self._wake.set()
 
-    def offer(self, status):
+    def offer(self, status: str) -> int | None:
         with self._lock:
             return self.state.offer(status)
 
-    def offer_tag(self, status):
+    def offer_tag(self, status: str) -> str | None:
         b = self.offer(status)
-        return V.tag_of(b) if b else None
+        return version.tag_of(b) if b else None
 
-    def later(self):
+    def later(self) -> None:
         with self._lock:
             self.state.later()
 
-    def note(self):
+    def note(self) -> str:
         with self._lock:
             return "Update check failed" if self.state.failed else ""
 
-    def install(self, status, args=()):
+    def install(self, status: str, args: Sequence[str] = ()) -> bool:
         if not self._files.acquire(blocking=False):
             return False
         try:
@@ -123,33 +145,36 @@ class Updater:
         finally:
             self._files.release()
 
-    def _install(self, status, args):
+    def _install(self, status: str, args: Sequence[str]) -> bool:
         with self._lock:
             build = self.state.start_install(status)
         if build is None:
             return False
         try:
-            if not (Path(self.staged_dir[build]) / I.EXE).is_file() or not (Path(self.backup) / I.EXE).is_file():
+            backup = self.backup
+            if backup is None:
+                raise ValueError("staged files are gone")
+            if not (self.staged_dir[build] / installer.EXE).is_file() or not (backup / installer.EXE).is_file():
                 raise ValueError("staged files are gone")
             plan = {
                 "wait_pid": os.getpid(),
                 "install": str(self.install_dir),
                 "new_dir": str(self.staged_dir[build]),
                 "new_build": build,
-                "prev_dir": str(self.backup),
+                "prev_dir": str(backup),
                 "prev_build": self.current,
                 "args": list(args),
             }
-            I.launch_apply(self.dirs, plan, Path(self.backup) / I.EXE, spawn_fn=self.spawn_fn)
-            _log(f"installing {V.tag_of(build)}; restarting")
+            installer.launch_apply(self.dirs, plan, backup / installer.EXE, spawn_fn=self.spawn_fn)
+            installer.log(f"installing {version.tag_of(build)}; restarting")
             return True
         except (OSError, KeyError, TypeError, ValueError) as e:
-            _log(f"cannot start the installer: {e}")
+            installer.log(f"cannot start the installer: {e}")
             with self._lock:
                 self.state.install_failed()
             return False
 
-    def _loop(self):
+    def _loop(self) -> None:
         delay = FIRST_CHECK_S
         while not self._stop.is_set():
             self._wake.wait(delay)
@@ -159,7 +184,7 @@ class Updater:
             ok = self.check_once()
             delay = CHECK_EVERY_S if ok else RETRY_S
 
-    def check_once(self):
+    def check_once(self) -> bool:
         try:
             with self._files:
                 self._check()
@@ -168,53 +193,46 @@ class Updater:
             self.error = ""
             return True
         except Exception as e:
-            self.error = str(e) if isinstance(e, (UpdateError, I.InstallError)) else type(e).__name__
-            _log(f"check failed: {self.error}")
+            self.error = str(e) if isinstance(e, (UpdateError, installer.InstallError)) else type(e).__name__
+            installer.log(f"check failed: {self.error}")
             with self._lock:
                 self.state.failed = True
             return False
 
-    def _check(self):
+    def _check(self) -> None:
         if self.install_dir is None:
-            raise I.InstallError("not a packaged build")
-        try:
-            self.install_dir.relative_to(self.dirs.local)
-            raise I.InstallError("running from the updater's own folder")
-        except ValueError:
-            pass
+            raise installer.InstallError("not a packaged build")
+        if self.install_dir.is_relative_to(self.dirs.local):
+            raise installer.InstallError("running from the updater's own folder")
         rel = self.client.latest()
         with self._lock:
             want = self.state.found(rel.build)
         if not want:
             return
-        if not I.writable(self.install_dir):
-            raise I.InstallError("the meter's folder is not writable")
+        if not installer.writable(self.install_dir):
+            raise installer.InstallError("the meter's folder is not writable")
         sha = self.client.checksum(rel)
         self.dirs.updates.mkdir(parents=True, exist_ok=True)
         self._clean_updates(keep=rel.tag)
         zp = self.dirs.updates / (rel.tag + ".zip")
         if not zp.is_file() or zp.stat().st_size != rel.zip_size or _sha256(zp) != sha:
             self.client.download(rel, str(zp), sha)
-        build_dir = I.safe_extract(zp, self.dirs.updates / rel.tag)
-        self.backup = I.backup_running(self.install_dir, self.dirs, V.tag_of(self.current))
-        try:
+        build_dir = installer.safe_extract(zp, self.dirs.updates / rel.tag)
+        self.backup = installer.backup_running(self.install_dir, self.dirs, version.tag_of(self.current))
+        with contextlib.suppress(OSError):
             zp.unlink()
-        except OSError:
-            pass
         self.staged_dir[rel.build] = build_dir
         with self._lock:
             self.state.staged(rel.build)
-        _log(f"{rel.tag} downloaded and verified")
+        installer.log(f"{rel.tag} downloaded and verified")
 
-    def _clean_updates(self, keep):
+    def _clean_updates(self, keep: str) -> None:
         for c in self.dirs.updates.iterdir():
             if c.name not in (keep, keep + ".zip", "apply.json"):
-                I.rmtree(c)
+                installer.rmtree(c)
 
 
-def _sha256(p):
-    import hashlib
-
+def _sha256(p: str | Path) -> str:
     h = hashlib.sha256()
     with open(p, "rb") as f:
         for b in iter(lambda: f.read(1 << 20), b""):
@@ -222,65 +240,57 @@ def _sha256(p):
     return h.hexdigest()
 
 
-def boot(cfg_update=None, args=()):
-    if not (sys.platform.startswith("win") and getattr(sys, "frozen", False) and V.BUILD is not None):
+def boot(cfg_update: object = None, args: Sequence[str] = ()) -> bool:
+    if not (sys.platform.startswith("win") and getattr(sys, "frozen", False) and version.BUILD is not None):
         return False
-    d = I.Dirs()
+    d = installer.Dirs()
     try:
-        if I.boot_start(d, V.BUILD, os.getpid()) != "rollback":
+        if installer.boot_start(d, version.BUILD, os.getpid()) != "rollback":
             _start_health_timer(d)
             return False
-        plan = I.rollback_plan(d, I.install_dir(), args)
-        _log("v%d failed to start twice; going back to v%s" % (V.BUILD, plan.get("prev_build")))
-        I.launch_apply(d, plan, Path(plan["prev_dir"]) / I.EXE)
+        plan = installer.rollback_plan(d, installer.install_dir(), args)
+        installer.log(f"v{version.BUILD} failed to start twice; going back to v{plan.get('prev_build')}")
+        installer.launch_apply(d, plan, Path(plan["prev_dir"]) / installer.EXE)
         return True
     except Exception as e:
-        _log(f"boot record failed: {e!r}")
+        installer.log(f"boot record failed: {e!r}")
         return False
 
 
-def _start_health_timer(d):
+def _start_health_timer(d: installer.Dirs) -> None:
     pid = os.getpid()
-    t = threading.Timer(I.HEALTHY_S, lambda: I.boot_healthy(d, pid))
+    t = threading.Timer(installer.HEALTHY_S, lambda: installer.boot_healthy(d, pid))
     t.daemon = True
     t.start()
 
 
-def clean_exit():
-    if sys.platform.startswith("win") and getattr(sys, "frozen", False) and V.BUILD is not None:
-        try:
-            I.boot_healthy(I.Dirs(), os.getpid())
-        except Exception:
-            pass
+def clean_exit() -> None:
+    if sys.platform.startswith("win") and getattr(sys, "frozen", False) and version.BUILD is not None:
+        with contextlib.suppress(Exception):
+            installer.boot_healthy(installer.Dirs(), os.getpid())
 
 
 class DirClient:
-    def __init__(self, folder):
+    def __init__(self, folder: str | Path) -> None:
         self.folder = Path(folder)
 
-    def latest(self):
-        import json
-
+    def latest(self) -> Release:
         try:
             return parse_release(json.loads((self.folder / "release.json").read_text("utf-8")))
         except (OSError, ValueError):
             raise UpdateError("bad test release") from None
 
-    def checksum(self, rel):
+    def checksum(self, rel: Release) -> str:
         return parse_checksum((self.folder / SUM_ASSET).read_bytes())
 
-    def download(self, rel, dest, expect_sha):
-        import shutil
-
+    def download(self, rel: Release, dest: str, expect_sha: str) -> None:
         shutil.copyfile(self.folder / ASSET, dest)
         if os.path.getsize(dest) != rel.zip_size or _sha256(dest) != expect_sha:
             os.unlink(dest)
             raise UpdateError("checksum mismatch")
 
 
-def selftest(folder):
-    from types import SimpleNamespace
-
+def selftest(folder: str | Path) -> int:
     up = Updater(SimpleNamespace(token=""), client=DirClient(folder))
     if not up.check_once():
         print("selftest: check failed: " + up.error, file=sys.stderr)
@@ -294,5 +304,5 @@ def selftest(folder):
     if not up.install("village"):
         print("selftest: install did not start", file=sys.stderr)
         return 1
-    print("selftest: helper started for v%d" % up.state.ready, file=sys.stderr)
+    print(f"selftest: helper started for v{up.state.ready}", file=sys.stderr)
     return 0
