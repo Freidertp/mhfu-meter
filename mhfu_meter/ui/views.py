@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable, Sequence
 from datetime import datetime
@@ -11,6 +12,8 @@ from ..ammo import short as ammo_short
 from ..areas import area_label
 from . import food as food_ui
 from .paint import (
+    BLACK,
+    WHITE,
     K,
     fmt_time,
     fnum,
@@ -673,6 +676,15 @@ def _part_name(r: dict[str, Any], multi: bool) -> str:
     return "{} {}".format(r["monster"][:10], n) if multi else n
 
 
+def _cells_left(p: Painter, cols: Sequence[float], cells: Sequence[str]) -> float:
+    ws = [c * K.col_scale for c in cols]
+    if K.merge_cells and cells and p._header_titles and len(p._header_titles) == len(cells):
+        m = K.merge_cells(p._header_titles, cells)
+        if m is not None:
+            ws = [p.measure(m, K.cell_text_size, True, role="num") + 6]
+    return p.W - K.pad - 4 - sum(ws)
+
+
 def view_parts(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
         return _not_session(p, y)
@@ -687,29 +699,36 @@ def view_parts(p: Painter, st: State, cx: Ctx, y: float) -> float:
         act = ("drill", ("part", r["key"]))
         broken = r.get("broken")
         cnt = int(r.get("count") or 0)
-        sub = None
+        label = _part_name(r, multi)
+        mx = fnum(r.get("max"))
+        tag_s = None
+        tag_fill = BLACK
+        tag_a = 0.55
         if broken:
-            sub = "broken" + (f" x{int(cnt)}" if cnt > 1 else "")
-        elif fnum(r.get("max")) > 0 and fnum(r.get("dur")) < fnum(r.get("max")):
-            sub = f"{int(fnum(r.get('dur')))}/{int(fnum(r.get('max')))}"
+            tag_s = "Broken" + (f" x{int(cnt)}" if cnt > 1 else "")
+            tag_fill, tag_a = K.tag_green, 0.95
+        elif mx > 0 and fnum(r.get("dur")) < mx:
+            tag_s = f"{int(fnum(r.get('dur')))} / {int(mx)}"
+        cells = [cx.n(r["damage"]), "{:.1f}%".format(r["pct"]), str(r["hits"])]
         spec = {
-            "label": _part_name(r, multi),
-            "color": K.accent,
+            "label": label,
+            "color": K.part_color or K.accent,
             "frac": r["damage"] / top if top else 0,
             "act": act,
-            "sub": sub,
-            "sub_color": K.red if broken else K.dim,
-            "cells": [cx.n(r["damage"]), "{:.1f}%".format(r["pct"]), str(r["hits"])],
+            "cells": cells,
         }
         ry = y
         y += p.row(y, spec, cols)
-        mx = fnum(r.get("max"))
+        if tag_s:
+            tx = K.pad + 7 + p.measure(label, K.row_text_size, False) + 6
+            if tx + p.tag_w(tag_s, 10) <= _cells_left(p, cols, cells) - 6:
+                p.tag(tx, ry + K.row_h / 2, tag_s, tag_fill, tag_a, 10)
         if mx > 0:
             frac = max(0.0, min(1.0, fnum(r.get("dur")) / mx))
             p.call("draw_dur", K.pad, ry, p.W - 2 * K.pad, K.row_h, frac)
         p.tip(
             act,
-            _part_name(r, multi),
+            label,
             "Click to see who hit it",
             rows=[
                 ("Damage", cx.n(r["damage"])),
@@ -1090,9 +1109,66 @@ def view_areas(p: Painter, st: State, cx: Ctx, y: float) -> float:
 
 
 def _graph(p: Painter, x: float, y: float, w: float, h: float) -> None:
-    p.rect(x, y, w, h, K.ink, 0.05, 3)
+    p.rect(x, y, w, h, K.track, 0.35, 0)
     for f in (0.25, 0.5, 0.75):
-        p.line(x, y + h * f, x + w, y + h * f, K.ink, 0.07, 0.6)
+        p.line(x, y + h * f, x + w, y + h * f, K.ink, 0.10, 0.6)
+
+
+def _event_mark(p: Painter, kind: str, x: float, y: float, color: Any) -> None:
+    if not p.draw:
+        return
+    cr = p.cr
+    cr.new_path()
+    if kind == "break":
+        cr.move_to(x, y - 4)
+        cr.line_to(x + 4, y)
+        cr.line_to(x, y + 4)
+        cr.line_to(x - 4, y)
+        cr.close_path()
+    elif kind == "stun":
+        cr.rectangle(x - 3, y - 3, 6, 6)
+    else:
+        cr.arc(x, y, 3.2, 0, 2 * math.pi)
+    set_rgba(cr, color, 1.0)
+    cr.fill_preserve()
+    set_rgba(cr, BLACK, 0.8)
+    cr.set_line_width(1)
+    cr.stroke()
+
+
+LEGEND_KINDS = (
+    ("break", "Break"),
+    ("stun", "Stun"),
+    ("poison", "Poison"),
+    ("s2", "Sleep"),
+    ("s4", "Paralysis"),
+    ("s1", "Tranq"),
+)
+
+
+def _timeline_legend(p: Painter, x: float, y: float, present: set[str], cart: bool, rage: bool) -> None:
+    items = [(k, n) for k, n in LEGEND_KINDS if k in present]
+    if cart:
+        items.append(("cart", "Cart"))
+    if rage:
+        items.append(("rage", "Enraged"))
+    lx = x
+    cy = y + 7
+    limit = p.W - K.pad
+    for k, name in items:
+        gw = {"break": 8, "stun": 6, "cart": 8, "rage": 8}.get(k, 6.4)
+        nw = p.measure(name, 10, False)
+        if lx + gw + 4 + nw > limit:
+            break
+        if k in K.event_colors:
+            _event_mark(p, k, lx + gw / 2, cy, K.event_colors[k])
+        elif k == "cart":
+            p.tri(lx + 4, cy - 0.5, K.red, 1.0, 4)
+        else:
+            p.rect(lx, cy - 4, 8, 8, K.red, 0.35, 0)
+        lx += gw + 4
+        p.text(name, lx, y, 14, 10, False, K.dim)
+        lx += nw + 12
 
 
 def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
@@ -1103,7 +1179,7 @@ def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if not tl or not tl["hp"] or not key:
         return y + p.message("No timeline data", y + 2)
     W = p.W
-    gx, gw = K.pad + 18, W - 2 * K.pad - 22
+    gx, gw = K.pad + 26, W - 2 * K.pad - 30
     t0, t1 = tl["t0"], max(tl["t1"], tl["t0"] + 1.0)
     span = t1 - t0
 
@@ -1122,6 +1198,12 @@ def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
     y += 18
     h1 = 104
     _graph(p, gx, y, gw, h1)
+
+    def yv(v: float, y0: float = y) -> float:
+        return y0 + h1 - 6 - (h1 - 12) * max(0.0, min(100.0, v)) / 100.0
+
+    for lab, v in (("100%", 100), ("50%", 50), ("0%", 0)):
+        p.text(lab, gx - 3, yv(v) - 5, 10, 9, False, K.dim, 1.0, align="r")
     for a, b in tl["rage"]:
         p.rect(tx(a), y, max(1.0, tx(b) - tx(a)), h1, K.red, 0.22, 0)
     ticks = cx.memo(
@@ -1141,7 +1223,7 @@ def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
         p.line(px, y + h1 - 5, px, y + h1 - 1, src_color(s), 0.5, 1)
     if p.draw:
         cr = p.cr
-        pts = [(tx(t), y + h1 - 6 - (h1 - 12) * max(0.0, min(100.0, v)) / 100.0) for t, v in tl["hp"]]
+        pts = [(tx(t), yv(v)) for t, v in tl["hp"]]
         cr.move_to(pts[0][0], y + h1 - 6)
         for q in pts:
             cr.line_to(*q)
@@ -1150,24 +1232,25 @@ def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
         set_rgba(cr, hp_color(tl["hp"][-1][1]), 0.14)
         cr.fill()
         p.cumulative_line(pts, hp_color(max(15, tl["hp"][-1][1])), 0.95, 1.5)
-    for ft in tl["faints"]:
-        if t0 <= ft <= t1:
-            p.line(tx(ft), y + 2, tx(ft), y + h1 - 2, K.red, 0.8, 1)
-            p.tri(tx(ft), y + 4, K.red, 1.0, 3)
+    faints = [ft for ft in tl["faints"] if t0 <= ft <= t1]
+    for ft in faints:
+        p.line(tx(ft), y + 2, tx(ft), y + h1 - 2, K.red, 0.8, 1)
+        p.tri(tx(ft), y + 4, K.red, 1.0, 3)
     if tl.get("death_t") is not None:
         p.line(tx(tl["death_t"]), y + 2, tx(tl["death_t"]), y + h1 - 2, K.green, 0.9, 1.2)
+    present: set[str] = set()
     for e in _as_list(mon.get("events")):
         if isinstance(e, (list, tuple)) and len(e) >= 2 and e[1] in K.event_colors and t0 <= fnum(e[0]) <= t1:
-            ex = tx(fnum(e[0]))
-            ey = y + h1 - 6 - (h1 - 12) * _hp_at(tl["hp"], fnum(e[0])) / 100.0
-            p.rect(ex - 2.5, ey - 2.5, 5, 5, K.event_colors[e[1]], 1.0, 1)
-    p.text("100%", K.pad, y + 1, 10, 7.5, False, K.dim, 0.8)
-    p.text("0", K.pad, y + h1 - 11, 10, 7.5, False, K.dim, 0.8)
-    y += h1 + 6
+            _event_mark(p, e[1], tx(fnum(e[0])), yv(_hp_at(tl["hp"], fnum(e[0]))), K.event_colors[e[1]])
+            present.add(e[1])
+    y += h1 + 5
+    _timeline_legend(p, gx, y, present, bool(faints), bool(tl["rage"]))
+    y += 20
     h2 = 56
     _graph(p, gx, y, gw, h2)
-    mx = max([c[-1][1] for c in tl["cum"].values() if c] or [1])
-    order = sorted(tl["cum"], key=lambda s: -tl["cum"][s][-1][1])
+    hunters = [s for s in tl["cum"] if tl["cum"][s] and _as_dict(cx.labels.get(s)).get("kind") in ("player", "comrade")]
+    mx = max([tl["cum"][s][-1][1] for s in hunters] or [1])
+    order = sorted(hunters, key=lambda s: -tl["cum"][s][-1][1])
     for s in order:
         pts = [(gx, y + h2 - 2)]
         last = 0
@@ -1180,14 +1263,13 @@ def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
         p.cumulative_line(pts, src_color(s), 1.0, 1.8 if loc else 1.2)
     y += h2 + 2
     for i, t in enumerate((t0, t0 + span / 2, t1)):
-        ("l", "c", "r")[i]
         lx = gx if i == 0 else (gx + gw / 2 - 20 if i == 1 else gx + gw - 40)
         p.text(
             _mmss(t),
             lx if i != 2 else gx + gw,
             y,
             12,
-            8.5,
+            9.5,
             False,
             K.dim,
             w=40 if i != 2 else None,
@@ -1209,12 +1291,15 @@ def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
     lx = K.pad + 2
     for s in order[:4]:
         lab = cx.label(s)
-        w = min(70, p.measure(lab, 9.5) + 2)
-        if lx + 10 + w > W - K.pad:
+        tot = cx.n(tl["cum"][s][-1][1])
+        lw = p.measure(lab, 10, False)
+        vw = p.measure(tot, 10, True)
+        if lx + 11 + lw + 4 + vw > W - K.pad:
             break
-        p.rect(lx, y + 5, 7, 7, src_color(s), 1.0, 1.5)
-        p.text(lab, lx + 10, y, 16, 9.5, False, K.txt, 0.85, w=w)
-        lx += 10 + w + 8
+        p.rect(lx, y + 4.5, 7, 7, src_color(s), 1.0, 0)
+        p.text(lab, lx + 11, y, 16, 10, False, K.txt, 0.85)
+        p.text(tot, lx + 11 + lw + 4, y, 16, 10, True, WHITE)
+        lx += 11 + lw + 4 + vw + 12
     y += 18
     return y
 

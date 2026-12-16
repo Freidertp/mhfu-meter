@@ -380,3 +380,59 @@ class DemoLog(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TimelineLegend(Fixture):
+    def render_timeline(self):
+        from mhfu_meter.ui import paint as P
+
+        ctl = self.make("quest", 160)
+        ctl.apply(("set_mode", "timeline"))
+        texts, lines = [], []
+        orig_text, orig_line = P.Painter.text, P.Painter.cumulative_line
+
+        def text(self, s, *a, **k):
+            texts.append(s)
+            return orig_text(self, s, *a, **k)
+
+        def line(self, *a, **k):
+            if self.draw:
+                lines.append(a)
+            return orig_line(self, *a, **k)
+
+        P.Painter.text, P.Painter.cumulative_line = text, line
+        try:
+            paint(ctl.state)
+        finally:
+            P.Painter.text, P.Painter.cumulative_line = orig_text, orig_line
+        return ctl, texts, lines
+
+    def test_legend_lists_only_present_kinds(self):
+        ctl, texts, _ = self.render_timeline()
+        cx = views.Ctx(ctl.state)
+        key = cx.seg_key()
+        tl = analysis.timeline(cx.log, key, cx.labels)
+        mon = cx.log["monsters"][key]
+        names = dict(views.LEGEND_KINDS)
+        present = {
+            e[1]
+            for e in mon.get("events", [])
+            if len(e) >= 2 and e[1] in names and tl["t0"] <= e[0] <= max(tl["t1"], tl["t0"] + 1)
+        }
+        shown = {n for n in [*names.values(), "Cart", "Enraged"] if n in texts}
+        want = {names[k] for k in present}
+        if any(tl["faints"]):
+            want.add("Cart")
+        if tl["rage"]:
+            want.add("Enraged")
+        self.assertEqual(shown, want)
+
+    def test_damage_graph_only_hunters(self):
+        ctl, _, lines = self.render_timeline()
+        cx = views.Ctx(ctl.state)
+        key = cx.seg_key()
+        tl = analysis.timeline(cx.log, key, cx.labels)
+        hunters = [
+            s for s in tl["cum"] if tl["cum"][s] and (cx.labels.get(s) or {}).get("kind") in ("player", "comrade")
+        ]
+        self.assertEqual(len(lines), 1 + len(hunters))
