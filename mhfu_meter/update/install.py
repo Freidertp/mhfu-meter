@@ -21,11 +21,13 @@ from .. import paths
 T = TypeVar("T")
 State = dict[str, Any]
 Plan = dict[str, Any]
-Outcome = Literal["failed", "installed", "rolled_back"]
+Outcome = Literal["failed", "installed", "rolled_back", "blocked"]
 AliveFn = Callable[[int], bool]
 SleepFn = Callable[[float], object]
 ClockFn = Callable[[], float]
 SpawnFn = Callable[..., int]
+ShellFn = Callable[[str | Path, Sequence[object], str | Path | None], object]
+NotifyFn = Callable[[str], object]
 
 EXE = "mhfu-meter.exe"
 TOP = "mhfu-meter"
@@ -34,6 +36,7 @@ WAIT_OLD_S = 60.0
 WATCH_S = 45.0
 ATTEMPTS = 2
 MAX_UNZIPPED = 1 << 30
+TITLE = "MHFU Meter"
 _OLD, _NEW = ".mhfu-update-old", ".mhfu-update-new"
 
 
@@ -289,6 +292,46 @@ def spawn(exe: str | Path, args: Sequence[object] = (), cwd: str | Path | None =
     return subprocess.Popen([str(exe), *(str(a) for a in args)], **kw).pid
 
 
+def shell_open(exe: str | Path, args: Sequence[object] = (), cwd: str | Path | None = None) -> None:
+    startfile = getattr(os, "startfile", None)
+    if startfile is None:
+        raise OSError("no shell launch on this platform")
+    startfile(
+        str(exe), "open", arguments=subprocess.list2cmdline([str(a) for a in args]), cwd=str(cwd or Path(exe).parent)
+    )
+
+
+def message_box(text: str) -> None:
+    windll = getattr(ctypes, "windll", None)
+    if windll is None:
+        return
+    windll.user32.MessageBoxW(None, text, TITLE, 0x00000040)
+
+
+def blocked_text(what: str) -> str:
+    return f"{what} Windows blocked the automatic restart. Open MHFU Meter again."
+
+
+def start(
+    exe: str | Path,
+    args: Sequence[object],
+    spawn_fn: SpawnFn = spawn,
+    shell_fn: ShellFn = shell_open,
+    cwd: str | Path | None = None,
+) -> int | None:
+    try:
+        return spawn_fn(exe, args) if cwd is None else spawn_fn(exe, args, cwd)
+    except OSError as e:
+        log(f"cannot start {Path(exe).name} directly (winerror {getattr(e, 'winerror', None)}): {e}")
+    try:
+        shell_fn(exe, args, cwd)
+    except OSError as e:
+        log(f"cannot start {Path(exe).name} through the shell either (winerror {getattr(e, 'winerror', None)}): {e}")
+        return None
+    log("started through the shell")
+    return 0
+
+
 def boot_start(d: Dirs, build: int, pid: int, alive: AliveFn = pid_alive) -> str:
     s = load_state(d)
     b = s["boot"]
@@ -313,7 +356,18 @@ def boot_healthy(d: Dirs, pid: int) -> None:
     if s["boot"].get("pid") == pid and not s["boot"].get("healthy"):
         s["boot"]["healthy"] = True
         s["boot"]["fails"] = 0
+        inst = s["installed"]
+        announce = (
+            inst.get("build") == s["boot"].get("build")
+            and inst.get("prev_build") is not None
+            and "rolled_back_from" not in inst
+            and not inst.get("announced")
+        )
+        if announce:
+            inst["announced"] = True
         save_state(d, s)
+        if announce:
+            log(f"updated to v{inst['build']}")
 
 
 def is_healthy(d: Dirs, pid: int) -> bool:
@@ -329,9 +383,14 @@ def write_plan(d: Dirs, plan: Plan) -> Path:
     return p
 
 
-def launch_apply(d: Dirs, plan: Plan, helper_exe: str | Path, spawn_fn: SpawnFn = spawn) -> int:
+def launch_apply(
+    d: Dirs, plan: Plan, helper_exe: str | Path, spawn_fn: SpawnFn = spawn, shell_fn: ShellFn = shell_open
+) -> int:
     p = write_plan(d, plan)
-    return spawn_fn(helper_exe, ["--apply-update", str(p)], cwd=Path(helper_exe).parent)
+    pid = start(helper_exe, ["--apply-update", str(p)], spawn_fn, shell_fn, Path(helper_exe).parent)
+    if pid is None:
+        raise OSError("the update helper could not be started")
+    return pid
 
 
 def apply(
@@ -346,6 +405,8 @@ def apply(
     wait_old_s: float = WAIT_OLD_S,
     watch_s: float = WATCH_S,
     kill_fn: Callable[[int], object] | None = None,
+    shell_fn: ShellFn = shell_open,
+    notify_fn: NotifyFn = message_box,
 ) -> Outcome:
     healthy = healthy or (lambda pid: is_healthy(d, pid))
     install = Path(plan["install"])
@@ -360,7 +421,9 @@ def apply(
             swap_in(install, plan["new_dir"])
         except (InstallError, OSError) as e:
             log(f"install of v{new_build} failed: {e}")
-            spawn_fn(exe, args)
+            if start(exe, args, spawn_fn, shell_fn) is None:
+                notify_fn(blocked_text("MHFU Meter could not be updated."))
+                return "blocked"
             return "failed"
         s = load_state(d)
         s["installed"] = {
@@ -372,7 +435,18 @@ def apply(
         save_state(d, s)
         log(f"installed v{new_build:d}")
         for _ in range(ATTEMPTS):
-            pid = spawn_fn(exe, args)
+            pid = start(exe, args, spawn_fn, shell_fn)
+            if pid is None:
+                s = load_state(d)
+                s["boot"] = {}
+                save_state(d, s)
+                rmtree(Path(plan["new_dir"]).parent)
+                notify_fn(blocked_text(f"MHFU Meter was updated to v{new_build:d}."))
+                return "blocked"
+            if pid == 0:
+                log(f"v{new_build:d} started through the shell; not watched")
+                rmtree(Path(plan["new_dir"]).parent)
+                return "installed"
             if _watch(pid, healthy, alive, sleep, clock, watch_s, kill_fn or kill):
                 rmtree(Path(plan["new_dir"]).parent)
                 return "installed"
@@ -393,7 +467,8 @@ def apply(
     s["boot"] = {}
     save_state(d, s)
     log(f"rolled back to v{plan.get('prev_build')}")
-    spawn_fn(exe, args)
+    if start(exe, args, spawn_fn, shell_fn) is None:
+        notify_fn(blocked_text(f"MHFU Meter went back to v{plan.get('prev_build')}."))
     return "rolled_back"
 
 
@@ -435,10 +510,10 @@ def helper_main(plan_path: str | Path, d: Dirs | None = None) -> int:
     if not isinstance(plan, dict) or not plan.get("install"):
         log("bad plan")
         return 2
-    r = apply(plan, d)
+    r = apply(plan, d, spawn_fn=spawn, alive=pid_alive, shell_fn=shell_open, notify_fn=message_box)
     with contextlib.suppress(OSError):
         os.unlink(plan_path)
-    return 0 if r != "failed" else 1
+    return 1 if r == "failed" else 0
 
 
 def rollback_plan(d: Dirs, install: str | Path, args: Sequence[str] = ()) -> Plan:

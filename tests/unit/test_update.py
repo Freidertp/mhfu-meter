@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 import sys
@@ -690,6 +692,115 @@ class TestApply(Tmp):
 
         self.assertTrue(I.wait_exit(1, 10, alive, self.sleep, self.clock))
         self.assertFalse(I.wait_exit(1, 1, lambda p: True, self.sleep, self.clock))
+
+    def run_blocked(self, shell, plan=None):
+        self.notes = []
+        self.shells = []
+
+        def spawn(exe, args=()):
+            self.spawns.append(str(exe))
+            raise OSError(0, "An Application Control policy has blocked this file", None, 4551)
+
+        def shell_fn(exe, args, cwd):
+            self.shells.append((str(exe), list(args)))
+            return shell()
+
+        return I.apply(
+            plan or self.plan,
+            self.d,
+            spawn_fn=spawn,
+            alive=lambda pid: False,
+            healthy=lambda pid: False,
+            sleep=self.sleep,
+            clock=self.clock,
+            shell_fn=shell_fn,
+            notify_fn=self.notes.append,
+        )
+
+    def test_blocked_spawn_falls_back_to_shell(self):
+        self.assertEqual(self.run_blocked(lambda: None), "installed")
+        self.assertEqual(self.shells, [(str(self.install / I.EXE), ["--a"])])
+        self.assertEqual(self.notes, [])
+        self.assertEqual(self.spawns, [str(self.install / I.EXE)])
+        self.assertEqual((self.install / I.EXE).read_text(), "exe v13")
+        self.assertFalse((self.d.updates / "v13").exists())
+
+    def test_blocked_everywhere_shows_message_and_keeps_update(self):
+        def refuse():
+            raise OSError(0, "blocked", None, 4551)
+
+        self.assertEqual(self.run_blocked(refuse), "blocked")
+        self.assertEqual(
+            self.notes,
+            ["MHFU Meter was updated to v13. Windows blocked the automatic restart. Open MHFU Meter again."],
+        )
+        self.assertEqual(len(self.spawns), 1)
+        self.assertEqual((self.install / I.EXE).read_text(), "exe v13")
+        st = I.load_state(self.d)
+        self.assertEqual(st["installed"]["build"], 13)
+        self.assertEqual(st["boot"], {})
+        self.assertEqual(st["bad"], [])
+        self.assertFalse((self.d.updates / "v13").exists())
+        self.assertTrue((self.prev / I.EXE).is_file())
+        logs = io.StringIO()
+        with contextlib.redirect_stderr(logs):
+            self.assertEqual(I.boot_start(self.d, 13, 5001, lambda p: False), "ok")
+            I.boot_healthy(self.d, 5001)
+            self.assertEqual(I.boot_start(self.d, 13, 5002, lambda p: False), "ok")
+            I.boot_healthy(self.d, 5002)
+            I.boot_healthy(self.d, 5002)
+        self.assertEqual(logs.getvalue().count("update: updated to v13"), 1)
+        self.assertEqual(I.load_state(self.d)["boot"]["fails"], 0)
+
+    def test_helper_main_blocked_exits_cleanly(self):
+        plan_path = I.write_plan(self.d, self.plan)
+        notes = []
+        with (
+            mock.patch.object(I, "spawn", side_effect=OSError(0, "blocked", None, 4551)),
+            mock.patch.object(I, "shell_open", side_effect=OSError("no")),
+            mock.patch.object(I, "message_box", notes.append),
+            mock.patch.object(I, "pid_alive", return_value=False),
+        ):
+            self.assertEqual(I.helper_main(str(plan_path), self.d), 0)
+        self.assertEqual(len(notes), 1)
+        self.assertFalse(plan_path.exists())
+
+    def test_blocked_restart_after_rollback_still_rolls_back(self):
+        self.assertEqual(self.run_apply(["crash", "crash"]), "rolled_back")
+        self.assertEqual(I.load_state(self.d)["bad"], [13])
+
+    def test_swap_failure_with_blocked_restart_notifies(self):
+        plan = dict(self.plan, new_dir=str(self.tmp / "gone"))
+
+        def refuse():
+            raise OSError("blocked")
+
+        self.assertEqual(self.run_blocked(refuse, plan), "blocked")
+        self.assertEqual(len(self.notes), 1)
+        self.assertIn("could not be updated", self.notes[0])
+
+    def test_helper_cannot_start_raises_and_keeps_old_install(self):
+        def refuse(exe, args, cwd):
+            raise OSError("blocked")
+
+        def boom(*a, **k):
+            raise OSError(0, "blocked", None, 4551)
+
+        with self.assertRaises(OSError):
+            I.launch_apply(self.d, self.plan, self.prev / I.EXE, spawn_fn=boom, shell_fn=refuse)
+        self.assertEqual((self.install / I.EXE).read_text(), "exe v12")
+
+    def test_helper_falls_back_to_shell(self):
+        got = []
+
+        def boom(*a, **k):
+            raise OSError(0, "blocked", None, 4551)
+
+        pid = I.launch_apply(
+            self.d, self.plan, self.prev / I.EXE, spawn_fn=boom, shell_fn=lambda e, a, c: got.append((e, a, c))
+        )
+        self.assertEqual(pid, 0)
+        self.assertEqual(Path(got[0][0]), self.prev / I.EXE)
 
     def test_launch_apply_and_helper_main(self):
         calls = []
