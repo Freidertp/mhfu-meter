@@ -127,7 +127,7 @@ python3 tools/synth_recordings.py [--out recordings/synthetic]
 ```
 
 writes one recording per `captures/*.jsonl` to `recordings/synthetic/<capture-name>/` (files whose name starts with
-`hitlog` go through `tests/capture_adapter.py`).
+`hitlog` go through `tests/support/capture_adapter.py`).
 
 ### `tools/link_synth.py`: two consoles, one quest
 

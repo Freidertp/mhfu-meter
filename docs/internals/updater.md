@@ -2,7 +2,7 @@
 
 Code: `mhfu_meter/version.py`, `mhfu_meter/update/github.py`, `update/install.py`, `update/controller.py`; exe entry point
 `packaging/windows/meter_main.py`; CI `.github/workflows/windows-build.yml`; smoke test `packaging/windows/update_smoke.py`;
-tests `test_update`. User-facing description: [../windows.md](../windows.md).
+tests `tests/unit/test_update.py`. User-facing description: [../windows.md](../windows.md).
 
 The updater exists only in the packaged Windows build. Linux and source checkouts never update themselves.
 

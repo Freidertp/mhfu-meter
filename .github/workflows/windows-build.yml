@@ -45,7 +45,7 @@ jobs:
       - name: Unit tests (Windows backend, paths, stream, live link, Qt host offscreen, updater)
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m unittest tests.test_mem_win tests.test_paths tests.test_stream tests.test_link tests.test_link_restart tests.test_qt_host tests.test_update -v
+        run: python -m unittest tests.unit.test_mem_win tests.unit.test_paths tests.integration.test_recording_stream tests.integration.test_link_two_engines tests.integration.test_link_reconnect tests.integration.test_qt_host tests.unit.test_update -v
 
       - name: Compute the release number
         id: number
