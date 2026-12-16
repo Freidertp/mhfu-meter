@@ -6,6 +6,34 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
+## [Unreleased]
+
+### Fixed
+
+- Live link: when the monster changed owner in the same frame as a hit (or a frame of the partner's stream was skipped
+  or repeated by the alignment), the merged record could count that hit twice, once for the player and once as "Other",
+  and then fail its check and fall back to the local record. The merge now tracks each console's own hits until their
+  HP drop is seen, counts the old owner's last hit across the hand-over, and no longer mistakes a hit that arrives
+  together with a takeover for an `acc[]` re-sync.
+- `tools/render_food.py --help` printed a crash instead of the usage.
+- Kitchen view: a Felyne chef name that does not decode cleanly now shows "Chef N" instead of unreadable text.
+
+### Changed
+
+- The player tooltip says "Hit count may be low" when some of that player's hits come from drops synced from the
+  partner's console without the live link (damage totals stay exact). Documented in
+  `docs/internals/damage-attribution.md`.
+- When no game ISO is found for the weapon icons, the meter logs once how to set `[icons] iso_path` in `config.toml`.
+  Documented in `docs/configuration.md` and `docs/windows.md`.
+- Removed unused constants and helpers left by earlier refactors.
+
+### Added
+
+- Regression tests for live-link hand-overs at and around the frame of a hit, plus a randomized hand-over test (slow
+  suite).
+- Unit tests for the kitchen decoder: translated (UTF-8) names with accents, rejection of garbage bytes, and failing
+  closed on unreadable or unknown data.
+
 ## [14]
 
 Maintenance release. The meter behaves exactly as in v13.
