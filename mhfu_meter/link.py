@@ -22,13 +22,13 @@ from . import addrs
 from . import version as _ver
 from .engine import Poller
 from .mem_replay import ReplayMemory
-from .ramrec import FrameEncoder, StreamDecoder, StreamError
+from .ramrec import Event, Frame, FrameEncoder, StreamDecoder, StreamError
 
 if TYPE_CHECKING:
     from .config import Config, LinkConfig
     from .engine import Engine
     from .model import Sample
-    from .ramrec import Frame, RecordingMemory
+    from .ramrec import RecordingMemory
 
 PeerInfo = dict[str, Any]
 PeerSample = tuple[int, "Sample | None", str]
@@ -57,7 +57,7 @@ PING_S = 2.0
 TIMEOUT_S = 15.0
 HANDSHAKE_S = 8.0
 BACKOFF_S = (1.0, 2.0, 4.0, 8.0, 15.0, 30.0)
-RAM_LO, RAM_HI = addrs.RAM_BASE, addrs.RAM_BASE + 0x2000000
+RAM_LO, RAM_HI = addrs.RAM_BASE, addrs.RAM_BASE + 0x4000000
 
 
 def _log(msg: str) -> None:
@@ -283,16 +283,37 @@ def frame_ok(fr: Frame) -> bool:
         return False
     for ev in fr.events:
         if ev[0] == "read":
-            addr = ev[1] & 0x3FFFFFFF
             n = ev[2]
         elif ev[0] == "dump":
-            addr = ev[1] & 0x3FFFFFFF
             n = len(ev[2])
         else:
             continue
-        if not (0 < n <= MAX_EVENT_N and addr >= RAM_LO and addr + n <= RAM_HI):
+        if n > MAX_EVENT_N:
             return False
     return True
+
+
+def _event_in_ram(ev: Event) -> bool:
+    if ev[0] == "read":
+        n = ev[2]
+        if n <= 0:
+            return False
+        if ev[3] is None:
+            return True
+    elif ev[0] == "dump":
+        n = len(ev[2])
+        if n <= 0:
+            return False
+    else:
+        return True
+    addr = ev[1] & 0x3FFFFFFF
+    return addr >= RAM_LO and addr + n <= RAM_HI
+
+
+def sanitize_frame(fr: Frame) -> Frame:
+    if all(_event_in_ram(ev) for ev in fr.events):
+        return fr
+    return Frame(fr.t, fr.wall, [ev for ev in fr.events if _event_in_ram(ev)], fr.attach_fd)
 
 
 class PeerPipeline:
@@ -350,7 +371,7 @@ class Conn:
             self.dropped += len(self.outq)
             self.outq.clear()
             self.gap = True
-        self.outq.append(fr)
+        self.outq.append(sanitize_frame(fr))
 
     def send_ctrl(self, t: int, body: bytes) -> None:
         if not self.closed.is_set() and len(body) <= MAX_MSG:
@@ -449,6 +470,7 @@ class Conn:
                     for fr in frames:
                         if not frame_ok(fr):
                             raise LinkError("frame outside the limits")
+                        fr = sanitize_frame(fr)
                         self.frames_in += 1
                         s = pipe.push(fr)
                         if pipe.pages > MAX_PAGES:
