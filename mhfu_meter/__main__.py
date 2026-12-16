@@ -1,15 +1,22 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sys
 import time
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any
 
-from .config import load_config
+from .config import CONFIG_PATH, load_config
+
+if TYPE_CHECKING:
+    from .config import Config
+    from .engine import Engine
 
 
-def _engine(args):
+def _engine(args: argparse.Namespace) -> Any:
     if args.demo:
         try:
             from mhfu_meter.demo import DemoEngine
@@ -21,15 +28,13 @@ def _engine(args):
     return make_engine(load_config())
 
 
-def _fmt_time(s):
+def _fmt_time(s: float | None) -> str:
     s = int(s or 0)
     return f"{s // 60}:{s % 60:02d}"
 
 
-def cmd_history(args):
-    from .engine import Engine
-
-    rows = Engine(load_config()).history(args.n)
+def cmd_history(args: argparse.Namespace) -> int:
+    rows = _store_engine().history(args.n)
     if not rows:
         print("no saved quests")
         return 0
@@ -44,13 +49,13 @@ def cmd_history(args):
     return 0
 
 
-def _store_engine():
+def _store_engine() -> Engine:
     from .engine import Engine
 
     return Engine(load_config())
 
 
-def cmd_delete(args):
+def cmd_delete(args: argparse.Namespace) -> int:
     eng = _store_engine()
     if not eng.delete_quest(args.id):
         print(f"quest {args.id!r} not found", file=sys.stderr)
@@ -59,7 +64,7 @@ def cmd_delete(args):
     return 0
 
 
-def cmd_pin(args):
+def cmd_pin(args: argparse.Namespace) -> int:
     pinned = args.cmd == "pin"
     if not _store_engine().pin_quest(args.id, pinned):
         print(f"quest {args.id!r} not found", file=sys.stderr)
@@ -68,14 +73,14 @@ def cmd_pin(args):
     return 0
 
 
-def cmd_note(args):
+def cmd_note(args: argparse.Namespace) -> int:
     if not _store_engine().note_quest(args.id, args.text):
         print(f"quest {args.id!r} not found", file=sys.stderr)
         return 1
     return 0
 
 
-def cmd_prune(args):
+def cmd_prune(args: argparse.Namespace) -> int:
     eng = _store_engine()
     mx = eng.cfg.max_quests
     n = eng.prune_quests()
@@ -83,10 +88,8 @@ def cmd_prune(args):
     return 0
 
 
-def cmd_show(args):
-    from .engine import Engine
-
-    rec = Engine(load_config()).load_quest(args.id)
+def cmd_show(args: argparse.Namespace) -> int:
+    rec = _store_engine().load_quest(args.id)
     if not rec:
         print(f"quest {args.id!r} not found", file=sys.stderr)
         return 1
@@ -107,22 +110,20 @@ def cmd_show(args):
     return 0
 
 
-def cmd_compare(args):
-    from .engine import Engine
-
-    eng = Engine(load_config())
+def cmd_compare(args: argparse.Namespace) -> int:
+    eng = _store_engine()
     want = args.species.lower()
     runs = [r for r in eng.history(0) if any(want in t.lower() for t in r.get("targets", []))]
     if not runs:
         print(f"no saved quests against {args.species!r}")
         return 1
     labels = sorted({p["label"] for r in runs for p in r.get("players", [])})
-    print(f"{'id':<18}{'time':>7} {'outcome':<8}{'carts':>5}" + "".join(f"{l:>14}" for l in labels))
+    print(f"{'id':<18}{'time':>7} {'outcome':<8}{'carts':>5}" + "".join(f"{label:>14}" for label in labels))
     for r in runs:
         by = {p["label"]: p for p in r.get("players", [])}
         cells = "".join(
-            f"{(str(by[l]['damage']) + ' ' + format(by[l]['dps'], '.1f') + '/s') if l in by else '-':>14}"
-            for l in labels
+            f"{(str(by[label]['damage']) + ' ' + format(by[label]['dps'], '.1f') + '/s') if label in by else '-':>14}"
+            for label in labels
         )
         print(
             f"{r['id']:<18}{_fmt_time(r.get('duration_s')):>7} {('partial' if r.get('partial') else str(r.get('outcome'))):<8}{r.get('carts', 0):>5}{cells}"
@@ -133,7 +134,7 @@ def cmd_compare(args):
     return 0
 
 
-def cmd_record(args):
+def cmd_record(args: argparse.Namespace) -> int:
     from .engine import Poller
 
     poller = Poller()
@@ -142,7 +143,7 @@ def cmd_record(args):
     off = None
     t_end = time.monotonic() + args.seconds if args.seconds else None
     try:
-        with open(args.file, "w") as f:
+        with contextlib.suppress(KeyboardInterrupt), open(args.file, "w") as f:
             while t_end is None or time.monotonic() < t_end:
                 s = poller.poll()
                 if s is None:
@@ -159,15 +160,13 @@ def cmd_record(args):
                         n += 1
                         prev = k
                 time.sleep(0.004)
-    except KeyboardInterrupt:
-        pass
     finally:
         poller.close()
     print(f"{n} samples written to {args.file}", file=sys.stderr)
     return 0
 
 
-def cmd_extract_icons(args):
+def cmd_extract_icons(args: argparse.Namespace) -> int:
     from . import isoicons
 
     ok, msg = isoicons.extract(args.iso, force=True)
@@ -175,7 +174,7 @@ def cmd_extract_icons(args):
     return 0 if ok else 1
 
 
-def replay_file(path, config=None):
+def replay_file(path: str, config: Config | None = None) -> dict[str, Any]:
     from .model import Sample
     from .tracker import Tracker
 
@@ -193,12 +192,12 @@ def replay_file(path, config=None):
     return tr.snapshot()
 
 
-def cmd_replay(args):
+def cmd_replay(args: argparse.Namespace) -> int:
     print(json.dumps(replay_file(args.file), indent=2))
     return 0
 
 
-def run_live(args, view):
+def _run_live(args: argparse.Namespace, view: str) -> int:
     cfg = load_config()
     vis = None
     eng = _engine(args)
@@ -207,14 +206,16 @@ def run_live(args, view):
 
         if cfg.auto_show:
             store = getattr(eng, "store", None)
-            cache = {"t": -1e9, "v": False}
+            checked_at = -1e9
+            cached = False
 
-            def has_history():
+            def has_history() -> bool:
+                nonlocal checked_at, cached
                 now = time.monotonic()
-                if now - cache["t"] > 2.0:
-                    cache["t"] = now
-                    cache["v"] = bool(store.count()) if store is not None else False
-                return cache["v"]
+                if now - checked_at > 2.0:
+                    checked_at = now
+                    cached = bool(store.count()) if store is not None else False
+                return cached
 
             vis = Visibility(cfg.linger_s, cfg.idle_history, has_history)
         view = "overlay"
@@ -243,11 +244,11 @@ def run_live(args, view):
         eng.stop()
 
 
-def _kbps(n, dt):
-    return "%.1f KB/s" % (n / 1024.0 / dt) if dt > 0 else "-"
+def _kbps(n: float, dt: float) -> str:
+    return f"{n / 1024.0 / dt:.1f} KB/s" if dt > 0 else "-"
 
 
-def cmd_link_test(args):
+def cmd_link_test(args: argparse.Namespace) -> int:
     import shutil
     import tempfile
 
@@ -272,7 +273,7 @@ def cmd_link_test(args):
     if not (lc.listen or lc.peer):
         print(
             'link-test: nothing to do; set [link] listen = true or [link] peer = "host:port" '
-            "in {}, or pass --listen / --peer".format(__import__("mhfu_meter.config", fromlist=["x"]).CONFIG_PATH),
+            f"in {CONFIG_PATH}, or pass --listen / --peer",
             file=sys.stderr,
         )
         return 2
@@ -293,16 +294,10 @@ def cmd_link_test(args):
     else:
         eng = Engine(cfg, poller=wrap_poller(link, make_memory()), link=link)
     link.name_fn = eng.local_name
-    print(
-        "link-test: protocol %d, %s%s%s; Ctrl+C to stop"
-        % (
-            PROTO,
-            "listening on TCP %d" % lc.port if lc.listen else "",
-            " and " if lc.listen and lc.peer else "",
-            f"dialing {lc.peer}" if lc.peer else "",
-        ),
-        flush=True,
-    )
+    listening = f"listening on TCP {lc.port}" if lc.listen else ""
+    joiner = " and " if lc.listen and lc.peer else ""
+    dialing = f"dialing {lc.peer}" if lc.peer else ""
+    print(f"link-test: protocol {PROTO}, {listening}{joiner}{dialing}; Ctrl+C to stop", flush=True)
     link.start()
     ever = False
     t_end = time.monotonic() + args.seconds if args.seconds else None
@@ -331,12 +326,11 @@ def cmd_link_test(args):
                 li = eng.link_info()
                 line = li["label"]
                 if up:
-                    line += "  %s  rtt %s ms  in %s  out %s  frames in %d" % (
-                        st.get("addr"),
-                        st.get("rtt_ms"),
-                        _kbps(st["rx"] - prev_rx, now - last_print),
-                        _kbps(st["tx"] - prev_tx, now - last_print),
-                        st.get("frames_in", 0),
+                    line += (
+                        f"  {st.get('addr')}  rtt {st.get('rtt_ms')} ms"
+                        f"  in {_kbps(st['rx'] - prev_rx, now - last_print)}"
+                        f"  out {_kbps(st['tx'] - prev_tx, now - last_print)}"
+                        f"  frames in {st.get('frames_in', 0):d}"
                     )
                     prev_rx, prev_tx = st["rx"], st["tx"]
                 else:
@@ -346,10 +340,9 @@ def cmd_link_test(args):
                 snap = eng.snapshot()
                 if snap.get("status") == "quest":
                     srcs = "  ".join(
-                        "%s%s %d" % ("~" if s.get("est") else "", s["label"], s["damage"])
-                        for s in snap.get("sources", [])
+                        f"{'~' if s.get('est') else ''}{s['label']} {s['damage']:d}" for s in snap.get("sources", [])
                     )
-                    line += "  |  {}{}".format("merged  " if li.get("merged") else "local  ", srcs)
+                    line += f"  |  {'merged  ' if li.get('merged') else 'local  '}{srcs}"
                 print(line, flush=True)
                 last_print = now
     except KeyboardInterrupt:
@@ -360,16 +353,12 @@ def cmd_link_test(args):
     recs = eng.session()
     for r in recs:
         lk = r.get("link") or {}
-        print(
-            "quest {} {}: {}{}".format(
-                r["id"],
-                ", ".join(r.get("targets", [])),
-                "merged with {} ({})".format(lk.get("peer"), "exact" if lk.get("exact") else "not exact")
-                if lk.get("merged")
-                else "local only" + (" ({})".format(lk["reason"]) if lk.get("reason") else ""),
-                "".join("\n  %-10s %6d" % (p["label"], p["damage"]) for p in r.get("players", [])),
-            )
-        )
+        if lk.get("merged"):
+            outcome = f"merged with {lk.get('peer')} ({'exact' if lk.get('exact') else 'not exact'})"
+        else:
+            outcome = "local only" + (f" ({lk['reason']})" if lk.get("reason") else "")
+        players = "".join(f"\n  {p['label']:<10} {p['damage']:6d}" for p in r.get("players", []))
+        print(f"quest {r['id']} {', '.join(r.get('targets', []))}: {outcome}{players}")
     if args.keep:
         print("records kept in " + tmp)
     else:
@@ -380,18 +369,34 @@ def cmd_link_test(args):
     return 0
 
 
-def pick_host(want=None, platform=None):
+def pick_host(want: str | None = None, platform: str | None = None) -> str:
     want = (want or os.environ.get("MHFU_HOST") or "").strip().lower()
     if want in ("gtk", "qt"):
         return want
     return "qt" if (platform or sys.platform).startswith("win") else "gtk"
 
 
-def default_cmd(platform=None):
+def default_cmd(platform: str | None = None) -> str:
     return "auto" if (platform or sys.platform).startswith("win") else "overlay"
 
 
-def main(argv=None):
+_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "history": cmd_history,
+    "show": cmd_show,
+    "delete": cmd_delete,
+    "pin": cmd_pin,
+    "unpin": cmd_pin,
+    "note": cmd_note,
+    "prune": cmd_prune,
+    "compare": cmd_compare,
+    "record": cmd_record,
+    "extract-icons": cmd_extract_icons,
+    "replay": cmd_replay,
+    "link-test": cmd_link_test,
+}
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="mhfu_meter")
     p.add_argument("--demo", action="store_true", help="use synthetic data (overlay/text)")
     p.add_argument(
@@ -443,25 +448,12 @@ def main(argv=None):
         return main(["link-test"])
     cmd = args.cmd or default_cmd()
     if cmd in ("overlay", "text", "auto"):
-        return run_live(args, cmd)
+        return _run_live(args, cmd)
     if cmd == "selfcheck":
         from . import selfcheck
 
         return selfcheck.main(args.interval, args.log or selfcheck.DEFAULT_LOG, args.record)
-    return {
-        "history": cmd_history,
-        "show": cmd_show,
-        "delete": cmd_delete,
-        "pin": cmd_pin,
-        "unpin": cmd_pin,
-        "note": cmd_note,
-        "prune": cmd_prune,
-        "compare": cmd_compare,
-        "record": cmd_record,
-        "extract-icons": cmd_extract_icons,
-        "replay": cmd_replay,
-        "link-test": cmd_link_test,
-    }[cmd](args)
+    return _COMMANDS[cmd](args)
 
 
 if __name__ == "__main__":

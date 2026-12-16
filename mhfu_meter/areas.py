@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 _SNOWY_MOUNTAINS = {
     92: "Area 4",
     93: "Area 5",
@@ -20,10 +22,10 @@ _SNOWY_NIGHT = {k + 9: v for k, v in _SNOWY_MOUNTAINS.items()}
 
 _SWAMP = {151: "Camp", 154: "Area 3", 156: "Area 8", 157: "Area 6", 158: "Area 5", 160: "Area 4"}
 
-AREA_LABELS = {**_SWAMP, **_SNOWY_NIGHT, **_DESERT, **_SNOWY_MOUNTAINS, **_FOREST_AND_HILLS, **_JUNGLE}
+AREA_LABELS: dict[int, str] = {**_SWAMP, **_SNOWY_NIGHT, **_DESERT, **_SNOWY_MOUNTAINS, **_FOREST_AND_HILLS, **_JUNGLE}
 
 
-def area_label(sec):
+def area_label(sec: Any) -> str | None:
     try:
         return AREA_LABELS.get(int(sec))
     except (TypeError, ValueError):

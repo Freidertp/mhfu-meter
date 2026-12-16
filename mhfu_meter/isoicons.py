@@ -8,7 +8,9 @@ import struct
 import sys
 import tomllib
 from array import array
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any, BinaryIO
 
 import cairo
 
@@ -35,7 +37,6 @@ ICON_CELLS = {
     "db": (220, 242),
 }
 
-PPSSPP_INI = "~/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"
 CONFIG_PATH = str(paths.config_file())
 PRODUCTS = (b"ULUS-10391", b"ULES-01213")
 
@@ -55,11 +56,16 @@ class IconError(Exception):
     pass
 
 
+class _CaseSensitiveParser(configparser.ConfigParser):
+    def optionxform(self, optionstr: str) -> str:
+        return optionstr
+
+
 def cache_dir_default() -> Path:
     return paths.cache_dir() / "icons"
 
 
-def _load_toml_icons(cfg_path) -> dict:
+def _load_toml_icons(cfg_path: str | Path | None) -> dict[str, Any]:
     try:
         with open(os.path.expanduser(str(cfg_path or CONFIG_PATH)), "rb") as f:
             t = tomllib.load(f).get("icons", {})
@@ -68,16 +74,15 @@ def _load_toml_icons(cfg_path) -> dict:
         return {}
 
 
-def config_iso_path(cfg_path=None):
+def config_iso_path(cfg_path: str | Path | None = None) -> str | None:
     v = _load_toml_icons(cfg_path).get("iso_path")
     return os.path.expanduser(v.strip()) if isinstance(v, str) and v.strip() else None
 
 
-def ppsspp_recent_iso(ini_path=None):
+def ppsspp_recent_iso(ini_path: str | Path | None = None) -> str | None:
     for ini in [ini_path] if ini_path else paths.ppsspp_ini_candidates():
         try:
-            cp = configparser.ConfigParser(strict=False, interpolation=None)
-            cp.optionxform = str
+            cp = _CaseSensitiveParser(strict=False, interpolation=None)
             with open(os.path.expanduser(str(ini)), encoding="utf-8", errors="replace") as f:
                 cp.read_file(f)
             v = cp.get("Recent", "FileName0", fallback="").strip()
@@ -88,15 +93,15 @@ def ppsspp_recent_iso(ini_path=None):
     return None
 
 
-def candidate_isos(cfg_path=None, ppsspp_ini=None):
-    out = []
+def candidate_isos(cfg_path: str | Path | None = None, ppsspp_ini: str | Path | None = None) -> list[str]:
+    out: list[str] = []
     for p in (config_iso_path(cfg_path), ppsspp_recent_iso(ppsspp_ini)):
         if p and p not in out:
             out.append(p)
     return out
 
 
-def _read_sectors(f, lba, n=1):
+def _read_sectors(f: BinaryIO, lba: int, n: int = 1) -> bytes:
     f.seek(lba * SECTOR)
     d = f.read(n * SECTOR)
     if len(d) != n * SECTOR:
@@ -104,7 +109,7 @@ def _read_sectors(f, lba, n=1):
     return d
 
 
-def _find_in_dir(f, lba, size, name):
+def _find_in_dir(f: BinaryIO, lba: int, size: int, name: str) -> tuple[int, int] | None:
     d = _read_sectors(f, lba, (size + SECTOR - 1) // SECTOR)[:size]
     o = 0
     want = name.upper()
@@ -123,14 +128,14 @@ def _find_in_dir(f, lba, size, name):
     return None
 
 
-def _root(f):
+def _root(f: BinaryIO) -> tuple[bytes, int, int]:
     pvd = _read_sectors(f, 16)
     if pvd[:6] != b"\x01CD001":
         raise IconError("not an ISO9660 image")
     return pvd, struct.unpack_from("<I", pvd, 158)[0], struct.unpack_from("<I", pvd, 166)[0]
 
 
-def _walk(f, root, path):
+def _walk(f: BinaryIO, root: tuple[int, int], path: tuple[str, ...]) -> tuple[int, int]:
     lba, size = root
     for comp in path:
         r = _find_in_dir(f, lba, size, comp)
@@ -140,7 +145,7 @@ def _walk(f, root, path):
     return lba, size
 
 
-def check_product(f):
+def check_product(f: BinaryIO) -> tuple[int, int]:
     pvd, rl, rs = _root(f)
     if not pvd[40:72].decode("ascii", "replace").strip().upper().startswith("MHFU"):
         raise IconError("ISO volume is not Monster Hunter Freedom Unite")
@@ -171,7 +176,7 @@ def decrypt(buf: bytes, lba: int) -> bytes:
     return words.tobytes() + b[n * 4 :]
 
 
-def read_toc(f, base):
+def read_toc(f: BinaryIO, base: int) -> array[int]:
     n = struct.unpack("<I", decrypt(_read_sectors(f, base)[:4], 0))[0]
     if not 1 <= n <= 256:
         raise IconError("DATA.BIN table of contents not recognised")
@@ -183,7 +188,7 @@ def read_toc(f, base):
     return toc
 
 
-def read_data_file(f, base, toc, index):
+def read_data_file(f: BinaryIO, base: int, toc: array[int], index: int) -> bytes:
     if index + 1 >= len(toc):
         raise IconError("DATA.BIN index out of range")
     s, e = toc[index], toc[index + 1]
@@ -192,7 +197,7 @@ def read_data_file(f, base, toc, index):
     return decrypt(_read_sectors(f, base + s, e - s), s)
 
 
-def unswizzle(data: bytes, width_bytes: int, height: int):
+def unswizzle(data: bytes, width_bytes: int, height: int) -> list[bytearray]:
     bw = width_bytes // 16
     bh = (height + 7) // 8
     need = bw * bh * 128
@@ -207,30 +212,32 @@ def unswizzle(data: bytes, width_bytes: int, height: int):
     return rows[:height]
 
 
-def parse_tmh_first(buf: bytes):
+def parse_tmh_first(buf: bytes) -> tuple[int, int, list[bytearray], list[tuple[int, int, int, int]]]:
     if buf[:8] != b".TMH0.14":
         raise IconError("icon bank has no TMH header")
     if struct.unpack_from("<I", buf, 8)[0] < 1:
         raise IconError("icon bank is empty")
     o = 0x10
-    size, _, _, has_clut, pbs, _, fmt, w, h = struct.unpack_from("<IIIIIIIHH", buf, o)
+    _, _, _, has_clut, pbs, _, fmt, w, h = struct.unpack_from("<IIIIIIIHH", buf, o)
     if (w, h, fmt) != (256, 256, 5) or not has_clut:
         raise IconError(f"unexpected icon atlas layout {w}x{h} fmt {fmt}")
     rows = unswizzle(buf[o + 0x20 : o + 0x10 + pbs], w, h)
     c = o + 0x10 + pbs
-    cbs, _, cfmt, cnt = struct.unpack_from("<IIII", buf, c)
+    _, _, cfmt, cnt = struct.unpack_from("<IIII", buf, c)
     if cfmt != 3 or cnt != 256:
         raise IconError(f"unexpected CLUT format {cfmt} x{cnt}")
-    pal = []
+    pal: list[tuple[int, int, int, int]] = []
     for i in range(256):
         v = struct.unpack_from("<I", buf, c + 16 + i * 4)[0]
         pal.append((v & 255, (v >> 8) & 255, (v >> 16) & 255, v >> 24))
     return w, h, rows, pal
 
 
-def crop_cells(rows, pal, cells=None):
+def crop_cells(
+    rows: list[bytearray], pal: list[tuple[int, int, int, int]], cells: dict[str, tuple[int, int]] | None = None
+) -> tuple[dict[str, bytes], str]:
     cells = ICON_CELLS if cells is None else cells
-    out = {}
+    out: dict[str, bytes] = {}
     h = hashlib.sha256()
     for k in WEAPON_KEYS:
         x, y = cells[k]
@@ -244,20 +251,18 @@ def crop_cells(rows, pal, cells=None):
     return out, h.hexdigest()
 
 
-def _argb_surface(pixels, w, h):
+def _argb_surface(pixels: Iterable[tuple[int, int, int, int]], w: int, h: int) -> cairo.ImageSurface:
     stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_ARGB32, w)
     data = bytearray(stride * h)
-    n = 0
-    for r, g, b, a in pixels:
+    for n, (r, g, b, a) in enumerate(pixels):
         y, x = divmod(n, w)
-        n += 1
         struct.pack_into(
             "=I", data, y * stride + x * 4, (a << 24) | ((r * a // 255) << 16) | ((g * a // 255) << 8) | (b * a // 255)
         )
     return cairo.ImageSurface.create_for_data(data, cairo.FORMAT_ARGB32, w, h, stride)
 
 
-def _open_bank(iso_path):
+def _open_bank(iso_path: str) -> bytes:
     with open(iso_path, "rb") as f:
         rl, rs = check_product(f)
         lba, _size = _walk(f, (rl, rs), ("PSP_GAME", "USRDIR", "DATA.BIN"))
@@ -265,13 +270,13 @@ def _open_bank(iso_path):
         return read_data_file(f, lba, toc, ICON_FILE_INDEX)
 
 
-def _atomic_write(path: Path, data: bytes):
+def _atomic_write(path: Path, data: bytes) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(data)
     os.replace(tmp, path)
 
 
-def _extract_one(iso_path, cache_dir):
+def _extract_one(iso_path: str | Path, cache_dir: Path) -> None:
     iso_path = os.path.expanduser(str(iso_path))
     if not os.path.isfile(iso_path):
         raise IconError(f"ISO not found: {iso_path}")
@@ -297,13 +302,18 @@ def _extract_one(iso_path, cache_dir):
     _atomic_write(cache_dir / "manifest.json", json.dumps(man, indent=1).encode())
 
 
-def extract(iso_path=None, cache_dir=None, force=False, cfg_path=None):
+def extract(
+    iso_path: str | Path | None = None,
+    cache_dir: str | Path | None = None,
+    force: bool = False,
+    cfg_path: str | Path | None = None,
+) -> tuple[bool, str]:
     try:
         cache = Path(cache_dir) if cache_dir else cache_dir_default()
         if not force and _cache_ok(cache):
             return True, f"icons already cached in {cache}"
         cands = [iso_path] if iso_path else candidate_isos(cfg_path)
-        errs = []
+        errs: list[str] = []
         for c in cands:
             try:
                 _extract_one(c, cache)
@@ -329,7 +339,9 @@ def _cache_ok(cache: Path) -> bool:
         return False
 
 
-def ensure_cache(cache_dir=None, cfg_path=None, iso_path=None) -> bool:
+def ensure_cache(
+    cache_dir: str | Path | None = None, cfg_path: str | Path | None = None, iso_path: str | Path | None = None
+) -> bool:
     try:
         cache = Path(cache_dir) if cache_dir else cache_dir_default()
         if _cache_ok(cache):
@@ -342,10 +354,10 @@ def ensure_cache(cache_dir=None, cfg_path=None, iso_path=None) -> bool:
         return False
 
 
-def load_sprites(cache_dir=None) -> dict:
+def load_sprites(cache_dir: str | Path | None = None) -> dict[str, cairo.ImageSurface]:
     try:
         cache = Path(cache_dir) if cache_dir else cache_dir_default()
-        out = {}
+        out: dict[str, cairo.ImageSurface] = {}
         for k in WEAPON_KEYS:
             s = cairo.ImageSurface.create_from_png(str(cache / (k + ".png")))
             if (s.get_width(), s.get_height()) != (CELL, CELL):
@@ -362,7 +374,7 @@ def load_sprites(cache_dir=None) -> dict:
         return {}
 
 
-def render_atlas_png(iso_path, out_png, scale=3):
+def render_atlas_png(iso_path: str | Path, out_png: str | Path, scale: int = 3) -> None:
     iso_path = os.path.expanduser(str(iso_path))
     w, h, rows, pal = parse_tmh_first(_open_bank(iso_path))
     atlas = _argb_surface((pal[i] for r in rows for i in r), w, h)
