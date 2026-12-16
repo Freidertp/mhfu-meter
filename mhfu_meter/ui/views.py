@@ -501,12 +501,10 @@ def _player_tip(p: Painter, cx: Ctx, r: dict[str, Any]) -> None:
             rows.append(("Weak hits", "{:.0f}%".format(r["neg_pct"])))
         if r.get("ko"):
             rows.append(("Stun", cx.n(r["ko"])))
-    p.tip(
-        ("drill", ("attacks", r["id"])),
-        r["label"],
-        "~ = estimated from partner's console" if r["est"] else "",
-        rows=rows,
-    )
+    note = "~ = estimated from partner's console" if r["est"] else ""
+    if r.get("hits_low"):
+        note = note + "; hit count may be low" if note else "Hit count may be low (partner's console)"
+    p.tip(("drill", ("attacks", r["id"])), r["label"], note, rows=rows)
 
 
 def _hit_rows(cx: Ctx, r: dict[str, Any], t: str = "") -> list[tuple[str, str]]:

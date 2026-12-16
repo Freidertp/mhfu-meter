@@ -87,7 +87,12 @@ hitting it), `remote` (unattributable synced damage), `other`.
   first faint on (589 raw via `acc`, about 2200 HP as drops). In another recording the partner console simulated a
   monster for about 3 minutes: `acc[]` and pending stayed 0 for both hunters on every frame, hunter attack nodes
   still appeared in `+0x2F0` (owner class 0), and 597 HP came as 25 bare drops, each real damage.
-- A synced hit is one hunter's share of one drop, so hit counts are a lower bound when a drop bundles several hits.
+- Hit counts on a remote-owned monster (no link): a synced hit is one hunter's share of one drop, and one drop can
+  bundle several hits of the same hunter, so hit counts are a lower bound while the damage totals stay exact. Node
+  events cannot fix this: two hits in a row can reuse the same node pointer or land between two samples, so counting
+  events would still miss hits and would invent a damage value for each one. The damage table marks a player with any
+  synced hit (`hits_low`), and the player tooltip says "Hit count may be low". Min, max and average hit skip synced
+  hits, so they stay exact. With the live link the owning console's `acc[]` is used and counts are exact again.
 - When two meters are linked (`docs/link.md`) the merge layer rebuilds exact `acc[]` from the owning console, so
   these estimates disappear; unverified with two real consoles: `acc[]` re-sync on takeover, identical hunter
   indices on both consoles, timer drift between consoles.

@@ -379,12 +379,14 @@ def _agg(hits: Rows) -> dict[Any, Json]:
                 "negs": 0,
                 "ko": 0,
                 "est": 0,
+                "syn": 0,
             }
         d = _num(h.get("dmg"))
         a["damage"] += d
         if not h.get("pre"):
             a["live"] += d
             a["hits"] += not h.get("dot")
+            a["syn"] += bool(h.get("syn") and not h.get("dot"))
             if not h.get("syn"):
                 if d > a["max"]:
                     a["max"] = d
@@ -438,6 +440,7 @@ def damage_table(log: object, seg_id: object, labels: object) -> Json:
                 "neg_pct": _pct(a["negs"], n),
                 "ko": _rnd(a["ko"]),
                 "est": a["est"] > 0,
+                "hits_low": k == "player" and a["syn"] > 0,
             }
         )
     rows.sort(key=lambda r: -r["damage"])
