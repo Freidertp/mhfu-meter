@@ -38,6 +38,7 @@ ICON_CELLS = {
 }
 
 CONFIG_PATH = str(paths.config_file())
+_hint_shown: set[str] = set()
 PRODUCTS = (b"ULUS-10391", b"ULES-01213")
 
 _DEC = bytes.fromhex(
@@ -339,6 +340,18 @@ def _cache_ok(cache: Path) -> bool:
         return False
 
 
+def _hint_no_iso(cfg_path: str | Path | None) -> None:
+    if _hint_shown:
+        return
+    _hint_shown.add("no_iso")
+    where = os.path.expanduser(str(cfg_path or CONFIG_PATH))
+    print(
+        f"mhfu-meter: no game ISO found, so weapon icons are drawn instead. To show the game icons, set iso_path "
+        f"(the path to your ISO) under [icons] in {where}",
+        file=sys.stderr,
+    )
+
+
 def ensure_cache(
     cache_dir: str | Path | None = None, cfg_path: str | Path | None = None, iso_path: str | Path | None = None
 ) -> bool:
@@ -346,6 +359,9 @@ def ensure_cache(
         cache = Path(cache_dir) if cache_dir else cache_dir_default()
         if _cache_ok(cache):
             return True
+        if not iso_path and not candidate_isos(cfg_path):
+            _hint_no_iso(cfg_path)
+            return False
         ok, msg = extract(iso_path, cache, cfg_path=cfg_path)
         if not ok:
             print(f"mhfu-meter: {msg}", file=sys.stderr)

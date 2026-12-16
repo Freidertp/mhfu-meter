@@ -91,6 +91,9 @@ Windows packaged build only (see [windows.md](windows.md)). Ignored on Linux and
 | `style` | `tint` | Weapon icon style: `tint` (game icons tinted to the bar colour), `original` (game icons as they are), `vector` (icons drawn by the meter; no ISO needed). |
 | `iso_path` | unset | Path to your own game ISO, used once to extract the weapon icons. By default the meter uses the most recent ISO in PPSSPP's recent-files list. A portable PPSSPP is not found automatically; set this key. Without an ISO the meter falls back to drawn icons. Nothing from the game is bundled. |
 
+If no ISO is found, the meter writes one line to its log saying so (once per start) and draws the icons itself. Set
+`iso_path` to get the game icons.
+
 Use forward slashes in Windows paths, for example `iso_path = "C:/Games/mhfu.iso"`. You can also run
 `python3 -m mhfu_meter extract-icons --iso <path>`.
 

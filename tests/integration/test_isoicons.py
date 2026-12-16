@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from array import array
 from pathlib import Path
+from unittest import mock
 
 import cairo
 
@@ -134,6 +135,40 @@ class T(unittest.TestCase):
             self.assertEqual(settings.load(cfg).icon_style, "original")
             cfg.write_text('[icons]\nstyle = "bogus"\n')
             self.assertEqual(settings.load(cfg).icon_style, "tint")
+
+    def test_missing_iso_hint_logged_once(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "none.toml"
+            ini = Path(d) / "none.ini"
+            old = set(I._hint_shown)
+            I._hint_shown.clear()
+            try:
+                buf = io.StringIO()
+                with (
+                    contextlib.redirect_stderr(buf),
+                    mock.patch.object(I.paths, "ppsspp_ini_candidates", return_value=[ini]),
+                ):
+                    self.assertFalse(I.ensure_cache(Path(d) / "c", cfg))
+                    self.assertFalse(I.ensure_cache(Path(d) / "c", cfg))
+                out = buf.getvalue()
+                self.assertEqual(out.count("iso_path"), 1)
+                self.assertIn("[icons]", out)
+                self.assertIn(str(cfg), out)
+                I._hint_shown.clear()
+                cfg.write_text('[icons]\niso_path = "/nope/x.iso"\n')
+                buf = io.StringIO()
+                with (
+                    contextlib.redirect_stderr(buf),
+                    mock.patch.object(I.paths, "ppsspp_ini_candidates", return_value=[ini]),
+                ):
+                    I.ensure_cache(Path(d) / "c", cfg)
+                self.assertNotIn("no game ISO found", buf.getvalue())
+            finally:
+                I._hint_shown.clear()
+                I._hint_shown.update(old)
 
     def test_cache_roundtrip_and_draw(self):
         with tempfile.TemporaryDirectory() as d:

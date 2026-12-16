@@ -76,6 +76,17 @@ Technical details: [internals/updater.md](internals/updater.md).
 | Nothing happens when starting the exe | Another copy is already running (check the tray), or look at `%LOCALAPPDATA%\mhfu-meter\state\meter.log`. |
 | "Update check failed" in the tray tooltip | No internet, or GitHub rate limiting. It retries by itself. |
 
+### No weapon icons
+
+The meter reads the icons from your own game ISO. If it cannot find one, it draws its own icons and writes a line to
+`meter.log` that starts with "no game ISO found". Tell it where your ISO is by adding this to `config.toml`, then
+restart the meter:
+
+```toml
+[icons]
+iso_path = "C:/Games/MHFU.iso"
+```
+
 When reporting a problem, attach `%LOCALAPPDATA%\mhfu-meter\state\meter.log`.
 
 ## Known limitations
