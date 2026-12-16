@@ -1,19 +1,16 @@
 from __future__ import annotations
 
+import contextlib
 from ctypes import CDLL
 
-try:
+with contextlib.suppress(OSError):
     CDLL("libgtk4-layer-shell.so")
-    _PRELOADED = True
-except OSError:
-    _PRELOADED = False
 
 import argparse
-import json
-import subprocess
 import sys
-import time
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import cairo
 import gi
@@ -29,64 +26,18 @@ except (ValueError, ImportError):
     LayerShell = None
 from gi.repository import Gdk, GLib, Gtk
 
-from .. import analysis as A
-from .. import kitchen
-from . import paint as paint_mod
 from . import position as pos_mod
 from . import settings as settings_mod
-from . import themes as themes_mod
-from . import tooltip, uistate, views
+from . import tooltip, uistate
 from .core import MeterCore
-from .frame import (
-    DRILL_MODE,
-    GAME_CLASS,
-    HISTORY_FETCH,
-    HISTORY_TTL_S,
-    MAX_SOURCE_ROWS,
-    REFRESH_MS,
-    STATUS_TEXT,
-    VIEW_TITLES,
-    VIEWS,
-    _bars,
-    _body,
-    _hypr_json,
-    _idle_view,
-    _status_line,
-    game_monitor_name,
-    render,
-    sanitize,
-    use_state_theme,
-)
+from .frame import DRILL_MODE, REFRESH_MS, VIEWS, game_monitor_name, render, sanitize, use_state_theme
 from .icons import set_sprites
-from .paint import (
-    ACCENT,
-    AMBER,
-    BG,
-    DIM,
-    FONT,
-    GREEN,
-    ICON_W,
-    OUTCOME_COLORS,
-    PAD,
-    RED,
-    SRC_COLORS,
-    TITLE_H,
-    TXT,
-    K,
-    Painter,
-    fmt_int,
-    fmt_time,
-    fnum,
-    hp_color,
-    lerp,
-    round_rect,
-    src_color,
-)
-from .uistate import HISTORY_ROWS, MODE_IDS, Controller
 from .views import _my_player
 
+__all__ = ["DRILL_MODE", "_my_player", "main", "render", "run_overlay", "sanitize", "use_state_theme"]
 
-def find_gdk_monitor(name):
+
+def find_gdk_monitor(name: str | None) -> Gdk.Monitor | None:
     mons = Gdk.Display.get_default().get_monitors()
     for i in range(mons.get_n_items()):
         m = mons.get_item(i)
@@ -96,7 +47,15 @@ def find_gdk_monitor(name):
 
 
 class Overlay:
-    def __init__(self, app, engine, cfg, view=None, compact=False, vis=None):
+    def __init__(
+        self,
+        app: Gtk.Application,
+        engine: Any,
+        cfg: settings_mod.UiSettings,
+        view: str | None = None,
+        compact: bool = False,
+        vis: Any = None,
+    ) -> None:
         self.app, self.engine, self.cfg = app, engine, cfg
         self.vis = vis
         self.core = MeterCore(engine, cfg, view, compact, vis)
@@ -104,13 +63,14 @@ class Overlay:
         self.ctl = self.core.ctl
         self.height = 60
         self.placed_on_game = False
-        self.mon = None
-        self.pos = None
+        self.mon: Gdk.Monitor | None = None
+        self.pos: tuple[int, int] | None = None
         self.layer_ok = False
-        self.drag = None
-        self.committed = None
+        self.drag: pos_mod.DragSession | None = None
+        self.committed: tuple[int, int] | None = None
         self.drag_start_y = 0.0
         self.drag_start_x = 0.0
+        self._paint_hooked = False
         self.win = Gtk.Window(application=app)
         self.win.add_css_class("mhfu-overlay")
         self.win.set_decorated(False)
@@ -140,8 +100,8 @@ class Overlay:
             mc.connect("motion", self._on_motion)
             mc.connect("leave", self._on_leave)
             self.area.add_controller(mc)
-        self.tip_popup = None
-        self.pointer = None
+        self.tip_popup: tooltip.TipPopup | None = None
+        self.pointer: tuple[float, float] | None = None
         self._setup_tip_popup()
         self.win.set_visible(vis is None)
         self.tick()
@@ -149,7 +109,7 @@ class Overlay:
         if not self.placed_on_game:
             GLib.timeout_add_seconds(3, self._retry_monitor)
 
-    def _pick_monitor(self):
+    def _pick_monitor(self) -> tuple[Gdk.Monitor | None, bool]:
         name = self.cfg.monitor or game_monitor_name()
         if name:
             m = find_gdk_monitor(name)
@@ -158,7 +118,7 @@ class Overlay:
         mons = Gdk.Display.get_default().get_monitors()
         return (mons.get_item(0) if mons.get_n_items() else None), bool(self.cfg.monitor)
 
-    def _setup_layer(self):
+    def _setup_layer(self) -> None:
         if LayerShell is None or not LayerShell.is_supported():
             print("mhfu-meter: layer-shell unavailable, using a plain window", file=sys.stderr)
             return
@@ -176,7 +136,7 @@ class Overlay:
             LayerShell.set_monitor(w, mon)
         self._apply_position(reload=True)
 
-    def _setup_tip_popup(self):
+    def _setup_tip_popup(self) -> None:
         if self.layer_ok and not self.cfg.click_through:
             try:
                 self.tip_popup = tooltip.TipPopup(self.app, LayerShell, self.mon, self.cfg.scale, use_state_theme)
@@ -185,12 +145,12 @@ class Overlay:
                 self.tip_popup = None
         self.state["tip_inpanel"] = self.tip_popup is None and not self.cfg.click_through
 
-    def _update_tip(self):
+    def _update_tip(self) -> None:
         st = self.state
         tip = tooltip.content(st, st.get("hover")) if self.pointer is not None and self.drag is None else None
         if self.tip_popup is not None:
             b = self._bounds()
-            if tip is None or b is None or not self.win.get_visible():
+            if tip is None or b is None or self.pointer is None or not self.win.get_visible():
                 self.tip_popup.hide()
             else:
                 ox, oy = self._current_topleft(b)
@@ -203,10 +163,10 @@ class Overlay:
             )
             self.area.queue_draw()
 
-    def _win_size(self):
+    def _win_size(self) -> tuple[int, int]:
         return (int(self.cfg.width * self.cfg.scale), int(self.height * self.cfg.scale + 0.999))
 
-    def _bounds(self):
+    def _bounds(self) -> tuple[int, int, int, int] | None:
         if self.mon is None:
             return None
         g = self.mon.get_geometry()
@@ -214,10 +174,10 @@ class Overlay:
             return None
         return (g.width, g.height, *self._win_size())
 
-    def _mon_key(self):
+    def _mon_key(self) -> str:
         return (self.mon.get_connector() if self.mon is not None else None) or ""
 
-    def _set_anchor(self, topleft):
+    def _set_anchor(self, topleft: Sequence[int] | None) -> None:
         w, L = self.win, LayerShell
         edges = {"top": L.Edge.TOP, "bottom": L.Edge.BOTTOM, "left": L.Edge.LEFT, "right": L.Edge.RIGHT}
         if topleft is not None:
@@ -231,7 +191,7 @@ class Overlay:
         L.set_margin(w, edges[vert], my)
         L.set_margin(w, edges[horiz], mx)
 
-    def _apply_position(self, reload=False):
+    def _apply_position(self, reload: bool = False) -> None:
         if not self.layer_ok:
             return
         b = self._bounds()
@@ -245,12 +205,12 @@ class Overlay:
             self.pos = None
             self._set_anchor(None)
 
-    def _current_topleft(self, b):
+    def _current_topleft(self, b: tuple[int, int, int, int]) -> tuple[int, int]:
         if self.pos is not None:
             return self.pos
         return pos_mod.anchor_to_topleft(self.cfg.anchor, self.cfg.margin_x, self.cfg.margin_y, *b)
 
-    def _drag_begin(self, gesture, x, y):
+    def _drag_begin(self, gesture: Gtk.GestureDrag, x: float, y: float) -> None:
         self.drag = pos_mod.DragSession()
         self.drag_start_x = x
         self.drag_start_y = y
@@ -260,15 +220,15 @@ class Overlay:
         b = self._bounds()
         self.committed = self._current_topleft(b) if b else None
         clock = self.win.get_frame_clock()
-        if clock is not None and not getattr(self, "_paint_hooked", False):
+        if clock is not None and not self._paint_hooked:
             clock.connect("after-paint", self._after_paint)
             self._paint_hooked = True
 
-    def _after_paint(self, clock):
+    def _after_paint(self, clock: Gdk.FrameClock) -> None:
         if self.drag is not None and self.pos is not None:
             self.committed = self.pos
 
-    def _drag_update(self, gesture, off_x, off_y):
+    def _drag_update(self, gesture: Gtk.GestureDrag, off_x: float, off_y: float) -> None:
         b = self._bounds()
         if self.drag is None or not self.layer_ok or b is None or self.state["locked"]:
             return
@@ -279,7 +239,7 @@ class Overlay:
             self._set_anchor(new)
             self.area.queue_draw()
 
-    def _drag_end(self, gesture, off_x, off_y):
+    def _drag_end(self, gesture: Gtk.GestureDrag, off_x: float, off_y: float) -> None:
         d, self.drag = self.drag, None
         if d is None:
             return
@@ -289,13 +249,13 @@ class Overlay:
         else:
             self._on_click(gesture, 1, self.drag_start_x, self.drag_start_y, 1)
 
-    def _reset_position(self):
+    def _reset_position(self) -> None:
         pos_mod.clear_position(self._mon_key())
         self.pos = None
         if self.layer_ok:
             self._set_anchor(None)
 
-    def _retry_monitor(self):
+    def _retry_monitor(self) -> bool:
         if self.placed_on_game:
             return False
         name = game_monitor_name()
@@ -309,18 +269,20 @@ class Overlay:
             self._apply_position(reload=True)
         return False
 
-    def _make_click_through(self, win):
+    def _make_click_through(self, win: Gtk.Window) -> None:
         surf = win.get_surface()
         if surf is not None:
             surf.set_input_region(cairo.Region())
 
-    def _on_scroll(self, ctrl, dx, dy):
+    def _on_scroll(self, ctrl: Gtk.EventControllerScroll, dx: float, dy: float) -> bool:
         if self.ctl.scroll(dy):
             self.area.queue_draw()
             return True
         return False
 
-    def _on_click(self, gesture, n_press, x, y, button):
+    def _on_click(
+        self, gesture: Gtk.GestureClick | Gtk.GestureDrag, n_press: int, x: float, y: float, button: int
+    ) -> None:
         sc = self.cfg.scale
         self.ctl.click(x / sc, y / sc, button)
         self._update_tip()
@@ -330,28 +292,24 @@ class Overlay:
         self.ctl.effects.clear()
         self._refresh_layout()
 
-    def _set_hover(self, act):
+    def _set_hover(self, act: uistate.Action | None) -> None:
         if act != self.state.get("hover"):
             self.state["hover"] = act
             self.area.queue_draw()
         self._update_tip()
 
-    def _on_motion(self, ctrl, x, y):
+    def _on_motion(self, ctrl: Gtk.EventControllerMotion, x: float, y: float) -> None:
         if self.drag is not None:
             return
         sc = self.cfg.scale
         self.pointer = (x, y)
         self._set_hover(uistate.region_at(self.state, x / sc, y / sc))
 
-    def _on_leave(self, ctrl):
+    def _on_leave(self, ctrl: Gtk.EventControllerMotion) -> None:
         self.pointer = None
         self._set_hover(None)
 
-    @property
-    def hfloat(self):
-        return self.core.hfloat
-
-    def tick(self):
+    def tick(self) -> bool:
         if self.vis is not None:
             want, changed = self.core.tick_visibility(self.win.get_visible())
             if changed:
@@ -369,10 +327,7 @@ class Overlay:
             self._update_tip()
         return True
 
-    def _measure(self, state):
-        return self.core.measure(state)
-
-    def _set_height(self, hf):
+    def _set_height(self, hf: float) -> None:
         self.core.hfloat = hf
         h = int(hf + 0.999)
         if h != self.height:
@@ -382,22 +337,22 @@ class Overlay:
                 self._apply_position()
         self.area.queue_draw()
 
-    def _refresh_layout(self):
+    def _refresh_layout(self) -> None:
         self._set_height(self.core.relayout())
 
-    def _draw(self, area, cr, w, h):
+    def _draw(self, area: Gtk.DrawingArea, cr: cairo.Context, w: int, h: int) -> None:
         s = self.cfg.scale
         cr.scale(s, s)
         self.core.paint(cr)
 
 
-def _load_css():
+def _load_css() -> None:
     prov = Gtk.CssProvider()
     prov.load_from_path(str(Path(__file__).with_name("style.css")))
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
 
-def _setup_icons(cfg):
+def _setup_icons(cfg: settings_mod.UiSettings) -> None:
     try:
         style = getattr(cfg, "icon_style", "tint")
         if style == "vector":
@@ -411,12 +366,21 @@ def _setup_icons(cfg):
         print(f"mhfu-meter: game icons unavailable ({e!r}); using vector icons", file=sys.stderr)
 
 
-def run_overlay(engine, *, view=None, compact=False, seconds=None, cfg=None, vis=None, app_id="org.mhfu.meter"):
+def run_overlay(
+    engine: Any,
+    *,
+    view: str | None = None,
+    compact: bool = False,
+    seconds: float | None = None,
+    cfg: settings_mod.UiSettings | None = None,
+    vis: Any = None,
+    app_id: str = "org.mhfu.meter",
+) -> int:
     cfg = cfg or settings_mod.load()
     _setup_icons(cfg)
     app = Gtk.Application(application_id=app_id)
 
-    def on_activate(a):
+    def on_activate(a: Gtk.Application) -> None:
         _load_css()
         if vis is not None:
             a.hold()
@@ -428,7 +392,7 @@ def run_overlay(engine, *, view=None, compact=False, seconds=None, cfg=None, vis
     return app.run([sys.argv[0]])
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m mhfu_meter.ui.app")
     ap.add_argument("--demo", action="store_true", required=True)
     ap.add_argument("--monitor", default=None)

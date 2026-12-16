@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable, Sequence
 from datetime import datetime
+from typing import TYPE_CHECKING, Any
 
 from .. import analysis as A
 from .. import history, kitchen
@@ -9,68 +11,56 @@ from ..ammo import short as ammo_short
 from ..areas import area_label
 from . import food as food_ui
 from .paint import (
-    ACCENT,
-    AMBER,
-    CYAN,
-    DIM,
-    GREEN,
-    ICON_W,
-    OUTCOME_COLORS,
-    PAD,
-    RED,
-    SRC_COLORS,
-    TITLE_H,
-    TXT,
     K,
-    fmt_int,
     fmt_time,
     fnum,
     hp_color,
     src_color,
 )
-from .uistate import HISTORY_ROWS, MODE_TITLES, MODES, NO_SEGMENT_MODES
+from .uistate import HISTORY_ROWS, MODE_TITLES, MODES, NO_SEGMENT_MODES, Action, State
 
-FOOT_H = 36
-ROW_GAP = 22
+if TYPE_CHECKING:
+    from .paint import Painter
+
 HITS_ROWS = 12
 MAX_ROWS = 8
 NO_HP_MODES = ("history", "timeline", "hits", "food")
 
 
-def _d(v):
+def _as_dict(v: Any) -> dict[Any, Any]:
     return v if isinstance(v, dict) else {}
 
 
-def _l(v):
+def _as_list(v: Any) -> list[Any]:
     return v if isinstance(v, list) else []
 
 
 class Ctx:
-    def __init__(self, st):
+    def __init__(self, st: State) -> None:
         self.st = st
         self.saved = bool(st.get("saved"))
         self.obj = st["saved"] if self.saved else st["snap"]
         lg = self.obj.get("log") if isinstance(self.obj.get("log"), dict) else {}
-        mons = _d(lg.get("monsters"))
+        mons = _as_dict(lg.get("monsters"))
         extra = sum(
-            len(_l(m.get("hp"))) + len(_l(m.get("rage"))) + len(_l(m.get("events")))
+            len(_as_list(m.get("hp"))) + len(_as_list(m.get("rage"))) + len(_as_list(m.get("events")))
             for m in mons.values()
             if isinstance(m, dict)
         )
-        q = _d(self.obj.get("quest"))
+        q = _as_dict(self.obj.get("quest"))
         sess = st.get("session") or []
         base = (
             self.obj.get("id") if self.saved else q.get("id"),
             self.obj.get("status"),
-            len(_l(lg.get("hits"))),
-            len(_l(lg.get("taken"))),
-            len(_l(lg.get("faints"))),
+            len(_as_list(lg.get("hits"))),
+            len(_as_list(lg.get("taken"))),
+            len(_as_list(lg.get("faints"))),
             extra,
-            len(_l(self.obj.get("hits"))),
+            len(_as_list(self.obj.get("hits"))),
             bool(lg),
             len(sess),
             id(sess[-1]) if sess else 0,
-            tuple((s.get("id"), s.get("label")) for s in _l(self.obj.get("sources")) if isinstance(s, dict)),
+            tuple((s.get("id"), s.get("label")) for s in _as_list(self.obj.get("sources")) if isinstance(s, dict)),
             0 if self.saved else int(time.monotonic() // 5),
             st.get("now_bucket", 0),
         )
@@ -103,7 +93,7 @@ class Ctx:
         self.status_inline = st.get("status_inline", False) is True
         self.show_total = st.get("show_total", False) is True
 
-    def memo(self, name, fn, *extra):
+    def memo(self, name: str, fn: Callable[..., Any], *extra: Any) -> Any:
         k = (name, extra)
         if k not in self.vals:
             try:
@@ -112,18 +102,18 @@ class Ctx:
                 self.vals[k] = None
         return self.vals[k]
 
-    def n(self, v):
+    def n(self, v: Any) -> str:
         return A.fmt_num(v, self.numbers)
 
-    def label(self, src):
-        return _d(self.labels.get(src)).get("label") or str(src)
+    def label(self, src: Any) -> str:
+        return _as_dict(self.labels.get(src)).get("label") or str(src)
 
-    def mon_name(self, key):
-        return _d(_d(self.log.get("monsters")).get(key)).get("name")
+    def mon_name(self, key: Any) -> str | None:
+        return _as_dict(_as_dict(self.log.get("monsters")).get(key)).get("name")
 
-    def seg_key(self):
+    def seg_key(self) -> str | None:
         kind = self.seg.split(":")[0]
-        mons = _d(self.log.get("monsters"))
+        mons = _as_dict(self.log.get("monsters"))
         if kind in ("m", "p"):
             key = self.seg[2:] if kind == "m" else self.seg[2:].rpartition(":")[0]
             return key if key in mons else None
@@ -133,7 +123,7 @@ class Ctx:
         return None
 
 
-def seg_label(cx):
+def seg_label(cx: Ctx) -> str:
     if cx.is_session:
         return "Session"
     for s in cx.segs:
@@ -142,11 +132,11 @@ def seg_label(cx):
     return "Quest"
 
 
-def title_bar(p, st, cx, live):
+def title_bar(p: Painter, st: State, cx: Ctx, live: bool) -> dict[str, Any]:
     W = p.W
     p.call("draw_titlebar", W, K.title_h)
     view, drill = st["view"], st.get("drill")
-    q = _d(st["snap"].get("quest"))
+    q = _as_dict(st["snap"].get("quest"))
     rx = W - K.pad
     p.region(rx - 20, 0, W, K.title_h, ("main_menu",))
     p.menu_glyph(rx - 8, K.title_h / 2, K.txt, 0.95 if st.get("menu") == "main" else 0.7)
@@ -163,7 +153,7 @@ def title_bar(p, st, cx, live):
         p.region(rx - cw - 2, 0, rx + 2, K.title_h, ("update",))
         rx -= cw + 8
     if cx.saved:
-        tm = fmt_time(_d(st["saved"]).get("duration_s"))
+        tm = fmt_time(_as_dict(st["saved"]).get("duration_s"))
     elif live:
         tm = fmt_time(q.get("elapsed_s"))
     else:
@@ -216,7 +206,7 @@ def title_bar(p, st, cx, live):
         mx, mode_w = x, w
         x += w + 8
         if view == "food" and st.get("food_style") == "a" and st["snap"].get("status") != "quest":
-            food_ui.title_chefs(p, _d(st["snap"].get("kitchen")), x + 4, rx, K.title_h)
+            food_ui.title_chefs(p, _as_dict(st["snap"].get("kitchen")), x + 4, rx, K.title_h)
     seg_x = seg_w = None
     if view not in NO_SEGMENT_MODES and rx - x > 40:
         sl = seg_label(cx)
@@ -228,7 +218,7 @@ def title_bar(p, st, cx, live):
     return {"mode_x": mx, "mode_w": mode_w, "seg_x": seg_x, "seg_w": seg_w}
 
 
-def drill_title(st, cx):
+def drill_title(st: State, cx: Ctx) -> str:
     d = st.get("drill")
     if not d:
         return ""
@@ -243,21 +233,21 @@ def drill_title(st, cx):
     return str(arg)
 
 
-def _vs_best(st, cx):
+def _vs_best(st: State, cx: Ctx) -> dict[str, Any] | None:
     snap = st["snap"]
     if cx.saved or snap.get("status") != "quest":
         return None
-    q = _d(snap.get("quest"))
-    mons = [m for m in _l(snap.get("monsters")) if m.get("large", True)]
+    q = _as_dict(snap.get("quest"))
+    mons = [m for m in _as_list(snap.get("monsters")) if m.get("large", True)]
     if not mons:
         return None
     hist = st.get("history_all") or st.get("history") or []
     return A.best_delta(fnum(q.get("elapsed_s")), hist, mons[0].get("species"))
 
 
-def chips_row(p, st, cx, live, y):
+def chips_row(p: Painter, st: State, cx: Ctx, live: bool, y: float) -> float:
     snap = st["snap"]
-    q = _d(snap.get("quest"))
+    q = _as_dict(snap.get("quest"))
     now = st.get("now") or time.monotonic()
     chips = []
     for text, exp in list(st["chips"].items()):
@@ -272,26 +262,26 @@ def chips_row(p, st, cx, live, y):
             when = datetime.fromisoformat(str(rec.get("started"))).strftime("%m-%d %H:%M")
         except ValueError:
             when = str(rec.get("id", ""))[:11]
-        tg = ", ".join(str(t) for t in _l(rec.get("targets"))) or ""
+        tg = ", ".join(str(t) for t in _as_list(rec.get("targets"))) or ""
         lead = when + ("  " + tg if tg else "")
         o, ow = A.outcome_word(rec)
         if o:
             chips.append((ow, K.outcome_colors.get(o, K.dim)))
         if fnum(rec.get("carts")) > 0 and not st.get("drill"):
-            chips.append(("Carts %d" % int(fnum(rec["carts"])), K.red))
+            chips.append((f"Carts {int(fnum(rec['carts']))}", K.red))
     elif live and st.get("view") != "food":
         if snap.get("status") == "ended" and q.get("outcome"):
             o, ow = A.outcome_word(q)
             chips.append((ow, K.outcome_colors.get(o, K.dim)))
         if fnum(q.get("carts")) > 0 and not st.get("drill"):
-            chips.append(("Carts %d" % int(fnum(q["carts"])), K.red))
+            chips.append((f"Carts {int(fnum(q['carts']))}", K.red))
         vb = _vs_best(st, cx)
         if vb:
             dlt = vb["delta_s"]
             chips.append(
                 ("Record {}{}".format("+" if dlt >= 0 else "-", _mmss(abs(dlt))), K.red if dlt > 0 else K.green)
             )
-        lk = _d(snap.get("link"))
+        lk = _as_dict(snap.get("link"))
         if lk.get("configured") and lk.get("label"):
             chips.append((str(lk["label"]), K.dim))
     if not chips and not lead:
@@ -299,7 +289,7 @@ def chips_row(p, st, cx, live, y):
     h = 18
     right = p.W - K.pad
     used = 0
-    placed = []
+    placed: list[tuple[str, Any, float]] = []
     for text, color in chips:
         w = p.measure(text, 9.5, True) + 10
         if used + w + 6 > p.W - 2 * K.pad - (60 if lead else 0) and placed:
@@ -316,12 +306,12 @@ def chips_row(p, st, cx, live, y):
     return h + 2
 
 
-def _mmss(s):
+def _mmss(s: float) -> str:
     s = int(max(0, s))
-    return "%d:%02d" % (s // 60, s % 60)
+    return f"{s // 60}:{s % 60:02d}"
 
 
-def dropdown(p, st, cx, geo):
+def dropdown(p: Painter, st: State, cx: Ctx, geo: dict[str, Any]) -> float:
     menu = st.get("menu")
     if not menu:
         return 0
@@ -332,9 +322,8 @@ def dropdown(p, st, cx, geo):
         items = [(t, ("set_mode", m), m == st["view"]) for m, t in MODES]
     elif menu == "seg":
         segs = [(s["label"], ("set_seg", s["id"]), s["id"] == cx.seg) for s in cx.segs]
-        if cx.session or st.get("session"):
-            if not cx.saved:
-                segs.append(("Session (%d)" % len(st.get("session") or []), ("set_seg", "session"), cx.is_session))
+        if (cx.session or st.get("session")) and not cx.saved:
+            segs.append((f"Session ({len(st.get('session') or [])})", ("set_seg", "session"), cx.is_session))
         w = 176
         x = min(max(K.pad, (geo.get("seg_x") or K.pad) - 4), W - K.pad - w)
         items = segs
@@ -369,35 +358,35 @@ def dropdown(p, st, cx, geo):
     return y0 + h
 
 
-def _not_session(p, y):
+def _not_session(p: Painter, y: float) -> float:
     return y + p.message("Not available for Session", y + 2, 26)
 
 
-def _spec(cx, r, **kw):
+def _spec(cx: Ctx, r: dict[str, Any], **kw: Any) -> dict[str, Any]:
     d = {
         "label": r.get("label"),
         "local": r.get("local"),
         "color": src_color(r.get("id")),
-        "weapon": r.get("weapon") or _d(cx.labels.get(r.get("id"))).get("weapon"),
+        "weapon": r.get("weapon") or _as_dict(cx.labels.get(r.get("id"))).get("weapon"),
         "rank": r.get("rank"),
     }
     d.update(kw)
     return d
 
 
-_KIND_GLYPH = {"monster": "_monster", "poison": "_poison", "remote": "_remote", "other": "_other"}
+_KIND_GLYPH: dict[Any, str] = {"monster": "_monster", "poison": "_poison", "remote": "_remote", "other": "_other"}
 
 
-def _glyph(r):
+def _glyph(r: dict[str, Any]) -> str | None:
     return _KIND_GLYPH.get(r.get("kind")) or _KIND_GLYPH.get(r.get("id"))
 
 
-def _top(vals):
+def _top(vals: Sequence[float]) -> float:
     return max([v for v in vals if v] or [0])
 
 
-def _agg_session(cx, fn):
-    out = {}
+def _agg_session(cx: Ctx, fn: Callable[..., Any]) -> dict[Any, dict[str, Any]]:
+    out: dict[Any, dict[str, Any]] = {}
     for rec in cx.session:
         try:
             lab = A.labels_of(rec)
@@ -415,12 +404,12 @@ def _agg_session(cx, fn):
     return out
 
 
-def _ident(lab, src):
-    e = _d(lab.get(src))
+def _ident(lab: dict[str, Any], src: str) -> str:
+    e = _as_dict(lab.get(src))
     return e.get("name") or e.get("label") or src
 
 
-def view_damage(p, st, cx, y):
+def view_damage(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
         return _damage_session(p, st, cx, y)
     tbl = cx.memo("damage", lambda: A.damage_table(cx.log, cx.seg, cx.labels), cx.seg) or {"rows": [], "total": {}}
@@ -464,9 +453,9 @@ def view_damage(p, st, cx, y):
         y += K.row_h
     else:
         qt = (
-            fmt_time(fnum(_d(st["snap"].get("quest")).get("elapsed_s")))
+            fmt_time(fnum(_as_dict(st["snap"].get("quest")).get("elapsed_s")))
             if not cx.saved
-            else fmt_time(_d(st["saved"]).get("duration_s"))
+            else fmt_time(_as_dict(st["saved"]).get("duration_s"))
         )
         p.tip(
             ("mode_menu",),
@@ -483,9 +472,9 @@ def view_damage(p, st, cx, y):
     return y
 
 
-def _link_value(st, cx):
+def _link_value(st: State, cx: Ctx) -> str | None:
     if cx.saved:
-        lk = _d(_d(st.get("saved")).get("link"))
+        lk = _as_dict(_as_dict(st.get("saved")).get("link"))
         return "merged with %s" % (lk.get("peer") or "partner") if lk.get("merged") else None
     lk = st["snap"].get("link")
     if not isinstance(lk, dict):
@@ -493,7 +482,7 @@ def _link_value(st, cx):
     return str(lk.get("peer") or "partner") if lk.get("state") == "on" else "off"
 
 
-def _player_tip(p, cx, r):
+def _player_tip(p: Painter, cx: Ctx, r: dict[str, Any]) -> None:
     t = "~" if r["est"] else ""
     rows = [
         ("Damage", t + cx.n(r["damage"])),
@@ -519,7 +508,7 @@ def _player_tip(p, cx, r):
     )
 
 
-def _hit_rows(cx, r, t=""):
+def _hit_rows(cx: Ctx, r: dict[str, Any], t: str = "") -> list[tuple[str, str]]:
     rows = [("Damage", t + cx.n(r["damage"])), ("Percent", "{:.1f}%".format(r["pct"])), ("Hits", cx.n(r["hits"]))]
     if r["hits"]:
         rows += [
@@ -535,20 +524,12 @@ def _hit_rows(cx, r, t=""):
             rows.append(("Hits while asleep", str(r["asleep_hits"])))
         if r.get("para_hits"):
             rows.append(("Hits while paralyzed", str(r["para_hits"])))
-    for k, v in sorted(_d(r.get("status")).items()):
+    for k, v in sorted(_as_dict(r.get("status")).items()):
         rows.append((f"{A.STATUS_NAMES.get(k, k)} buildup", cx.n(v)))
     return rows
 
 
-def _stats(base, cx, r, stun=True):
-    if r.get("neg_pct"):
-        base += "  weak {:.0f}%".format(r["neg_pct"])
-    if stun and r.get("ko"):
-        base += "  stun {}".format(cx.n(r["ko"]))
-    return base
-
-
-def _damage_session(p, st, cx, y):
+def _damage_session(p: Painter, st: State, cx: Ctx, y: float) -> Any:
     tbl = cx.memo("sess_damage", lambda: A.session_table(cx.session)) or {"rows": []}
     rows = tbl["rows"][:MAX_ROWS]
     if not rows:
@@ -574,12 +555,12 @@ def _damage_session(p, st, cx, y):
     return y
 
 
-def _power(r):
-    mots = [m for m in _l(r.get("mots")) if m]
+def _power(r: dict[str, Any]) -> str:
+    mots = [m for m in _as_list(r.get("mots")) if m]
     return "/".join(str(m) for m in mots) if r.get("known") and mots else ""
 
 
-def view_attacks(p, st, cx, y, src, ko_only=False):
+def view_attacks(p: Painter, st: State, cx: Ctx, y: float, src: str, ko_only: bool = False) -> float:
     if not src:
         return y + p.message("No local player", y + 2)
     allr = cx.memo("attacks", lambda: A.attacks(cx.log, cx.seg, src), cx.seg, src) or []
@@ -635,19 +616,19 @@ _HDR_TIPS = {
 }
 
 
-def _ammo_status(r):
-    return "   ".join(f"{A.STATUS_NAMES.get(k, k)} {v}" for k, v in sorted(_d(r.get("status")).items()))
+def _ammo_status(r: dict[str, Any]) -> str:
+    return "   ".join(f"{A.STATUS_NAMES.get(k, k)} {v}" for k, v in sorted(_as_dict(r.get("status")).items()))
 
 
-def _fit(p, parts, room, sep="   "):
-    for k in range(len(parts), 0, -1):
-        line = sep.join(parts[:k])
-        if p.measure(line, 10.5) <= room:
-            return line
-    return parts[0] if parts else ""
-
-
-def _view_ammo(p, st, cx, y, rows, allr, color):
+def _view_ammo(
+    p: Painter,
+    st: State,
+    cx: Ctx,
+    y: float,
+    rows: list[dict[str, Any]],
+    allr: list[dict[str, Any]],
+    color: tuple[float, ...],
+) -> Any:
     short = cx.short_cols
     cols = (52, 40) if short else (52, 40, 32, 32)
     y += p.header(y, ["Dmg", "%"] if short else ["Dmg", "%", "Hits", "Avg"], cols, tips=_HDR_TIPS)
@@ -661,7 +642,7 @@ def _view_ammo(p, st, cx, y, rows, allr, color):
         if not short:
             cells += [
                 str(r["hits"]) if has else "-",
-                ("%d" % round(r["avg"]) if r["avg"] is not None else "-") if has else "-",
+                (str(round(r["avg"])) if r["avg"] is not None else "-") if has else "-",
             ]
         y += p.row(
             y,
@@ -687,13 +668,13 @@ def _view_ammo(p, st, cx, y, rows, allr, color):
     return y
 
 
-def _part_name(r, multi):
+def _part_name(r: dict[str, Any], multi: bool) -> str:
     part = r["part"]
     n = f"Part {part}" if isinstance(part, int) and part >= 0 else "Other"
     return "{} {}".format(r["monster"][:10], n) if multi else n
 
 
-def view_parts(p, st, cx, y):
+def view_parts(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
         return _not_session(p, y)
     rows = cx.memo("parts", lambda: A.parts(cx.log, cx.seg), cx.seg) or []
@@ -709,9 +690,9 @@ def view_parts(p, st, cx, y):
         cnt = int(r.get("count") or 0)
         sub = None
         if broken:
-            sub = "broken" + (" x%d" % cnt if cnt > 1 else "")
+            sub = "broken" + (f" x{int(cnt)}" if cnt > 1 else "")
         elif fnum(r.get("max")) > 0 and fnum(r.get("dur")) < fnum(r.get("max")):
-            sub = "%d/%d" % (fnum(r.get("dur")), fnum(r.get("max")))
+            sub = f"{int(fnum(r.get('dur')))}/{int(fnum(r.get('max')))}"
         spec = {
             "label": _part_name(r, multi),
             "color": K.accent,
@@ -736,21 +717,19 @@ def view_parts(p, st, cx, y):
                 ("Percent", "{:.1f}%".format(r["pct"])),
                 ("Hits", cx.n(r["hits"])),
                 ("Avg hit", cx.n(r["avg"])),
-                ("Durability", "%d / %d" % (fnum(r.get("dur")), mx) if mx > 0 else None),
-                ("Broken", ("%d" % cnt) if broken else None),
+                ("Durability", f"{int(fnum(r.get('dur')))} / {int(mx)}" if mx > 0 else None),
+                ("Broken", str(int(cnt)) if broken else None),
             ],
         )
     return y
 
 
-def view_part_who(p, st, cx, y, key):
+def view_part_who(p: Painter, st: State, cx: Ctx, y: float, key: str) -> float:
     tbl = cx.memo("damage", lambda: A.damage_table(cx.log, cx.seg, cx.labels), cx.seg) or {"rows": []}
-    out = []
+    out: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for r in tbl["rows"]:
         pr = cx.memo("parts_src", lambda s=r["id"]: A.parts(cx.log, cx.seg, s), cx.seg, r["id"]) or []
-        for x in pr:
-            if x["key"] == key:
-                out.append((r, x))
+        out.extend((r, x) for x in pr if x["key"] == key)
     if not out:
         return y + p.message("No hits on this part", y + 2)
     total = sum(x["damage"] for _, x in out)
@@ -780,10 +759,10 @@ def view_part_who(p, st, cx, y, key):
     return y
 
 
-def view_taken(p, st, cx, y):
+def view_taken(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
 
-        def per(log, lab):
+        def per(log: dict[str, Any], lab: dict[str, Any]) -> dict[str, dict[str, Any]]:
             return {
                 _ident(lab, r["id"]): {
                     "taken": r["taken"],
@@ -821,7 +800,7 @@ def view_taken(p, st, cx, y):
                 "color": K.red if not r["local"] else K.src_colors["h0"],
                 "frac": r["taken"] / top if top else 0,
                 "act": act,
-                "weapon": _d(cx.labels.get(r["id"])).get("weapon") if r["id"] else None,
+                "weapon": _as_dict(cx.labels.get(r["id"])).get("weapon") if r["id"] else None,
                 "cells": [
                     cx.n(r["taken"]),
                     "{:.1f}".format(r["dtps"]) if r["dtps"] else "",
@@ -830,7 +809,7 @@ def view_taken(p, st, cx, y):
                 ],
             },
             cols,
-            any_icon=any(_d(cx.labels.get(x["id"])).get("weapon") for x in rows if x["id"]),
+            any_icon=any(_as_dict(cx.labels.get(x["id"])).get("weapon") for x in rows if x["id"]),
         )
         p.tip(
             act,
@@ -847,7 +826,7 @@ def view_taken(p, st, cx, y):
     return y
 
 
-def _ev_rows(p, y, evs, cx, rel=None):
+def _ev_rows(p: Painter, y: float, evs: list[dict[str, Any]], cx: Ctx, rel: float | None = None) -> float:
     if not evs:
         return y + p.message("No events", y + 2)
     W = p.W
@@ -867,22 +846,22 @@ def _ev_rows(p, y, evs, cx, rel=None):
         p.rect(K.pad, y, W - 2 * K.pad, rh, K.ink, 0.05, 3)
         p.text(ts, K.pad + 6, y, rh, 10, False, K.dim, w=44)
         p.text(mname, K.pad + 54, y, rh, 10.5, False, K.txt if mname != "?" else K.dim, w=right - 90 - K.pad - 60)
-        p.text("%+d" % d, right - 40, y, rh, 10.5, True, K.green if heal else K.red, w=46, align="r")
+        p.text(f"{int(d):+d}", right - 40, y, rh, 10.5, True, K.green if heal else K.red, w=46, align="r")
         p.text(str(int(fnum(e.get("hp")))), right, y, rh, 10.5, False, K.txt, w=36, align="r")
         y += rh + 2
     return y
 
 
-def view_taken_drill(p, st, cx, y, src):
+def view_taken_drill(p: Painter, st: State, cx: Ctx, y: float, src: str) -> float:
     try:
         idx = int(str(src)[1:])
     except ValueError:
         return y + p.message("No events", y + 2)
-    evs = [e for e in _l(cx.log.get("taken")) if isinstance(e, dict) and e.get("h") == idx][-12:]
+    evs = [e for e in _as_list(cx.log.get("taken")) if isinstance(e, dict) and e.get("h") == idx][-12:]
     return _ev_rows(p, y, evs, cx)
 
 
-def view_carts(p, st, cx, y):
+def view_carts(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
         return _not_session(p, y)
     rows = cx.memo("carts", lambda: A.carts(cx.log, cx.labels)) or []
@@ -909,12 +888,12 @@ def view_carts(p, st, cx, y):
     return y
 
 
-def view_cart_drill(p, st, cx, y, idx):
+def view_cart_drill(p: Painter, st: State, cx: Ctx, y: float, idx: int) -> float:
     rows = cx.memo("carts", lambda: A.carts(cx.log, cx.labels)) or []
     if not isinstance(idx, int) or not 0 <= idx < len(rows):
         return y + p.message("No events", y + 2)
     r = rows[idx]
-    evs = [e for e in _l(r.get("log")) if isinstance(e, dict)][-8:]
+    evs = [e for e in _as_list(r.get("log")) if isinstance(e, dict)][-8:]
     p.text(
         "{} fainted at {}".format(r["label"], fmt_time(r["t"])),
         K.pad + 4,
@@ -929,10 +908,10 @@ def view_cart_drill(p, st, cx, y, idx):
     return _ev_rows(p, y, evs, cx, rel=r["t"])
 
 
-def view_ko(p, st, cx, y):
+def view_ko(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
 
-        def per(log, lab):
+        def per(log: dict[str, Any], lab: dict[str, Any]) -> dict[str, dict[str, Any]]:
             return {_ident(lab, r["id"]): {"ko": r["ko"]} for r in A.ko_table(log, "quest", lab)}
 
         agg = cx.memo("sess_ko", lambda: _agg_session(cx, per)) or {}
@@ -972,25 +951,25 @@ def view_ko(p, st, cx, y):
                 cells=[cx.n(r["ko"]), "{:.1f}%".format(r["pct"])],
             ),
             cols,
-            any_icon=any(_d(cx.labels.get(x["id"])).get("weapon") for x in rows if x["id"]),
+            any_icon=any(_as_dict(cx.labels.get(x["id"])).get("weapon") for x in rows if x["id"]),
         )
         p.tip(act, r["label"], "Click for the attacks that stun")
     if not cx.is_session:
         key = cx.seg_key()
         stuns = cx.memo("stuns", lambda: A.stuns(cx.log, key if cx.seg != "quest" else None), cx.seg) or []
-        stat = _d(_d(_d(cx.log.get("monsters")).get(key)).get("status")).get("ko") if key else None
+        stat = _as_dict(_as_dict(_as_dict(cx.log.get("monsters")).get(key)).get("status")).get("ko") if key else None
         y += 4
         if stat and fnum(stat.get("thr")) > 0:
-            y += p.kv(y, "Buildup", "%d / %d" % (fnum(stat.get("acc")), fnum(stat.get("thr"))), 16)
+            y += p.kv(y, "Buildup", f"{int(fnum(stat.get('acc')))} / {int(fnum(stat.get('thr')))}", 16)
         if stuns:
             times = ", ".join(_mmss(s["t"]) for s in stuns[:5])
-            y += p.kv(y, "Stuns", "%d   %s" % (len(stuns), times), 16, K.txt)
+            y += p.kv(y, "Stuns", f"{len(stuns)}   {times}", 16, K.txt)
         elif stat is not None:
             y += p.kv(y, "Stuns", "0", 16, K.dim)
     return y
 
 
-def view_status(p, st, cx, y):
+def view_status(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
         return _not_session(p, y)
     data = cx.memo("statuses", lambda: A.statuses(cx.log, cx.seg, cx.labels), cx.seg) or {"monster": {}, "rows": []}
@@ -1021,11 +1000,11 @@ def view_status(p, st, cx, y):
                 "frac": 0 if immune else min(1.0, acc / thr),
                 "act": act,
                 "sub": "ACTIVE" if s.get("active") else None,
-                "cells": ["immune" if immune else "%d/%d" % (acc, thr), str(cnt) if cnt else ""],
+                "cells": ["immune" if immune else f"{int(acc)}/{int(thr)}", str(cnt) if cnt else ""],
             },
             (60, 30),
         )
-        p.tip(act, name, "Triggers at %d buildup" % thr if thr > 0 else "Immune")
+        p.tip(act, name, f"Triggers at {int(thr)} buildup" if thr > 0 else "Immune")
     if rows:
         y += 4
         p.text("Buildup by hunter", K.pad + 2, y, 14, 9, False, K.dim)
@@ -1038,14 +1017,14 @@ def view_status(p, st, cx, y):
                 y,
                 _spec(cx, r, frac=tot / top if top else 0, act=act, cells=[cx.n(tot)]),
                 (54,),
-                any_icon=any(x.get("weapon") for x in [_d(cx.labels.get(q["id"])) for q in rows]),
+                any_icon=any(x.get("weapon") for x in [_as_dict(cx.labels.get(q["id"])) for q in rows]),
             )
             bits = [f"{A.STATUS_NAMES.get(k, k)} {cx.n(r[k])}" for k in ("poison", "ko", "s2", "s4") if r.get(k)]
             p.tip(act, r["label"], "  ".join(bits))
     return y
 
 
-def view_activity(p, st, cx, y):
+def view_activity(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
         return _not_session(p, y)
     rows = cx.memo("activity", lambda: A.activity(cx.log, cx.seg, cx.labels), cx.seg) or []
@@ -1053,11 +1032,11 @@ def view_activity(p, st, cx, y):
         return y + p.message("No hits yet", y + 2)
     cols = (46, 62)
     y += p.header(y, ["Active", "Weapon out"], cols)
-    any_icon = any(_d(cx.labels.get(r["id"])).get("weapon") for r in rows)
+    any_icon = any(_as_dict(cx.labels.get(r["id"])).get("weapon") for r in rows)
     for r in rows:
         act = ("row", r["id"])
         drawn = r.get("drawn_pct")
-        w = _d(cx.labels.get(r["id"])).get("weapon")
+        w = _as_dict(cx.labels.get(r["id"])).get("weapon")
         y += p.row(
             y,
             _spec(
@@ -1072,7 +1051,7 @@ def view_activity(p, st, cx, y):
             any_icon=any_icon,
         )
         t0, t1 = cx.memo("win", lambda: A.seg_window(cx.log, cx.seg), cx.seg)
-        p.tip(act, r["label"], "", rows=[("Active", "%ds of %ds" % (r["active_s"], max(0, t1 - t0)))])
+        p.tip(act, r["label"], "", rows=[("Active", f"{int(r['active_s'])}s of {int(max(0, t1 - t0))}s")])
     y += 4
     key = cx.seg_key() if cx.seg != "quest" else None
     fh = cx.memo("first_hit", lambda: A.first_hit(cx.log, key), cx.seg)
@@ -1085,7 +1064,7 @@ def view_activity(p, st, cx, y):
     return y
 
 
-def view_areas(p, st, cx, y):
+def view_areas(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
         return _not_session(p, y)
     rows = cx.memo("areas", lambda: A.areas(cx.log, cx.seg), cx.seg) or []
@@ -1096,7 +1075,7 @@ def view_areas(p, st, cx, y):
     top = _top([r["damage"] for r in rows])
     for r in rows[:MAX_ROWS]:
         act = ("row", "a{}".format(r["sec"]))
-        lab = area_label(r["sec"]) or ("Area %d" % r["sec"] if r["sec"] else "Unknown")
+        lab = area_label(r["sec"]) or (f"Area {int(r['sec'])}" if r["sec"] else "Unknown")
         y += p.row(
             y,
             {
@@ -1111,13 +1090,13 @@ def view_areas(p, st, cx, y):
     return y
 
 
-def _graph(p, x, y, w, h):
+def _graph(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x, y, w, h, K.ink, 0.05, 3)
     for f in (0.25, 0.5, 0.75):
         p.line(x, y + h * f, x + w, y + h * f, K.ink, 0.07, 0.6)
 
 
-def view_timeline(p, st, cx, y):
+def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
         return _not_session(p, y)
     key = cx.seg_key()
@@ -1129,14 +1108,14 @@ def view_timeline(p, st, cx, y):
     t0, t1 = tl["t0"], max(tl["t1"], tl["t0"] + 1.0)
     span = t1 - t0
 
-    def tx(t):
+    def tx(t: float) -> float:
         return gx + gw * max(0.0, min(1.0, (t - t0) / span))
 
-    mon = _d(_d(cx.log.get("monsters")).get(key))
+    mon = _as_dict(_as_dict(cx.log.get("monsters")).get(key))
     p.text(str(mon.get("name") or "Monster"), K.pad + 2, y, 16, 10.5, True, K.txt, w=W - 2 * K.pad - 100)
     rs = cx.memo("rage", lambda: A.rage_stats(cx.log, key), key) or {}
     rtxt = (
-        "Enraged %.0f%%   %dx   avg %.0fs" % (rs["uptime_pct"], rs["count"], rs["mean_s"])
+        f"Enraged {rs['uptime_pct']:.0f}%   {int(rs['count'])}x   avg {rs['mean_s']:.0f}s"
         if rs.get("count")
         else "Never enraged"
     )
@@ -1151,7 +1130,7 @@ def view_timeline(p, st, cx, y):
         lambda: sorted(
             {
                 (round(tx(fnum(h.get("t")))), h.get("src"))
-                for h in _l(cx.log.get("hits"))
+                for h in _as_list(cx.log.get("hits"))
                 if h.get("m") == key and not h.get("pre")
             },
             key=lambda a: a[0],
@@ -1178,7 +1157,7 @@ def view_timeline(p, st, cx, y):
             p.tri(tx(ft), y + 4, K.red, 1.0, 3)
     if tl.get("death_t") is not None:
         p.line(tx(tl["death_t"]), y + 2, tx(tl["death_t"]), y + h1 - 2, K.green, 0.9, 1.2)
-    for e in _l(mon.get("events")):
+    for e in _as_list(mon.get("events")):
         if isinstance(e, (list, tuple)) and len(e) >= 2 and e[1] in K.event_colors and t0 <= fnum(e[0]) <= t1:
             ex = tx(fnum(e[0]))
             ey = y + h1 - 6 - (h1 - 12) * _hp_at(tl["hp"], fnum(e[0])) / 100.0
@@ -1198,7 +1177,7 @@ def view_timeline(p, st, cx, y):
             pts.append((tx(t), y + h2 - 2 - (h2 - 6) * v / mx))
             last = v
         pts.append((gx + gw, pts[-1][1]))
-        loc = bool(_d(cx.labels.get(s)).get("local"))
+        loc = bool(_as_dict(cx.labels.get(s)).get("local"))
         p.cumulative_line(pts, src_color(s), 1.0, 1.8 if loc else 1.2)
     y += h2 + 2
     for i, t in enumerate((t0, t0 + span / 2, t1)):
@@ -1241,7 +1220,7 @@ def view_timeline(p, st, cx, y):
     return y
 
 
-def _hp_at(hp, t):
+def _hp_at(hp: list[Any], t: float) -> float:
     last = hp[0][1]
     for pt, v in hp:
         if pt > t:
@@ -1250,17 +1229,17 @@ def _hp_at(hp, t):
     return last
 
 
-def view_hits(p, st, cx, y, live):
+def view_hits(p: Painter, st: State, cx: Ctx, y: float, live: bool) -> float:
     snap = st["snap"]
     W = p.W
     if cx.saved:
-        hs = [h for h in _l(cx.log.get("hits")) if isinstance(h, dict) and not h.get("pre")][-HITS_ROWS:]
+        hs = [h for h in _as_list(cx.log.get("hits")) if isinstance(h, dict) and not h.get("pre")][-HITS_ROWS:]
         hits = [
             {
                 "t": h.get("t"),
                 "source": h.get("src"),
                 "label": cx.label(h.get("src")),
-                "weapon": _d(cx.labels.get(h.get("src"))).get("weapon"),
+                "weapon": _as_dict(cx.labels.get(h.get("src"))).get("weapon"),
                 "raw": h.get("raw"),
                 "dmg": h.get("dmg"),
                 "crit": h.get("crit"),
@@ -1331,7 +1310,7 @@ def view_hits(p, st, cx, y, live):
 SHORT = {"Damage": "Dmg", "Avg hit": "Avg", "Max hit": "Max", "Crit %": "Crit", "Active %": "Active"}
 
 
-def view_compare(p, st, cx, y):
+def view_compare(p: Painter, st: State, cx: Ctx, y: float) -> float:
     if cx.is_session:
         return _not_session(p, y)
     players = [k for k, v in cx.labels.items() if v.get("kind") == "player"]
@@ -1368,7 +1347,7 @@ def view_compare(p, st, cx, y):
         "Max hit": cx.n,
         "Stun": cx.n,
         "Taken": cx.n,
-        "Carts": lambda v: "%d" % v,
+        "Carts": lambda v: str(int(v)),
         "DPS": lambda v: f"{v:.1f}",
         "Avg hit": lambda v: f"{v:.1f}",
         "Crit %": lambda v: f"{v:.0f}%",
@@ -1409,7 +1388,7 @@ def view_compare(p, st, cx, y):
     return y
 
 
-def _spark(p, x, y, w, h, vals, color):
+def _spark(p: Painter, x: float, y: float, w: float, h: float, vals: Sequence[float], color: tuple[float, ...]) -> None:
     if len(vals) < 2:
         return
     lo, hi = min(vals), max(vals)
@@ -1419,30 +1398,30 @@ def _spark(p, x, y, w, h, vals, color):
     p.rect(pts[-1][0] - 2, pts[-1][1] - 2, 4, 4, color, 1.0, 2)
 
 
-def _species_name(st, cx, sp):
-    for m in _l(st["snap"].get("monsters")):
+def _species_name(st: State, cx: Ctx, sp: str | None) -> str:
+    for m in _as_list(st["snap"].get("monsters")):
         if m.get("species") == sp and m.get("name"):
             return m["name"]
     for h in st.get("history_all") or st.get("history") or []:
-        ts, tn = _l(h.get("target_species")), _l(h.get("targets"))
+        ts, tn = _as_list(h.get("target_species")), _as_list(h.get("targets"))
         if sp in ts and len(tn) > ts.index(sp):
             return tn[ts.index(sp)]
     return "Target"
 
 
-def view_history(p, st, cx, y, live):
+def view_history(p: Painter, st: State, cx: Ctx, y: float, live: bool) -> float:
     W = p.W
     full = st.get("history_all") or st.get("history") or []
     allh = [h for h in full if isinstance(h, dict)]
     off = history.clamp_off(st.get("hist_off", 0), len(allh), HISTORY_ROWS)
     hist = allh[off : off + HISTORY_ROWS]
     sp = None
-    for m in _l(st["snap"].get("monsters")):
+    for m in _as_list(st["snap"].get("monsters")):
         if m.get("large", True) and m.get("species") is not None:
             sp = m["species"]
             break
     if sp is None and full:
-        ts = _l(full[0].get("target_species"))
+        ts = _as_list(full[0].get("target_species"))
         sp = ts[0] if ts else None
     if sp is not None:
         runs = cx.memo("runs", lambda: A.species_runs(full, sp), sp, len(full), id(full[0]) if full else 0) or []
@@ -1453,7 +1432,7 @@ def view_history(p, st, cx, y, live):
                 if r.get("outcome") == "clear" and not r.get("partial") and r["duration_s"] > 0
             ]
             name = _species_name(st, cx, sp)
-            bits = ["%d run%s" % (len(runs), "" if len(runs) == 1 else "s")]
+            bits = [f"{len(runs)} run{'' if len(runs) == 1 else 's'}"]
             if clears:
                 bits.append(f"best {_mmss(min(clears))}")
             bits.append("last {}".format(_mmss(runs[-1]["duration_s"])))
@@ -1531,20 +1510,20 @@ def view_history(p, st, cx, y, live):
     )
     if line:
         n, dmg, dps, carts = line
-        act = ("open_session",)
-        if act == p.hover:
+        session_act = ("open_session",)
+        if session_act == p.hover:
             p.rect(K.pad, y, W - 2 * K.pad, 22, K.ink, 0.08, 3)
-        p.region(K.pad, y, W - K.pad, y + 22, act)
+        p.region(K.pad, y, W - K.pad, y + 22, session_act)
         p.text("Session", K.pad + 4, y, 22, 10.5, True, K.accent)
-        bits = ["%d quest%s" % (n, "" if n == 1 else "s"), f"{cx.n(dmg)} dmg", f"{fnum(dps):.1f} DPS"]
+        bits = [f"{int(n)} quest{'' if n == 1 else 's'}", f"{cx.n(dmg)} dmg", f"{fnum(dps):.1f} DPS"]
         if carts:
-            bits.append("%d cart%s" % (carts, "" if carts == 1 else "s"))
+            bits.append(f"{int(carts)} cart{'' if carts == 1 else 's'}")
         p.text("   ".join(bits), K.pad + 4 + 52, y, 22, 10, False, K.txt, 0.85, w=W - 2 * K.pad - 8 - 52)
         y += 22
     return y
 
 
-def _history_buttons(p, st, h, ry, arm):
+def _history_buttons(p: Painter, st: State, h: dict[str, Any], ry: float, arm: bool) -> None:
     W, qid = p.W, h.get("id")
     r, by = W - K.pad, ry + 14
     if arm:
@@ -1570,25 +1549,24 @@ def _history_buttons(p, st, h, ry, arm):
     p.tip(d, "Delete", "Moves it to the trash folder")
 
 
-def _history_pager(p, y, off, total):
+def _history_pager(p: Painter, y: float, off: int, total: int) -> float:
     W = p.W
     h = 20
     prev, nxt = ("hist_page", -1), ("hist_page", 1)
-    W / 2
     for act, cxp, sign, ok in ((prev, K.pad + 18, -1, off > 0), (nxt, W - K.pad - 18, 1, off + HISTORY_ROWS < total)):
         if not ok:
             continue
         if act == p.hover:
             p.rect(cxp - 16, y + 1, 32, h - 2, K.ink, 0.1, 3)
         yc = y + h / 2
-        p.line(cxp + 2 * sign * -1 + 0, yc - 4, cxp + 2 * sign, yc, K.txt, 0.8, 1.4)
-        p.line(cxp + 2 * sign, yc, cxp + 2 * sign * -1, yc + 4, K.txt, 0.8, 1.4)
+        p.line(cxp - 2 * sign, yc - 4, cxp + 2 * sign, yc, K.txt, 0.8, 1.4)
+        p.line(cxp + 2 * sign, yc, cxp - 2 * sign, yc + 4, K.txt, 0.8, 1.4)
         p.region(cxp - 16, y, cxp + 16, y + h, act)
     p.text(history.page_label(off, total, HISTORY_ROWS), 0, y, h, 9.5, False, K.dim, w=W, align="c")
     return y + h
 
 
-def _my_player(players, state):
+def _my_player(players: list[dict[str, Any]], state: State) -> dict[str, Any] | None:
     for x in players:
         if x.get("local") is True:
             return x
@@ -1601,7 +1579,7 @@ def _my_player(players, state):
     return players[0] if players else None
 
 
-def _cut(p, s, size, bold, maxw):
+def _cut(p: Painter, s: str, size: float, bold: bool, maxw: float) -> str:
     if p.measure(s, size, bold) <= maxw:
         return s
     while len(s) > 1 and p.measure(s + "...", size, bold) > maxw:
@@ -1609,7 +1587,7 @@ def _cut(p, s, size, bold, maxw):
     return s.rstrip(" /+,") + "..."
 
 
-def _effect_color(c):
+def _effect_color(c: dict[str, Any]) -> tuple[float, ...]:
     if c["negative"]:
         return K.dim
     if not c["effects"]:
@@ -1617,14 +1595,14 @@ def _effect_color(c):
     return K.green if c["effects"][0][0] != 2 and c["effects"][0][0] < 5 else K.txt
 
 
-def _food_tip(p, act, c):
+def _food_tip(p: Painter, act: Action, c: dict[str, Any]) -> None:
     if c["same"]:
         p.tip(act, kitchen.combo_names(c), c["effect"])
     else:
         p.tip(act, " / ".join(c["left"]) + "  +", " / ".join(c["right"]) + "   " + c["effect"])
 
 
-def view_food(p, st, cx, y):
+def view_food(p: Painter, st: State, cx: Ctx, y: float) -> float:
     W = p.W
     k = st["snap"].get("kitchen") if isinstance(st["snap"].get("kitchen"), dict) else None
     if st["snap"].get("status") == "quest":

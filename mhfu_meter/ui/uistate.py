@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from .. import history, paths
 
@@ -33,12 +36,16 @@ HISTORY_ROWS = 8
 CHIP_S = 1.5
 PREF_VERSION = 1
 
+State = dict[str, Any]
+Action = tuple[Any, ...]
+Runner = Callable[[list[str], bytes], bool]
 
-def prefs_path(env=None) -> Path:
+
+def prefs_path(env: Mapping[str, str] | None = None) -> Path:
     return paths.state_dir(env) / "ui.json"
 
 
-def load_prefs(path=None) -> dict:
+def load_prefs(path: str | Path | None = None) -> dict[str, Any]:
     try:
         with open(path or prefs_path()) as f:
             raw = json.load(f)
@@ -46,7 +53,7 @@ def load_prefs(path=None) -> dict:
         return {}
     if not isinstance(raw, dict):
         return {}
-    out = {}
+    out: dict[str, Any] = {}
     if raw.get("mode") in MODE_IDS:
         out["mode"] = raw["mode"]
     if raw.get("segment") in ("quest", "session"):
@@ -59,7 +66,7 @@ def load_prefs(path=None) -> dict:
     return out
 
 
-def save_prefs(prefs: dict, path=None) -> bool:
+def save_prefs(prefs: Mapping[str, Any], path: str | Path | None = None) -> bool:
     p = Path(path or prefs_path())
     data = {"version": PREF_VERSION}
     data.update({k: prefs[k] for k in ("mode", "segment", "numbers", "rank_numbers", "locked") if k in prefs})
@@ -71,17 +78,15 @@ def save_prefs(prefs: dict, path=None) -> bool:
                 json.dump(data, f)
             os.replace(tmp, p)
         except BaseException:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(tmp)
-            except OSError:
-                pass
             raise
         return True
     except OSError:
         return False
 
 
-DEFAULTS = {
+DEFAULTS: dict[str, Any] = {
     "view": "damage",
     "segment": "quest",
     "drill": None,
@@ -113,7 +118,7 @@ DEFAULTS = {
 }
 
 
-def new_state(snap, cfg=None, prefs=None):
+def new_state(snap: dict[str, Any], cfg: Any = None, prefs: Mapping[str, Any] | None = None) -> State:
     st = {k: (dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v) for k, v in DEFAULTS.items()}
     st["snap"] = snap
     st["cache"] = {}
@@ -134,7 +139,7 @@ def new_state(snap, cfg=None, prefs=None):
     return st
 
 
-def ensure(state):
+def ensure(state: State) -> State:
     for k, v in DEFAULTS.items():
         if k not in state:
             state[k] = dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v
@@ -144,11 +149,11 @@ def ensure(state):
     return state
 
 
-def _inside(r, x, y):
+def _inside(r: Sequence[Any], x: float, y: float) -> bool:
     return r[0] <= x < r[2] and r[1] <= y < r[3]
 
 
-def region_at(state, x, y):
+def region_at(state: State, x: float, y: float) -> Action | None:
     if state.get("menu"):
         for r in reversed(state.get("menu_regions") or []):
             if _inside(r, x, y):
@@ -160,7 +165,7 @@ def region_at(state, x, y):
     return None
 
 
-def hit_test(state, x, y, button):
+def hit_test(state: State, x: float, y: float, button: int) -> Action | None:
     if button == 2:
         return ("reset_pos",)
     if state.get("menu"):
@@ -176,21 +181,21 @@ def hit_test(state, x, y, button):
     return None
 
 
-def popen_runner(argv, data: bytes) -> bool:
+def popen_runner(argv: list[str], data: bytes) -> bool:
     p = subprocess.Popen(
         argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
     )
 
-    def feed():
+    def feed() -> None:
+        stdin = p.stdin
         try:
-            p.stdin.write(data)
-            p.stdin.close()
+            if stdin is not None:
+                stdin.write(data)
+                stdin.close()
         except OSError:
             pass
-        try:
+        with contextlib.suppress(subprocess.TimeoutExpired):
             p.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            pass
 
     threading.Thread(target=feed, daemon=True).start()
     return True
@@ -199,17 +204,17 @@ def popen_runner(argv, data: bytes) -> bool:
 class Controller:
     def __init__(
         self,
-        engine,
-        state,
-        width=320,
-        opacity=0.85,
-        render_fn=None,
-        runner=popen_runner,
-        pref_file=None,
-        pictures_dir=None,
-        clock=time.monotonic,
-        summary_fn=None,
-    ):
+        engine: Any,
+        state: State,
+        width: int = 320,
+        opacity: float = 0.85,
+        render_fn: Callable[..., float] | None = None,
+        runner: Runner = popen_runner,
+        pref_file: str | Path | None = None,
+        pictures_dir: str | Path | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        summary_fn: Callable[[Any, str, str], str] | None = None,
+    ) -> None:
         self.engine, self.state = engine, ensure(state)
         self.width, self.opacity = width, opacity
         self.render_fn = render_fn
@@ -218,12 +223,12 @@ class Controller:
         self.pictures_dir = Path(pictures_dir) if pictures_dir else paths.pictures_dir()
         self.clock = clock
         self.summary_fn = summary_fn
-        self.effects = []
+        self.effects: list[str] = []
 
-    def chip(self, text, secs=CHIP_S):
+    def chip(self, text: str, secs: float = CHIP_S) -> None:
         self.state["chips"][text] = self.clock() + secs
 
-    def _save(self):
+    def _save(self) -> None:
         st = self.state
         seg = st["segment"] if st["segment"] in ("quest", "session") else "quest"
         save_prefs(
@@ -237,7 +242,7 @@ class Controller:
             self.pref_file,
         )
 
-    def click(self, x, y, button):
+    def click(self, x: float, y: float, button: int) -> str | None:
         act = hit_test(self.state, x, y, button)
         conf = self.state.get("confirm")
         if conf is not None and act != conf:
@@ -245,12 +250,12 @@ class Controller:
             return None
         return self.apply(act) if act else None
 
-    def expire_confirm(self):
+    def expire_confirm(self) -> None:
         st = self.state
         if st.get("confirm") is not None and self.clock() > st.get("confirm_until", 0):
             st["confirm"] = None
 
-    def apply(self, act):
+    def apply(self, act: Action) -> str:
         st = self.state
         kind = act[0]
         st["hover"] = None
@@ -308,16 +313,16 @@ class Controller:
 
     CONFIRM_S = 5.0
 
-    def _confirmed(self, act, fn):
+    def _confirmed(self, act: Action, fn: Callable[[], Any] | None) -> Any:
         st = self.state
         if st.get("confirm") == act:
             st["confirm"] = None
-            return fn()
+            return fn() if fn is not None else None
         st["confirm"] = act
         st["confirm_until"] = self.clock() + self.CONFIRM_S
         return None
 
-    def _reload_history(self):
+    def _reload_history(self) -> None:
         st = self.state
         try:
             h = self.engine.history(0)
@@ -328,7 +333,7 @@ class Controller:
             st["history"] = h[:HISTORY_ROWS]
             st["hist_off"] = history.clamp_off(st.get("hist_off", 0), len(h), HISTORY_ROWS)
 
-    def _engine_call(self, name, *args):
+    def _engine_call(self, name: str, *args: Any) -> Any:
         fn = getattr(self.engine, name, None)
         if fn is None:
             self.chip("Not available")
@@ -339,28 +344,28 @@ class Controller:
             self.chip("Failed", 3.0)
             return None
 
-    def _delete(self, qid):
+    def _delete(self, qid: str) -> None:
         if self._engine_call("delete_quest", qid):
             self.chip("Deleted")
         self._reload_history()
 
-    def _pin(self, qid):
-        cur = next((h for h in self.state.get("history_all") or [] if h.get("id") == qid), {})
+    def _pin(self, qid: str) -> None:
+        cur: dict[str, Any] = next((h for h in self.state.get("history_all") or [] if h.get("id") == qid), {})
         self._engine_call("pin_quest", qid, not cur.get("pinned"))
         self._reload_history()
 
-    def _clear_all(self):
+    def _clear_all(self) -> None:
         n = self._engine_call("delete_all_quests")
-        self.chip("Cleared %d" % n if n else "Nothing to clear")
+        self.chip(f"Cleared {n}" if n else "Nothing to clear")
         self._reload_history()
 
-    def _hist_move(self, delta):
+    def _hist_move(self, delta: int) -> None:
         st = self.state
         st["hist_off"] = history.clamp_off(
             st.get("hist_off", 0) + delta, len(st.get("history_all") or []), HISTORY_ROWS
         )
 
-    def scroll(self, dy):
+    def scroll(self, dy: float) -> bool:
         st = self.state
         if st["view"] != "history" or st.get("menu") or st.get("saved") or not dy:
             return False
@@ -368,7 +373,7 @@ class Controller:
         self._hist_move(history.ROWS if dy > 0 else -history.ROWS)
         return True
 
-    def _menu_item(self, name):
+    def _menu_item(self, name: str) -> None:
         st = self.state
         if name == "clear":
             act = ("menu_item", "clear")
@@ -395,7 +400,7 @@ class Controller:
             st["rank_numbers"] = not st["rank_numbers"]
             self._save()
 
-    def open_saved(self, qid):
+    def open_saved(self, qid: str) -> bool:
         st = self.state
         try:
             rec = self.engine.load_quest(qid)
@@ -408,10 +413,10 @@ class Controller:
         st["compare_with"] = None
         return True
 
-    def current_obj(self):
+    def current_obj(self) -> dict[str, Any]:
         return self.state.get("saved") or self.state["snap"]
 
-    def mode_key(self):
+    def mode_key(self) -> str:
         st = self.state
         d = st.get("drill")
         if d and d[0] == "attacks":
@@ -421,7 +426,7 @@ class Controller:
             return "attacks:" + str(st.get("local_src") or "h0")
         return v if v in ("damage", "taken", "ko", "parts") else "damage"
 
-    def summary(self):
+    def summary(self) -> str:
         from .. import analysis
 
         fn = self.summary_fn or analysis.summary_text
@@ -429,7 +434,7 @@ class Controller:
         seg = st["segment"] if st["segment"] != "session" else "quest"
         return fn(self.current_obj(), seg, self.mode_key())
 
-    def copy_summary(self):
+    def copy_summary(self) -> bool:
         try:
             text = self.summary()
             self.runner(["wl-copy"], text.encode("utf-8"))
@@ -441,26 +446,29 @@ class Controller:
             self.chip("Copy failed", 3.0)
         return False
 
-    def png_path(self):
+    def png_path(self) -> Path:
         st = self.state
         obj = st.get("saved") or st["snap"]
         qid = (obj.get("id") if st.get("saved") else (obj.get("quest") or {}).get("id")) or "quest"
         qid = "".join(c for c in str(qid) if c.isalnum() or c in "-_.") or "quest"
         return self.pictures_dir / f"{qid}-{st['view']}.png"
 
-    def save_png(self):
+    def save_png(self) -> bool:
         import cairo
 
         st = dict(self.state, menu=None, hover=None, chips={})
         st.pop("hint_h", None)
         try:
+            render = self.render_fn
+            if render is None:
+                raise TypeError("no render function")
             probe = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1))
-            h = int(self.render_fn(probe, st, self.width, self.opacity, False) + 1)
+            h = int(render(probe, st, self.width, self.opacity, False) + 1)
             sc = 2
             surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, self.width * sc, h * sc)
             cr = cairo.Context(surf)
             cr.scale(sc, sc)
-            self.render_fn(cr, st, self.width, self.opacity, True)
+            render(cr, st, self.width, self.opacity, True)
             path = self.png_path()
             path.parent.mkdir(parents=True, exist_ok=True)
             surf.write_to_png(str(path))
