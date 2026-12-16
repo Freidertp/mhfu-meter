@@ -1,11 +1,12 @@
 import struct
 import sys
+from pathlib import Path
 
 B = 0x08000000
 
 
 def load(p):
-    return open(p, "rb").read()
+    return Path(p).read_bytes()
 
 
 class R:
