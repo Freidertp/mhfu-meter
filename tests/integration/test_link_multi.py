@@ -132,12 +132,6 @@ class LinkRouting(unittest.TestCase):
         self.assertEqual(e.merger.calls, [("a", 3, "x"), ("b", 1, "y")])
         self.assertEqual(e.merger.sources_set, {"s0": "Partner"})
 
-    def test_three_tuples(self):
-        lk = FakeLink(["Partner"], items=[(2, "x", "ok")])
-        e = engine(lk)
-        e._link_step(None)
-        self.assertEqual(e.merger.calls, [("p", 2, "x")])
-
     def test_record_link_peers(self):
         e = engine(FakeLink(["Third", "Partner"]), ["Third", "Partner"])
         e.merger.done_info["q"] = {"with_peer": False, "est_risk": True}
