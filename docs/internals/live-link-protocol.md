@@ -145,6 +145,7 @@ only: `push_local()` every poll, `add_peer()` per decoded peer item, `pump()` to
 | `PEER_KEEP_S` | 8.0 s | Peer samples kept for lookup. |
 | `PEER_LIVE_S` | 3.0 s | No peer sample for this long: stop waiting for it. |
 | `HOLD_S` | 3.0 s | Longest wait for a new source to catch up after a source switch. |
+| `TRAIL_S` | 1.0 s | After a source switch, how long a real hit of the old source is still counted. |
 | `Q_WINDOW`, `Q_MIN` | 16, 4 | Timer readings per side kept / needed before the offset is trusted. |
 | `SPREAD_MAX_S` | 1.0 s | A timer this irregular (IQR on either side) cannot be aligned. |
 | `SUM_TOL` | 3 | HP: tolerance of the final sum check (per monster). |
@@ -176,11 +177,19 @@ not connected, or the sample is not in a quest, samples pass through unchanged (
   claim it. Hunter indices in the peer's attack node and monster target are translated to local indices by the name map.
 * `acc[]` is virtual: for each console, the delta of its counter against its own previous value is computed (a decrease
   is a reset and counts 0); only the source console's delta is added to the virtual counter. Neither console's counter
-  can double count the other's. When a console takes ownership and its counter jumps in that frame with no pending-damage
-  growth, the jump is a re-sync and is ignored (counted in `acq_sync`).
+  can double count the other's. When a console takes ownership and its counter jumps in that frame with no
+  pending-damage growth and no matching HP drop in the same frame, the jump is a re-sync and is ignored (counted in
+  `acq_sync`).
+* Hand-over tail: for `TRAIL_S` after a switch, a real hit of the old source (its counter grows together with its
+  pending damage or with an HP drop) is still added to the virtual counter, and the old source's pending damage and hit
+  flag are passed on until that hit's HP drop is seen. This covers a hit that lands in the frame where ownership moves.
+* Credit per console: like the tracker, each console keeps the damage of its own counted hits that has not yet shown as
+  an HP drop. An HP drop up to that credit is the console's own hit; the rest is a bare (synced) drop. This does not
+  rely on frame-exact pending data, so a peer frame skipped or repeated by the alignment does not break it.
 * HP debt: when the source switches, the new source may not yet show drops the old one already applied. The difference
-  is a debt: merged HP = source HP - debt. Only the source's bare HP drops (no pending damage in its previous frame)
-  pay it back, so no HP point is counted twice. A debt still open after `HOLD_S` is dropped and logged.
+  (new source HP before its own hits of that frame, minus the previous merged HP) is a debt: merged HP = source HP -
+  debt. Each later HP drop of the old source that matches its own credit adds to the debt. Only the source's bare HP
+  drops pay it back, so no HP point is counted twice. A debt still open after `HOLD_S` is dropped and logged.
 * When the partner's data is unusable for a monster, its counters restart from the next usable frame.
 
 ### Merged view and record choice

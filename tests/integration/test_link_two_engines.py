@@ -1,5 +1,6 @@
 import contextlib
 import os
+import random
 import socket
 import struct
 import tempfile
@@ -331,6 +332,47 @@ class MergeTests(unittest.TestCase):
         for kw, delay in (({}, 1.0), ({"timer_skew_b": 2}, 0.1), ({"latency": 0.4, "sync_every": 1.0}, 0.3)):
             exp, rec, _l, _m = merge_run(Plan(**dict(SHORT, **kw)), delay=delay)
             self.assertExact(exp, rec)
+
+    def assertHandoverExact(self, offsets):
+        for first, second in (("A", "B"), ("B", "A")):
+            for t in offsets:
+                plan = Plan(**dict(SHORT, owners=[(0.0, first), (t, second)]))
+                for side in ("A", "B"):
+                    with self.subTest(owners=f"{first}->{second}", t=t, side=side):
+                        exp, rec, _l, mg = merge_run(plan, side=side)
+                        self.assertExact(exp, rec)
+                        self.assertNotIn("other", [s["kind"] for s in rec["sources"]])
+                        self.assertEqual(mg.stats["acq_sync"], 0)
+
+    def test_handover_in_the_frame_of_a_hit(self):
+        self.assertHandoverExact((13.0, 12.98, 12.995, 13.005, 13.02, 13.265, 13.28, 13.3))
+
+    @slow
+    def test_handover_sweep_around_hits(self):
+        self.assertHandoverExact([round(12.7 + k * 0.005, 3) for k in range(121)])
+
+    @slow
+    def test_random_handovers(self):
+        rnd = random.Random(11)
+        for _ in range(40):
+            who = rnd.choice("AB")
+            owners = [(0.0, who)]
+            for f in sorted(rnd.uniform(2, 38) for _ in range(rnd.randrange(1, 6))):
+                who = "B" if who == "A" else "A"
+                owners.append((round(f, 3), who))
+            kw = dict(
+                SHORT,
+                owners=owners,
+                hz=rnd.choice((50.0, 60.0)),
+                seed=rnd.randrange(1000),
+                latency=rnd.choice((0.05, 0.15, 0.4)),
+                sync_every=rnd.choice((0.0, 0.5, 1.0)),
+                hit_every=rnd.choice((0.2, 0.55)),
+            )
+            side, delay = rnd.choice("AB"), rnd.choice((0.05, 0.1, 0.5, 1.0))
+            with self.subTest(plan=kw, side=side, delay=delay):
+                exp, rec, _l, _m = merge_run(Plan(**kw), side=side, delay=delay)
+                self.assertExact(exp, rec)
 
     def test_acc_resync_on_takeover_is_ignored(self):
         def jump(b):

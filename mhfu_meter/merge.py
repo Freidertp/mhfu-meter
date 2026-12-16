@@ -21,6 +21,7 @@ PEER_STALE_S = 0.6
 PEER_KEEP_S = 8.0
 PEER_LIVE_S = 3.0
 HOLD_S = 3.0
+TRAIL_S = 1.0
 Q_WINDOW = 16
 Q_MIN = 4
 SPREAD_MAX_S = 1.0
@@ -40,10 +41,20 @@ def _delta(new: Sequence[int], old: Sequence[int] | None) -> list[int]:
     return out
 
 
+def _dmg(d: Sequence[int], defmult: float) -> int:
+    return sum(max(1, int(a * defmult)) for a in d if a > 0)
+
+
 def _pend_growth(new: Sequence[int], old: Sequence[int] | None) -> int:
     if old is None:
         return 0
     return sum(max(0, a - b) for a, b in zip(new, old, strict=False))
+
+
+def _acq_jump(d: Sequence[int], m: MonsterS, pend: Sequence[int] | None, hp: int | None) -> bool:
+    if not any(d) or _pend_growth(m.pending, pend) > 0:
+        return False
+    return hp is None or hp - m.hp < _dmg(d, m.defmult)
 
 
 class Aligner:
@@ -86,6 +97,7 @@ def _iqr(v: Iterable[float]) -> float:
 class _VMon:
     __slots__ = (
         "bad",
+        "cred",
         "def_until",
         "deficit",
         "div_since",
@@ -95,6 +107,8 @@ class _VMon:
         "lown",
         "lp",
         "lpend",
+        "old",
+        "old_until",
         "peer_ptr",
         "php",
         "pown",
@@ -120,6 +134,9 @@ class _VMon:
         self.peer_ptr: int | None = None
         self.div_since: float | None = None
         self.bad = False
+        self.cred = {"L": 0, "P": 0}
+        self.old: str | None = None
+        self.old_until = -1e9
 
 
 class LinkMerger:
@@ -335,14 +352,16 @@ class LinkMerger:
                 v.div_since = None
             if pm is None:
                 v.lp = v.ppend = v.pown = v.php = None
+                v.cred["P"] = 0
             prev = {"L": (v.lhp, v.lpend), "P": (v.php, v.ppend)}
             dl = _delta(m.acc, v.la)
-            if v.lown == 0 and m.owned and any(dl) and _pend_growth(m.pending, v.lpend) == 0:
+            if v.lown == 0 and m.owned and _acq_jump(dl, m, v.lpend, v.lhp):
                 st["acq_sync"] += 1
                 self._note("this console's acc[] jumped when it took the monster over; jump ignored")
                 dl = [0, 0, 0, 0]
             v.la, v.lpend, v.lown, v.lhp = list(m.acc), list(m.pending), m.owned, m.hp
             dp = [0, 0, 0, 0]
+            paired = pm is not None and hmap is not None
             if pm is not None and hmap is not None:
                 pacc = [0, 0, 0, 0]
                 for i, a in enumerate(pm.acc[:4]):
@@ -350,30 +369,55 @@ class LinkMerger:
                     if 0 <= j < 4:
                         pacc[j] = a
                 dp = _delta(pacc, v.lp)
-                if v.pown == 0 and pm.owned and any(dp) and _pend_growth(pm.pending, v.ppend) == 0:
+                if v.pown == 0 and pm.owned and _acq_jump(dp, pm, v.ppend, v.php):
                     st["acq_sync"] += 1
                     self._note("the partner's acc[] jumped when it took the monster over; jump ignored")
                     dp = [0, 0, 0, 0]
                 v.lp, v.ppend, v.pown, v.php = pacc, list(pm.pending), pm.owned, pm.hp
-            peer_wins = pm is not None and hmap is not None and not m.owned and bool(pm.owned)
+            peer_wins = paired and not m.owned and bool(pm is not None and pm.owned)
             src = "P" if peer_wins else "L"
-            src_hp = pm.hp if pm is not None and src == "P" else m.hp
-            if src != v.src and v.src is not None and v.hp is not None:
-                v.deficit = max(0, src_hp - v.hp)
-                v.def_until = s.t + HOLD_S
-            elif v.deficit > 0:
-                php, ppend = prev[src]
-                if php is not None and src_hp < php:
-                    x = php - src_hp
-                    dm = pm.defmult if pm is not None and src == "P" else m.defmult
-                    own = sum(max(1, int(a * dm)) for a in (ppend or ()) if a > 0)
-                    v.deficit -= min(max(0, x - own), v.deficit)
-                if v.deficit > 0 and s.t > v.def_until:
-                    self._note(f"HP of the two consoles did not converge after a switch ({v.deficit} HP)")
-                    v.deficit = 0
+            side: dict[str, MonsterS] = {"L": m}
+            if pm is not None and paired:
+                side["P"] = pm
+            deltas = {"L": dl, "P": dp}
+            src_hp = side[src].hp
+            switched = src != v.src and v.src is not None
+            if switched:
+                v.old, v.old_until = v.src, s.t + TRAIL_S
+            old = v.old if v.old != src and v.old in side and s.t <= v.old_until else None
+            carry: MonsterS | None = None
+            if old is not None and any(deltas[old]):
+                om, (ohp, opend) = side[old], prev[old]
+                if _pend_growth(om.pending, opend) > 0 or (ohp is not None and om.hp < ohp):
+                    carry = om
+                    v.cred[old] += _dmg(deltas[old], om.defmult)
+            v.cred[src] += _dmg(deltas[src], side[src].defmult)
+            for k in sorted(side, key=lambda k: k != src):
+                sm, php = side[k], prev[k][0]
+                x = php - sm.hp if php is not None and sm.hp < php else 0
+                matched = min(x, v.cred[k])
+                v.cred[k] -= matched
+                if sm.hit_flag == 0 and not any(sm.pending):
+                    v.cred[k] = 0
+                if k == src and switched:
+                    if v.hp is not None:
+                        v.deficit = max(0, sm.hp + matched - v.hp)
+                        v.def_until = s.t + HOLD_S
+                elif k == src:
+                    v.deficit -= min(x - matched, v.deficit)
+                elif k == old and matched > 0:
+                    v.deficit += matched
+                    v.def_until = s.t + HOLD_S
+            if v.deficit > 0 and not switched and s.t > v.def_until:
+                self._note(f"HP of the two consoles did not converge after a switch ({v.deficit} HP)")
+                v.deficit = 0
             v.src = src
-            d = dp if src == "P" else dl
-            v.vacc = [(a + b) & 0xFFFF for a, b in zip(v.vacc, d)]
+            d = deltas[src]
+            if carry is not None and old is not None:
+                d = [a + b for a, b in zip(d, deltas[old], strict=False)]
+            elif old is not None and v.cred[old] > 0:
+                carry = side[old]
+            v.vacc = [(a + b) & 0xFFFF for a, b in zip(v.vacc, d, strict=False)]
             if pm is not None and hmap is not None and src == "P":
                 st["peer_src"] += 1
                 node = pm.node
@@ -405,8 +449,14 @@ class LinkMerger:
             else:
                 st["local_src"] += 1
                 mm = replace(m, acc=list(v.vacc)) if v.vacc != list(m.acc) else m
+            if carry is not None:
+                mm = replace(
+                    mm,
+                    pending=[a + b for a, b in zip(mm.pending, carry.pending, strict=False)],
+                    hit_flag=max(mm.hit_flag, carry.hit_flag),
+                )
             if v.deficit > 0:
-                mm = replace(mm, hp=src_hp - v.deficit) if mm is not m else replace(m, hp=src_hp - v.deficit)
+                mm = replace(mm, hp=max(0, src_hp - v.deficit))
             v.hp = mm.hp
             changed = changed or mm is not m
             mons.append(mm)
