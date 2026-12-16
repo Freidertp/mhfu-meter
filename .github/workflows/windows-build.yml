@@ -28,12 +28,12 @@ jobs:
       build_number: ${{ steps.number.outputs.build_number }}
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
@@ -98,7 +98,7 @@ jobs:
       - name: Upload the unsigned build for SignPath
         id: upload-unsigned
         if: steps.signpath.outputs.enabled == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: mhfu-meter-unsigned
           path: dist/mhfu-meter/
@@ -171,14 +171,14 @@ jobs:
           Set-Content -Path release-notes.md -Value ($notes -join "`n") -Encoding utf8
 
       - name: Upload the build
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: mhfu-meter-windows
           path: dist/mhfu-meter/
 
       - name: Upload the release assets
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: release-assets
           path: |
@@ -197,7 +197,7 @@ jobs:
       contents: write
     steps:
       - name: Download the release assets
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: release-assets
 
