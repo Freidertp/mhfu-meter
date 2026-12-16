@@ -1,0 +1,15 @@
+# Template. install-service.sh copies it and replaces %h/mhfu-meter with the actual repo directory.
+# If you install it by hand, set WorkingDirectory to your clone of the repository.
+[Unit]
+Description=MHFU damage meter overlay (auto show/hide)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 -m mhfu_meter auto
+WorkingDirectory=%h/mhfu-meter
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

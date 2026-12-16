@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mhfu-meter"
+version = "11"
+description = "Skada-style damage meter overlay for Monster Hunter Freedom Unite running in PPSSPP"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Freidertp" }]
+keywords = ["monster-hunter", "mhfu", "ppsspp", "damage-meter", "overlay"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: X11 Applications :: GTK",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Games/Entertainment",
+]
+dependencies = []
+
+[project.optional-dependencies]
+linux-gtk = ["PyGObject", "pycairo"]
+windows-qt = ["PySide6-Essentials", "pycairo"]
+dev = ["ruff"]
+
+[project.urls]
+Homepage = "https://github.com/Freidertp/mhfu-meter"
+Issues = "https://github.com/Freidertp/mhfu-meter/issues"
+Changelog = "https://github.com/Freidertp/mhfu-meter/blob/main/CHANGELOG.md"
+
+[project.scripts]
+mhfu-meter = "mhfu_meter.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["mhfu_meter*"]
+
+[tool.setuptools.package-data]
+mhfu_meter = ["**/*.css", "**/*.ttf", "**/*.txt", "**/*.md"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["from-monster-session", "recordings", "captures", "previews", "dist", "build", ".backup-*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+ignore = ["E501", "E701", "E702", "E731", "E741", "B905", "B007"]
+
+[tool.ruff.lint.per-file-ignores]
+"mhfu_meter/ui/app.py" = ["E402", "F401"]
+"mhfu_meter/ui/views.py" = ["F401"]
+"tests/e2e/harness.py" = ["E402"]
+"tools/**" = ["E402"]

@@ -1,0 +1,16 @@
+# Template, NOT installed. Records the RAM the meter reads, next to the meter service (both read-only).
+# To use: copy to ~/.config/systemd/user/, set %h/mhfu-meter to your clone of the repository, then `systemctl --user start mhfu-recorder`.
+[Unit]
+Description=MHFU RAM recorder (read-only, one recording per quest)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/mhfu-meter/tools/record_ram.py --out %h/mhfu-meter/recordings
+WorkingDirectory=%h/mhfu-meter
+Restart=on-failure
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=graphical-session.target

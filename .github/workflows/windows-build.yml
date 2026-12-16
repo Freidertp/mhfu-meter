@@ -1,0 +1,168 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push supersedes a build still running, so releases always go out in order.
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write          # publish the release (GITHUB_TOKEN)
+  actions: read            # SignPath reads the workflow run and its artifact
+
+env:
+  RELEASE_OFFSET: 10       # releases up to v10 predate this repository; run 1 here is v11
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install build tools
+        run: python -m pip install --upgrade pip pyinstaller PySide6-Essentials pycairo
+
+      - name: Unit tests (Windows backend, paths, stream, live link, Qt host offscreen, updater)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest tests.test_mem_win tests.test_paths tests.test_stream tests.test_link tests.test_link_restart tests.test_qt_host tests.test_update -v
+
+      - name: Compute the release number
+        shell: pwsh
+        run: |
+          $n = [int]"${{ github.run_number }}" + [int]$env:RELEASE_OFFSET
+          "BUILD_NUMBER=$n" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
+
+      - name: Bake the release number into the build
+        shell: pwsh
+        run: Set-Content -Path mhfu_meter\_version.py -Value "BUILD = $env:BUILD_NUMBER" -Encoding ascii
+
+      - name: Build exe
+        run: pyinstaller --noconfirm packaging/windows/mhfu-meter.spec
+
+      - name: Smoke test (headless demo for 3 s)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m mhfu_meter.ui.qt_app --demo --text qt --seconds 3
+
+      - name: Smoke test the built exe (demo overlay must stay up for 6 s)
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          LOCALAPPDATA: ${{ runner.temp }}\\localappdata
+        run: |
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA" | Out-Null
+          $p = Start-Process -FilePath dist\mhfu-meter\mhfu-meter.exe -ArgumentList "--demo","overlay" -PassThru
+          Start-Sleep -Seconds 6
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+          $log = Join-Path $env:LOCALAPPDATA "mhfu-meter\state\meter.log"
+          if (Test-Path $log) { Write-Host "--- meter.log"; Get-Content $log }
+          if (-not $alive) { Write-Error "exe exited early (code $($p.ExitCode))"; exit 1 }
+          if ((Test-Path $log) -and (Select-String -Path $log -Pattern "Traceback" -Quiet)) { Write-Error "traceback in meter.log"; exit 1 }
+
+      - name: Check whether SignPath signing is configured
+        id: signpath
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+        run: |
+          $on = $env:SIGNPATH_API_TOKEN -and $env:SIGNPATH_ORGANIZATION_ID -and $env:SIGNPATH_PROJECT_SLUG -and $env:SIGNPATH_SIGNING_POLICY_SLUG -and ("${{ github.event_name }}" -eq "push")
+          "enabled=$($on.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding ascii
+
+      - name: Upload the unsigned build for SignPath
+        id: upload-unsigned
+        if: steps.signpath.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: mhfu-meter-unsigned
+          path: dist/mhfu-meter/
+
+      - name: Sign with SignPath
+        if: steps.signpath.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Replace the build with the signed one
+        if: steps.signpath.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force dist\mhfu-meter
+          New-Item -ItemType Directory -Force dist\mhfu-meter | Out-Null
+          Copy-Item -Recurse -Force signed\* dist\mhfu-meter\
+          $sig = Get-AuthenticodeSignature dist\mhfu-meter\mhfu-meter.exe
+          Write-Host "signature: $($sig.Status) $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne "Valid") { Write-Error "mhfu-meter.exe is not validly signed"; exit 1 }
+          "SIGNED=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
+
+      - name: Smoke test the signed exe (demo overlay must stay up for 6 s)
+        if: steps.signpath.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          LOCALAPPDATA: ${{ runner.temp }}\\localappdata-signed
+        run: |
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA" | Out-Null
+          $p = Start-Process -FilePath dist\mhfu-meter\mhfu-meter.exe -ArgumentList "--demo","overlay" -PassThru
+          Start-Sleep -Seconds 6
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+          $log = Join-Path $env:LOCALAPPDATA "mhfu-meter\state\meter.log"
+          if (Test-Path $log) { Write-Host "--- meter.log"; Get-Content $log }
+          if (-not $alive) { Write-Error "exe exited early (code $($p.ExitCode))"; exit 1 }
+          if ((Test-Path $log) -and (Select-String -Path $log -Pattern "Traceback" -Quiet)) { Write-Error "traceback in meter.log"; exit 1 }
+
+      - name: Zip and checksum
+        shell: pwsh
+        run: |
+          python -c "import shutil; shutil.make_archive('mhfu-meter-windows', 'zip', 'dist', 'mhfu-meter')"
+          $h = (Get-FileHash mhfu-meter-windows.zip -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path mhfu-meter-windows.zip.sha256 -Value "$h  mhfu-meter-windows.zip" -Encoding ascii -NoNewline
+          Get-Content mhfu-meter-windows.zip.sha256
+
+      - name: Smoke test the update path (fake local release, real helper, swap, restart, rollback)
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          LOCALAPPDATA: ${{ runner.temp }}\\upd-localappdata
+          APPDATA: ${{ runner.temp }}\\upd-appdata
+        run: python packaging/windows/update_smoke.py dist\mhfu-meter "${{ runner.temp }}\upd"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: mhfu-meter-windows
+          path: dist/mhfu-meter/
+
+      - name: Publish the release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:BUILD_NUMBER"
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "$tag already published"; exit 0 }
+          $sum = Get-Content mhfu-meter-windows.zip.sha256
+          $notes = "Windows build $tag ($('${{ github.sha }}'.Substring(0,7))). SHA-256: $sum"
+          if ($env:SIGNED -eq "true") { $notes += "`n`nFree code signing provided by SignPath.io, certificate by SignPath Foundation. See docs/code-signing-policy.md." }
+          gh release create $tag mhfu-meter-windows.zip mhfu-meter-windows.zip.sha256 --repo "${{ github.repository }}" --target "${{ github.sha }}" --title $tag --notes $notes --latest
+          exit $LASTEXITCODE

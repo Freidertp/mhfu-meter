@@ -1,0 +1,14 @@
+# large local data (RAM recordings/snapshots, previews, backups)
+recordings/
+captures/
+previews/
+.backup-*/
+.demo.log
+__pycache__/
+*.pyc
+.venv*/
+build/
+dist/
+mhfu_meter/_version.py
+.ruff_cache/
+*.egg-info/

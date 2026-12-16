@@ -1,0 +1,6 @@
+window.mhfu-overlay,
+window.mhfu-overlay > * {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+}

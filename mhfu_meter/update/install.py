@@ -1,0 +1,405 @@
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+
+from .. import paths
+
+EXE = "mhfu-meter.exe"
+TOP = "mhfu-meter"
+HEALTHY_S = 15.0
+WAIT_OLD_S = 60.0
+WATCH_S = 45.0
+ATTEMPTS = 2
+MAX_UNZIPPED = 1 << 30
+_OLD, _NEW = ".mhfu-update-old", ".mhfu-update-new"
+
+
+class InstallError(Exception):
+    pass
+
+
+def _log(msg):
+    print("mhfu-meter update: " + msg, file=sys.stderr, flush=True)
+
+
+class Dirs:
+    def __init__(self, local=None, env=None, platform=None):
+        self.local = Path(local) if local else paths.state_dir(env, platform).parent
+        self.updates = self.local / "updates"
+        self.versions = self.local / "versions"
+        self.state_file = self.local / "state" / "update.json"
+
+
+def install_dir():
+    if not getattr(sys, "frozen", False):
+        return None
+    return Path(sys.executable).resolve().parent
+
+
+def load_state(d):
+    try:
+        with open(d.state_file, encoding="utf-8") as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        s = {}
+    if not isinstance(s, dict):
+        s = {}
+    bad = s.get("bad")
+    s["bad"] = sorted({b for b in bad if isinstance(b, int) and not isinstance(b, bool)}) if isinstance(bad, list) else []
+    for k in ("boot", "installed"):
+        if not isinstance(s.get(k), dict):
+            s[k] = {}
+    return s
+
+
+def save_state(d, s):
+    p = d.state_file
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=".tmp-", suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(s, f)
+        _retry(lambda: os.replace(tmp, p))
+        return True
+    except OSError as e:
+        _log("cannot save state: %s" % e)
+        return False
+
+
+def mark_bad(d, build):
+    s = load_state(d)
+    if build not in s["bad"]:
+        s["bad"] = sorted(s["bad"] + [build])
+    save_state(d, s)
+
+
+def _retry(fn, tries=10, wait=0.5):
+    for i in range(tries):
+        try:
+            return fn()
+        except OSError:
+            if i == tries - 1:
+                raise
+            time.sleep(wait)
+
+
+def _rm_readonly(func, path, _exc):
+    try:
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+    except OSError:
+        pass
+
+
+def rmtree(p):
+    p = Path(p)
+    if p.is_dir() and not p.is_symlink():
+        shutil.rmtree(p, onerror=_rm_readonly)
+    elif p.exists() or p.is_symlink():
+        try:
+            p.unlink()
+        except OSError:
+            pass
+
+
+def _copy_item(src, dst):
+    if src.is_dir():
+        shutil.copytree(src, dst)
+    else:
+        shutil.copy2(src, dst)
+
+
+ITEMS = (EXE, "_internal")
+
+
+def build_items(folder):
+    folder = Path(folder)
+    if not (folder / EXE).is_file():
+        raise InstallError("%s has no %s" % (folder, EXE))
+    return [n for n in ITEMS if (folder / n).exists()]
+
+
+def writable(folder):
+    try:
+        fd, tmp = tempfile.mkstemp(dir=str(folder), prefix=".mhfu-write-test-")
+        os.close(fd)
+        os.unlink(tmp)
+        return True
+    except OSError:
+        return False
+
+
+def safe_extract(zip_path, dest):
+    dest = Path(dest)
+    rmtree(dest)
+    dest.mkdir(parents=True)
+    total = 0
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            infos = z.infolist()
+            for i in infos:
+                name = i.filename.replace("\\", "/")
+                parts = [p for p in name.split("/") if p]
+                if (not parts or name.startswith("/") or ":" in parts[0] or ".." in parts or parts[0] != TOP
+                        or stat.S_ISLNK(i.external_attr >> 16)):
+                    raise InstallError("unexpected file in the update: %r" % i.filename[:80])
+                total += i.file_size
+                if total > MAX_UNZIPPED:
+                    raise InstallError("update too large")
+            for i in infos:
+                parts = [p for p in i.filename.replace("\\", "/").split("/") if p]
+                target = dest.joinpath(*parts)
+                if i.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(i) as src, open(target, "wb") as out:
+                    shutil.copyfileobj(src, out, 1 << 20)
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, EOFError) as e:
+        raise InstallError("bad update archive (%s)" % type(e).__name__) from None
+    build = dest / TOP
+    build_items(build)
+    if not (build / "_internal").is_dir():
+        raise InstallError("update has no _internal folder")
+    return build
+
+
+def backup_running(install, d, tag):
+    install = Path(install)
+    d.versions.mkdir(parents=True, exist_ok=True)
+    dst = d.versions / tag
+    if not (dst / EXE).is_file():
+        tmp = d.versions / (".tmp-" + tag)
+        rmtree(tmp)
+        tmp.mkdir()
+        for name in build_items(install):
+            _copy_item(install / name, tmp / name)
+        rmtree(dst)
+        _retry(lambda: os.replace(tmp, dst))
+    for c in d.versions.iterdir():
+        if c.name != tag:
+            rmtree(c)
+    return dst
+
+
+def swap_in(install, src):
+    install, src = Path(install), Path(src)
+    names = build_items(src)
+    old_names = build_items(install) if (install / EXE).is_file() else []
+    new_tmp, old_tmp = install / _NEW, install / _OLD
+    rmtree(new_tmp)
+    rmtree(old_tmp)
+    new_tmp.mkdir()
+    for n in names:
+        _copy_item(src / n, new_tmp / n)
+    old_tmp.mkdir()
+    moved_old, placed = [], []
+    try:
+        for n in sorted(set(names) | set(old_names)):
+            if (install / n).exists():
+                _retry(lambda n=n: os.replace(install / n, old_tmp / n))
+                moved_old.append(n)
+        for n in names:
+            _retry(lambda n=n: os.replace(new_tmp / n, install / n))
+            placed.append(n)
+    except OSError as e:
+        for n in placed:
+            try:
+                rmtree(install / n)
+            except OSError:
+                pass
+        for n in moved_old:
+            try:
+                os.replace(old_tmp / n, install / n)
+            except OSError:
+                pass
+        rmtree(new_tmp)
+        rmtree(old_tmp)
+        raise InstallError("swap failed: %s" % e) from None
+    rmtree(new_tmp)
+    rmtree(old_tmp)
+
+
+def pid_alive(pid):
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if sys.platform.startswith("win"):
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        h = k32.OpenProcess(0x1000, False, pid)
+        if not h:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(k32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259
+        finally:
+            k32.CloseHandle(h)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def wait_exit(pid, timeout, alive=pid_alive, sleep=time.sleep, clock=time.monotonic):
+    end = clock() + timeout
+    while alive(pid):
+        if clock() >= end:
+            return False
+        sleep(0.2)
+    return True
+
+
+def spawn(exe, args=(), cwd=None):
+    kw = {"cwd": str(cwd or Path(exe).parent), "close_fds": True}
+    if sys.platform.startswith("win"):
+        kw["creationflags"] = 0x00000008 | 0x00000200
+    else:
+        kw.update(start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL)
+    return subprocess.Popen([str(exe)] + [str(a) for a in args], **kw).pid
+
+
+def boot_start(d, build, pid, alive=pid_alive):
+    s = load_state(d)
+    b = s["boot"]
+    fails = 0
+    if b.get("build") == build and not b.get("healthy") and not alive(b.get("pid")):
+        fails = int(b.get("fails") or 0) + 1
+    inst = s["installed"]
+    if fails >= ATTEMPTS and inst.get("build") == build and inst.get("prev_dir") and \
+            (Path(inst["prev_dir"]) / EXE).is_file():
+        return "rollback"
+    s["boot"] = {"build": build, "pid": pid, "healthy": False, "fails": fails, "t": time.time()}
+    save_state(d, s)
+    return "ok"
+
+
+def boot_healthy(d, pid):
+    s = load_state(d)
+    if s["boot"].get("pid") == pid and not s["boot"].get("healthy"):
+        s["boot"]["healthy"] = True
+        s["boot"]["fails"] = 0
+        save_state(d, s)
+
+
+def is_healthy(d, pid):
+    b = load_state(d)["boot"]
+    return b.get("pid") == pid and bool(b.get("healthy"))
+
+
+def write_plan(d, plan):
+    d.updates.mkdir(parents=True, exist_ok=True)
+    p = d.updates / "apply.json"
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(plan, f)
+    return p
+
+
+def launch_apply(d, plan, helper_exe, spawn_fn=spawn):
+    p = write_plan(d, plan)
+    return spawn_fn(helper_exe, ["--apply-update", str(p)], cwd=Path(helper_exe).parent)
+
+
+def apply(plan, d, *, spawn_fn=spawn, alive=pid_alive, healthy=None, sleep=time.sleep, clock=time.monotonic,
+          wait_old_s=WAIT_OLD_S, watch_s=WATCH_S, kill_fn=None):
+    healthy = healthy or (lambda pid: is_healthy(d, pid))
+    install = Path(plan["install"])
+    if plan.get("wait_pid") and not wait_exit(plan["wait_pid"], wait_old_s, alive, sleep, clock):
+        _log("the old meter did not exit; update cancelled")
+        return "failed"
+    args = list(plan.get("args") or [])
+    exe = install / EXE
+    new_build = plan.get("new_build")
+    if new_build is not None:
+        try:
+            swap_in(install, plan["new_dir"])
+        except (InstallError, OSError) as e:
+            _log("install of v%s failed: %s" % (new_build, e))
+            spawn_fn(exe, args)
+            return "failed"
+        s = load_state(d)
+        s["installed"] = {"build": new_build, "prev_build": plan.get("prev_build"), "prev_dir": plan.get("prev_dir"),
+                          "t": time.time()}
+        save_state(d, s)
+        _log("installed v%d" % new_build)
+        for _ in range(ATTEMPTS):
+            pid = spawn_fn(exe, args)
+            if _watch(pid, healthy, alive, sleep, clock, watch_s, kill_fn or kill):
+                rmtree(Path(plan["new_dir"]).parent)
+                return "installed"
+            _log("v%d exited during startup" % new_build)
+        bad = new_build
+    else:
+        bad = plan.get("bad_build")
+    prev = plan.get("prev_dir")
+    if bad is not None:
+        mark_bad(d, bad)
+    try:
+        swap_in(install, prev)
+    except (InstallError, OSError, TypeError) as e:
+        _log("rollback failed: %s" % e)
+        return "failed"
+    s = load_state(d)
+    s["installed"] = {"build": plan.get("prev_build"), "t": time.time(), "rolled_back_from": bad}
+    s["boot"] = {}
+    save_state(d, s)
+    _log("rolled back to v%s" % plan.get("prev_build"))
+    spawn_fn(exe, args)
+    return "rolled_back"
+
+
+def _watch(pid, healthy, alive, sleep, clock, watch_s, kill):
+    end = clock() + watch_s
+    while clock() < end:
+        if healthy(pid):
+            return True
+        if not alive(pid):
+            return healthy(pid)
+        sleep(0.5)
+    if healthy(pid):
+        return True
+    kill(pid)
+    return False
+
+
+def kill(pid):
+    try:
+        os.kill(pid, 9 if not sys.platform.startswith("win") else 15)
+    except OSError:
+        pass
+
+
+def helper_main(plan_path, d=None):
+    d = d or Dirs()
+    try:
+        with open(plan_path, encoding="utf-8") as f:
+            plan = json.load(f)
+    except (OSError, ValueError) as e:
+        _log("bad plan: %s" % e)
+        return 2
+    if not isinstance(plan, dict) or not plan.get("install"):
+        _log("bad plan")
+        return 2
+    r = apply(plan, d)
+    try:
+        os.unlink(plan_path)
+    except OSError:
+        pass
+    return 0 if r != "failed" else 1
+
+
+def rollback_plan(d, install, args=()):
+    s = load_state(d)
+    inst = s["installed"]
+    return {"wait_pid": os.getpid(), "install": str(install), "new_build": None, "bad_build": inst.get("build"),
+            "prev_dir": inst.get("prev_dir"), "prev_build": inst.get("prev_build"), "args": list(args)}

@@ -1,0 +1,38 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release number (for example v11) shown in the tray tooltip, or "dev" when run from source.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Linux (GTK), Windows (Qt)]
+    validations:
+      required: true
+  - type: input
+    id: ppsspp
+    attributes:
+      label: PPSSPP version and game region
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Content of meter.log. Remove anything private first.
+      render: text

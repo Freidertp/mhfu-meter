@@ -1,0 +1,406 @@
+import bisect
+import statistics
+from collections import Counter, deque
+from dataclasses import replace
+
+from . import addrs
+from .names import is_large, species_name
+from .tracker import Tracker
+
+FPS = addrs.FRAMES_PER_SEC
+MAX_WAIT_S = 3.0
+PEER_STALE_S = 0.6
+PEER_KEEP_S = 8.0
+PEER_LIVE_S = 3.0
+HOLD_S = 3.0
+Q_WINDOW = 16
+Q_MIN = 4
+SPREAD_MAX_S = 1.0
+SUM_TOL = 3
+WALL_TOL_S = 300.0
+DIVERGE_HP = 0.15
+DIVERGE_S = 6.0
+
+
+def _delta(new, old):
+    if old is None:
+        return [0, 0, 0, 0]
+    out = []
+    for a, b in zip(new, old):
+        d = (a - b) & 0xFFFF
+        out.append(d if d < 0x8000 else 0)
+    return out
+
+
+def _pend_growth(new, old):
+    if old is None:
+        return 0
+    return sum(max(0, a - b) for a, b in zip(new, old))
+
+
+class Aligner:
+
+    def __init__(self):
+        self.ql = deque(maxlen=Q_WINDOW)
+        self.qp = deque(maxlen=Q_WINDOW)
+        self.last_l = self.last_p = None
+        self.offset = None
+        self.spread = None
+
+    def _q(self, dq, s, last):
+        if s.overlay != addrs.OVERLAY_QUEST or s.timer <= 0 or s.timer == last:
+            return s.timer if s.overlay == addrs.OVERLAY_QUEST else None
+        if last is not None:
+            dq.append(s.t + s.timer / FPS)
+        return s.timer
+
+    def local(self, s):
+        self.last_l = self._q(self.ql, s, self.last_l)
+        self._update()
+
+    def peer(self, s):
+        self.last_p = self._q(self.qp, s, self.last_p)
+        self._update()
+
+    def _update(self):
+        if len(self.ql) < Q_MIN or len(self.qp) < Q_MIN:
+            return
+        self.offset = statistics.median(self.ql) - statistics.median(self.qp)
+        self.spread = max(_iqr(self.ql), _iqr(self.qp))
+
+
+def _iqr(v):
+    v = sorted(v)
+    n = len(v)
+    return v[(3 * n) // 4] - v[n // 4] if n >= 4 else 0.0
+
+
+class _VMon:
+    __slots__ = ("vacc", "la", "lp", "lpend", "ppend", "lown", "pown", "lhp", "php", "src", "deficit", "def_until",
+                 "hp", "peer_ptr", "div_since", "bad")
+
+    def __init__(self, acc):
+        self.vacc = list(acc)
+        self.la = self.lp = self.lpend = self.ppend = None
+        self.lown = self.pown = None
+        self.src = None
+        self.lhp = self.php = None
+        self.deficit = 0
+        self.def_until = -1e9
+        self.hp = None
+        self.peer_ptr = None
+        self.div_since = None
+        self.bad = False
+
+
+class LinkMerger:
+
+    def __init__(self, cfg, log=None):
+        self.tracker = Tracker(cfg)
+        self.log = log or (lambda m: None)
+        self.q = deque()
+        self.peer_t = []
+        self.peer_s = []
+        self.peer_gen = None
+        self.last_arrival = -1e9
+        self.al = Aligner()
+        self.vm = {}
+        self.peer_lp = {}
+        self.quest_id = None
+        self.stats = self._new_stats()
+        self.connected = False
+        self.peer_name = None
+        self._logged = set()
+        self.done_info = {}
+
+    @staticmethod
+    def _new_stats():
+        return {"samples": 0, "with_peer": 0, "peer_src": 0, "local_src": 0, "est_risk": 0, "acq_sync": 0,
+                "reasons": Counter(), "failed": None, "peer_names": set()}
+
+    def _quest_check(self):
+        q = self.tracker.q
+        qid = q.id if q is not None else None
+        if qid != self.quest_id:
+            self.quest_id = qid
+            if qid is not None:
+                self.vm = {}
+                self.stats = self._new_stats()
+                self._logged = set()
+
+    def _note(self, reason, quiet=0):
+        self.stats["reasons"][reason] += 1
+        if reason not in self._logged and self.stats["reasons"][reason] > quiet:
+            self._logged.add(reason)
+            self.log("merge: %s" % reason)
+
+    def set_connected(self, up, peer_name=None):
+        self.connected = up
+        if peer_name:
+            self.peer_name = peer_name
+
+    def add_peer(self, gen, s, now):
+        if gen != self.peer_gen:
+            self.peer_gen = gen
+            self.peer_t, self.peer_s = [], []
+            self.peer_lp = {}
+            self.al = Aligner()
+            for v in self.vm.values():
+                v.lp = v.ppend = v.pown = v.php = None
+        self.last_arrival = now
+        if s is None or s.overlay != addrs.OVERLAY_QUEST:
+            if self.peer_s and (s is None or s.overlay != addrs.OVERLAY_QUEST):
+                self.peer_t, self.peer_s = [], []
+            if s is not None:
+                self.al.peer(s)
+            return
+        self.al.peer(s)
+        if self.peer_t and s.t < self.peer_t[-1]:
+            self.peer_t, self.peer_s = [], []
+        self.peer_t.append(s.t)
+        self.peer_s.append(s)
+        if self.peer_t[0] < s.t - PEER_KEEP_S - 2:
+            k = bisect.bisect_left(self.peer_t, s.t - PEER_KEEP_S)
+            del self.peer_t[:k]
+            del self.peer_s[:k]
+
+    def push_local(self, t, s, status=None):
+        self.q.append((t, s, status))
+        if s is not None:
+            self.al.local(s)
+
+    def pump(self, now, flush=False):
+        while self.q:
+            t, s, status = self.q[0]
+            if not flush and s is not None and self._wait(t, s, now):
+                break
+            self.q.popleft()
+            fin = len(self.tracker._finished)
+            if s is None:
+                self.tracker.set_offline(status, t)
+            else:
+                self.tracker.feed(self.merge(s))
+            if len(self.tracker._finished) > fin:
+                for rec in self.tracker._finished[fin:]:
+                    self.done_info[rec["id"]] = self.info()
+            self._quest_check()
+
+    def finish(self, now, status="no_emulator", cut=False):
+        self.pump(now, flush=True)
+        fin = len(self.tracker._finished)
+        self.tracker.set_offline(self.tracker.offline or status, None, cut=cut)
+        for rec in self.tracker._finished[fin:]:
+            self.done_info[rec["id"]] = self.info()
+
+    def _wait(self, t, s, now):
+        if not self.connected or s.overlay != addrs.OVERLAY_QUEST:
+            return False
+        if now - t >= MAX_WAIT_S or now - self.last_arrival > PEER_LIVE_S:
+            return False
+        if self.al.offset is None:
+            return True
+        return not (self.peer_t and self.peer_t[-1] + self.al.offset >= t)
+
+    def _peer_at(self, t):
+        if self.al.offset is None or not self.peer_t:
+            return None
+        if self.al.spread is not None and self.al.spread > SPREAD_MAX_S:
+            return None
+        tp = t - self.al.offset
+        k = bisect.bisect_right(self.peer_t, tp) - 1
+        if k < 0 or tp - self.peer_t[k] > PEER_STALE_S:
+            return None
+        return self.peer_s[k]
+
+    @staticmethod
+    def _players(hs):
+        return [h for h in hs if h.vtable == addrs.HUNTER_VTABLE]
+
+    def _hunter_map(self, s, p):
+        loc = {h.index: h for h in s.hunters}
+        by_name = {h.name: h.index for h in s.hunters if h.name}
+        out = {}
+        for h in p.hunters:
+            if h.name and h.name in by_name:
+                out[h.index] = by_name[h.name]
+            elif h.name and by_name and h.vtable == addrs.HUNTER_VTABLE:
+                return None
+            elif h.index in loc and not (loc[h.index].name and h.name and loc[h.index].name != h.name):
+                out[h.index] = h.index
+        if len(set(out.values())) != len(out):
+            return None
+        if len(self._players(p.hunters)) != len(self._players(s.hunters)):
+            return None
+        return out
+
+    def _pair(self, m, v, p):
+        cands = [pm for pm in p.monsters if pm.species == m.species and pm.max_hp == m.max_hp]
+        if not cands:
+            return None
+        if v.peer_ptr is not None:
+            for pm in cands:
+                if pm.ptr == v.peer_ptr:
+                    return pm
+        taken = {x.peer_ptr for x in self.vm.values() if x is not v}
+        free = [pm for pm in cands if pm.ptr not in taken] or cands
+        pm = min(free, key=lambda x: abs(x.hp - m.hp))
+        v.peer_ptr = pm.ptr
+        return pm
+
+    def merge(self, s):
+        if s.overlay != addrs.OVERLAY_QUEST or not s.monsters:
+            return s
+        st = self.stats
+        st["samples"] += 1
+        p = self._peer_at(s.t) if self.connected else None
+        hmap = None
+        if p is not None and s.wall and p.wall and abs(s.wall - p.wall) > WALL_TOL_S:
+            self._note("the partner's stream is from another time (clocks %.0f s apart); not merged" % (s.wall - p.wall))
+            p = None
+        if p is not None:
+            hmap = self._hunter_map(s, p)
+            if hmap is None:
+                self._note("the partner's stream is a different party or quest; not merged")
+                p = None
+            else:
+                st["with_peer"] += 1
+                for h in p.hunters:
+                    if h.index == p.local and h.name:
+                        st["peer_names"].add(h.name)
+        elif self.connected and any(m.owned == 0 for m in s.monsters if is_large(m.species)):
+            st["est_risk"] += 1
+            self._note("no aligned data from the partner (link slow, or not in the same quest yet)"
+                       if self.al.offset is not None else "waiting for the quest timer to align the streams",
+                       quiet=250)
+        lptr = {h.index: h.ptr for h in s.hunters}
+        mons = []
+        changed = False
+        for m in s.monsters:
+            if not is_large(m.species):
+                mons.append(m)
+                continue
+            key = (m.ptr, m.species, m.max_hp)
+            v = self.vm.get(key)
+            if v is None:
+                v = self.vm[key] = _VMon(m.acc)
+            pm = self._pair(m, v, p) if p is not None and not v.bad else None
+            if pm is not None and abs(pm.hp - m.hp) > DIVERGE_HP * max(1, m.max_hp):
+                if v.div_since is None:
+                    v.div_since = s.t
+                elif s.t - v.div_since > DIVERGE_S:
+                    v.bad = True
+                    self._note("the partner's %s HP does not follow ours; that monster is not merged"
+                               % species_name(m.species))
+                    pm = None
+            elif pm is not None:
+                v.div_since = None
+            if pm is None:
+                v.lp = v.ppend = v.pown = v.php = None
+            prev = {"L": (v.lhp, v.lpend), "P": (v.php, v.ppend)}
+            dl = _delta(m.acc, v.la)
+            if v.lown == 0 and m.owned and any(dl) and _pend_growth(m.pending, v.lpend) == 0:
+                st["acq_sync"] += 1
+                self._note("this console's acc[] jumped when it took the monster over; jump ignored")
+                dl = [0, 0, 0, 0]
+            v.la, v.lpend, v.lown, v.lhp = list(m.acc), list(m.pending), m.owned, m.hp
+            dp = [0, 0, 0, 0]
+            if pm is not None:
+                pacc = [0, 0, 0, 0]
+                for i, a in enumerate(pm.acc[:4]):
+                    j = hmap.get(i, i)
+                    if 0 <= j < 4:
+                        pacc[j] = a
+                dp = _delta(pacc, v.lp)
+                if v.pown == 0 and pm.owned and any(dp) and _pend_growth(pm.pending, v.ppend) == 0:
+                    st["acq_sync"] += 1
+                    self._note("the partner's acc[] jumped when it took the monster over; jump ignored")
+                    dp = [0, 0, 0, 0]
+                v.lp, v.ppend, v.pown, v.php = pacc, list(pm.pending), pm.owned, pm.hp
+            src = "P" if (not m.owned and pm is not None and pm.owned) else "L"
+            src_hp = pm.hp if src == "P" else m.hp
+            if src != v.src and v.src is not None and v.hp is not None:
+                v.deficit = max(0, src_hp - v.hp)
+                v.def_until = s.t + HOLD_S
+            elif v.deficit > 0:
+                php, ppend = prev[src]
+                if php is not None and src_hp < php:
+                    x = php - src_hp
+                    dm = pm.defmult if src == "P" else m.defmult
+                    own = sum(max(1, int(a * dm)) for a in (ppend or ()) if a > 0)
+                    v.deficit -= min(max(0, x - own), v.deficit)
+                if v.deficit > 0 and s.t > v.def_until:
+                    self._note("HP of the two consoles did not converge after a switch (%d HP)" % v.deficit)
+                    v.deficit = 0
+            v.src = src
+            d = dp if src == "P" else dl
+            v.vacc = [(a + b) & 0xFFFF for a, b in zip(v.vacc, d)]
+            if src == "P":
+                st["peer_src"] += 1
+                node = pm.node
+                if node is not None and node.owner_class == 0:
+                    j = hmap.get(node.owner_hunter_index, node.owner_hunter_index)
+                    node = replace(node, owner_hunter_index=j, owner_ptr=lptr.get(j, node.owner_ptr))
+                tgt = pm.target
+                if tgt is not None:
+                    tgt = hmap.get(tgt, tgt)
+                mm = replace(m, acc=list(v.vacc), hp=pm.hp, defmult=pm.defmult, pending=list(pm.pending),
+                             hit_flag=pm.hit_flag, node=node, owned=pm.owned, status_flags=pm.status_flags,
+                             rage=pm.rage, flags=pm.flags, st_pend=list(pm.st_pend), status=dict(pm.status),
+                             part_mode=pm.part_mode, parts=[list(x) for x in pm.parts], broken=pm.broken,
+                             target=tgt)
+            else:
+                st["local_src"] += 1
+                mm = replace(m, acc=list(v.vacc)) if v.vacc != list(m.acc) else m
+            if v.deficit > 0:
+                mm = replace(mm, hp=src_hp - v.deficit) if mm is not m else replace(m, hp=src_hp - v.deficit)
+            v.hp = mm.hp
+            changed = changed or mm is not m
+            mons.append(mm)
+        return replace(s, monsters=mons) if changed else s
+
+    def active(self):
+        st = self.stats
+        return bool(self.connected and self.tracker.q is not None and st["with_peer"] > 0 and not st["failed"])
+
+    def info(self):
+        st = self.stats
+        return {"samples": st["samples"], "with_peer": st["with_peer"], "peer_src": st["peer_src"],
+                "est_risk": st["est_risk"], "acq_sync": st["acq_sync"],
+                "offset": round(self.al.offset, 3) if self.al.offset is not None else None,
+                "spread": round(self.al.spread, 3) if self.al.spread is not None else None,
+                "reasons": dict(st["reasons"]), "failed": st["failed"],
+                "peer_names": sorted(st["peer_names"])}
+
+
+def check_record(rec):
+    log = rec.get("log") or {}
+    mons = log.get("monsters") or {}
+    hits = log.get("hits") or []
+    per = {}
+    for h in hits:
+        k = h.get("m")
+        e = per.setdefault(k, {"sum": 0, "est": 0, "players": 0})
+        d = int(h.get("dmg") or 0)
+        e["sum"] += d
+        src = str(h.get("src") or "")
+        if h.get("est") or (h.get("syn") and not h.get("dot")) or src in ("remote", "other"):
+            e["est"] += d
+        elif src.startswith("h"):
+            e["players"] += d
+    ok, lost_all, est_all, out = True, 0, 0, {}
+    for k, m in mons.items():
+        if not m.get("large"):
+            continue
+        pts = m.get("hp") or []
+        if not pts:
+            continue
+        lost = int(m.get("max_hp") or 0) - max(0, int(pts[-1][1]))
+        e = per.get(k, {"sum": 0, "est": 0, "players": 0})
+        good = abs(e["sum"] - lost) <= SUM_TOL
+        ok = ok and good
+        lost_all += lost
+        est_all += e["est"]
+        out[k] = {"name": m.get("name"), "lost": lost, "sum": e["sum"], "players": e["players"], "est": e["est"],
+                  "ok": good}
+    exact = ok and est_all == 0
+    return ok, exact, {"monsters": out, "lost": lost_all, "est": est_all}

@@ -1,0 +1,263 @@
+# UI architecture
+
+The overlay is one panel painted with cairo into an image. Two thin hosts put that image on screen: GTK4 with
+layer-shell (Linux/Wayland) and Qt/PySide6 (Windows, and Linux under X11/XWayland). Everything above the host is shared and
+toolkit-free.
+
+```
+engine snapshot ──► core.MeterCore ──► frame.render ──► views.* ──► paint.Painter ──► textengine (Pango | Qt)
+                        ▲  state (uistate)                  themes (K)            │
+ host input ────────────┘  hit_test / Controller                     cairo ImageSurface ──► host window
+```
+
+## Modules
+
+| Module | Role | Toolkit imports |
+|---|---|---|
+| `ui/core.py` `MeterCore` | Host-independent logic: UI state, snapshot refresh, auto-mode visibility, measuring, input mapping | none |
+| `ui/frame.py` | `render(cr, state, width, opacity, draw)`: snapshot to painted panel; `sanitize()`; `game_monitor_name()` | none |
+| `ui/views.py` | Chrome (title bar, chips, dropdowns, footer) and one painter per mode | none |
+| `ui/uistate.py` | State dict, prefs (`ui.json`), hit-testing, `Controller` (actions, History, copy/PNG) | none |
+| `ui/paint.py` | `Painter` (text, rows, bars, chips, regions, tips), `K` (active theme proxy), formatting helpers | none |
+| `ui/textengine.py` | Text backends: Pango (Linux default) or Qt (Windows) | PyGObject or PySide6, lazily |
+| `ui/tooltip.py` | Floating tooltip layout/painting; `TipPopup` (GTK layer surface) | GTK only in `TipPopup` |
+| `ui/themes/` | `Theme` dataclass + one module per theme (see `themes.md`) | none |
+| `ui/icons.py` | Vector weapon icons, optional ISO sprites | none |
+| `ui/food.py`, `views.view_food` | Food (Felyne Kitchen) layouts | none |
+| `ui/settings.py` | `[ui]` config section (`UiSettings`) | none |
+| `ui/position.py`, `ui/anchor.py` | Pure placement geometry and `position.json` | none |
+| `ui/hypr.py` | Hyprland window/monitor queries | none (sockets, `hyprctl`) |
+| `ui/app.py` | GTK4 + gtk4-layer-shell host | GTK4 |
+| `ui/qt_app.py`, `ui/win_overlay.py` | Qt host, Win32 window styles | PySide6, ctypes |
+
+`MeterCore` is the host contract. A host owns the window and calls `tick_visibility()` (auto mode only), `refresh()`
+(returns the panel height in layout px), `click/hover/leave/scroll` with coordinates in layout px (window pixels divided
+by `[ui] scale`), and paints with `frame.render(cr, core.state, cfg.width, cfg.opacity)` using `core.hfloat` as the height
+hint. Hosts refresh every 200 ms. A bad snapshot never reaches the painter: `sanitize()` coerces it, and `refresh()`
+keeps the last good snapshot if one cannot be painted; `relayout()` keeps the old height if measuring fails.
+
+Host selection (`mhfu_meter/__main__.py` `pick_host`): `--host gtk|qt`, else `$MHFU_HOST`, else Qt on Windows and GTK
+elsewhere. If GTK cannot be imported on Linux the Qt host is tried. Both hosts have a `--demo` entry point
+(`python3 -m mhfu_meter.ui.app --demo`, `python3 -m mhfu_meter.ui.qt_app --demo`) that runs `DemoEngine` synthetic data
+with `--view`, `--status`, `--theme`, `--anchor`, `--monitor`, `--compact`, `--seconds`, `--skip`; the Qt one also takes
+`--text pango|qt` and `--tray`.
+
+## UI state machine
+
+`uistate.new_state(snap, cfg, prefs)` builds the dict the painter reads. Important keys:
+
+| Key | Meaning |
+|---|---|
+| `view` | Current mode, one of `MODES`: damage, attacks ("My attacks"), parts, taken, carts, ko ("Stun"), status, activity, areas, timeline, hits, compare, history, food |
+| `segment` | `quest` or `session`; `NO_SEGMENT_MODES` (hits, history, food) ignore it |
+| `drill` | Drill-down target tuple (for example `("attacks", source)`), or `None`; right-click goes back |
+| `menu` | `None`, `"mode"`, `"seg"` or `"main"` dropdown |
+| `saved` | A saved quest record opened from History (views then render it instead of the live snapshot) |
+| `compact` | One-line mode (right-click toggles it) |
+| `hover`, `confirm` | Hovered action; an armed destructive action (see below) |
+| `regions`, `menu_regions`, `tips`, `tip_rows` | Filled by the painter while rendering (see hit-testing) |
+| `numbers`, `rank_numbers`, `locked` | Persistent preferences |
+| `drill_cols`, `status_inline`, `show_total`, `food_style`, `font`, `theme` | From `[ui]` (undecided layouts stay switchable) |
+
+Persistent prefs (`mode`, `segment`, `numbers`, `rank_numbers`, `locked`) live in `ui.json` in the state directory
+(`load_prefs` keeps only valid keys; `save_prefs` writes atomically). Position is a separate file (see Placement).
+
+Actions are tuples applied by `Controller.apply`: `set_mode`, `set_seg`, `drill`, `back`, `mode_menu/seg_menu/main_menu`,
+`close_menu`, `toggle_compact`, `cycle_compare`, `open_saved`, `open_session`, `delete`, `pin`, `hist_page`,
+`food_more`, `menu_item` (copy, png, lock, compact, numbers, ranks, clear), `reset_pos` and `update`. Actions that need
+the host return side effects through `Controller.effects` (`"reset_pos"`, `"update"`; the host clears the list).
+
+Click mapping (`hit_test`): middle button always `reset_pos`; with a menu open, left picks the item under the pointer and
+anything else closes the menu; in compact mode only right-click acts (toggle); right-click on the title bar toggles
+compact, elsewhere it is "back"; left click uses the region under the pointer.
+
+Destructive actions (delete a saved quest, "clear all") use a two-click confirmation: the first click arms the action
+for 5 s (`CONFIRM_S`) and the UI shows the question; the identical second click runs it; any other click cancels and is
+swallowed. Transient messages ("Copied", "Saved PNG") are chips with a 1.5 s lifetime.
+
+Copy summary uses `wl-copy` on Linux; the Qt host injects a runner that uses the Qt clipboard instead (`clipboard_runner`).
+PNG export renders at 2x into `Pictures/mhfu-meter/<quest>-<view>.png` and also puts the image on the clipboard.
+
+## Auto mode (visibility)
+
+`MeterCore.tick_visibility` drives show/hide from `mhfu_meter/visibility.py` (`Visibility`, which says whether to show and
+which `mode` is showing: `live`, `history`, `food` or `None`). It is the only show/hide rule: the overlay is shown while a
+quest with a large monster runs, lingers after it, then optionally shows the quest log in the village, and shows the Food
+view while the kitchen's Order Food menu is open. `enter_vis_mode` swaps the view on each change:
+
+- food: remember the previous view (`pre_food`), show Food; when it closes restore the previous view.
+- history: remember the live view (`live_view`) and show History; the log is re-fetched immediately.
+- live (coming back from history): restore `live_view`.
+
+History is refetched at most every 6 s (`HISTORY_TTL_S`, 30 rows). The hidden panel does no layout or drawing work. In the
+Qt host a tray "Show meter" toggle (`force_show`) overrides auto mode.
+
+## Views
+
+Every `view_*(p, st, cx, y)` returns the new y. `Ctx` is the per-render view of the data (live snapshot or saved
+record, quest or session segment) with an analysis cache keyed on the data version, so a 5 Hz tick without new data costs
+nothing. `views.py` also draws the chrome: title bar (mode and segment menus, time, gear menu), the chips row (status
+chips, quest outcome, Link, partial-record marks, "Update vN"), the in-panel dropdowns, and the footer.
+
+| Mode | Content |
+|---|---|
+| Damage | One bar per source (hunters, Felyne, Poison, Monster, Remote, Other), damage, %, DPS; hover tooltip with hit statistics; optional Total row (`show_total`, otherwise the total is in the title tooltip) |
+| Attacks (drill from Damage) | Per-attack rows of one source; gunners get one row per loaded ammo (columns Dmg % Hits Avg, or Dmg % only with `drill_cols = "short"`, the rest in the tooltip); status buildup caused by the ammo is a dim trailing label (`status_inline`) or tooltip only |
+| Parts | Monster part state and breaks, with a durability mark (theme `draw_dur`); drill to who broke it |
+| Taken, Carts | Damage taken per hunter and faints; drill-downs list the events (time, monster, change, HP after) |
+| Stun, Status | Stun buildup and procs; status buildup/procs and ACTIVE |
+| Activity, Areas | Active share and weapon-out time; time per area |
+| Timeline | HP line with break/stun/status marks, cumulative damage per hunter, hit ticks along the bottom, enrage summary |
+| Hits | The last hits (`HITS_ROWS`) with raw/damage values |
+| Compare | The local hunter against another player, side by side (needs two players; click cycles the opponent, `compare_with`) |
+| History | Saved quests, 8 per page (`HISTORY_ROWS`), pin/delete, wheel scrolling, trend sparkline for the current target species |
+| Food | Felyne Kitchen: chefs, best meals, ingredient pairs; layouts below |
+
+Live-only elements: the monster HP block under the title (name, `cur / max (pct%)`, DEAD, ENRAGED, CAPTURE ticks, POISON,
+target, compact status buildup bars from `Painter.status_bars`). `frame._idle_view` shows the last saved result or a
+waiting message when no quest is running, and `STATUS_TEXT` explains `no_emulator`, `no_game`, `unsupported`, `village`.
+
+Food layouts, chosen by `[ui] food_style`: `list` (full list in `views.py`), `a` Top picks (default: chefs in the title,
+best meals as underlined rows, the rest behind "N more"), `b` Effect first (one block per effect with a large coloured
+value), `c` Table (aligned columns, penalties folded into short "Avoid" lines). All show one ingredient pair per row with a
+`+N` tag for the other ingredients that work the same; full names and chef skill odds appear in the hover tooltip. One hue
+per stat (attack warm orange, health, stamina, defense, elemental resistances).
+
+## Painting pipeline
+
+1. `frame.render` activates the state's theme (`paint.use`), puts the `[ui] font` family first with the theme's list as
+   fallback, builds a `Painter(cr, width, opacity, draw)`, and runs a **measuring pass** (`draw=False`) first so the
+   background can be sized (`state["hint_h"]`); then the real pass runs. The measuring pass also fills the hit-test regions.
+2. Views call painter primitives (`text`, `row`, `header`, `chip`, `kv`, `hp_block`, `tip`, ...). Rows take a spec:
+   label, local flag, colour, fraction, number cells, weapon key, rank, sub-label, click action, bar, dim.
+3. Themes parameterize the painter through scalar fields and optional `draw_*` hooks (`Painter.call("draw_bar", ...)`
+   only runs while drawing). `paint.K` is a proxy to the active theme; views read `K.<field>`, never constants.
+4. Row heights and column positions are fixed, so nothing shifts when numbers change. Numbers are never ellipsized
+   (`Painter.clipped` records anything that was cut; tests assert numbers are not in it). Local-player names are bold.
+5. The host blits the surface: GTK draws it in a `DrawingArea` draw function; Qt wraps `surface.get_data()` in a
+   `QImage` (`Format_ARGB32_Premultiplied`, zero copy) and paints it with `CompositionMode_Source`.
+
+Layout coordinates are "layout px". The on-screen size is `layout * [ui] scale`, where the theme zoom multiplies the scale
+(`settings.apply_theme`); the configured width is the layout width unless `[ui] width` was set explicitly.
+
+## Text engine
+
+All text goes through `textengine`, so nothing in the painter imports GTK. Pick with `textengine.get()`: environment
+`MHFU_TEXT=pango|qt` wins, else Pango when PyGObject is importable, else Qt. Reasons: pycairo ships wheels for every
+OS, Pango does not on Windows, so there Qt draws the text straight into the cairo surface's pixel buffer (a `QImage` over
+`surface.get_data()`, a `QPainter` with the cairo context's matrix and clip).
+
+Shared interface used by `Painter`:
+
+```
+eng.layout(cr, text, family, weight, px, tnum, spacing, width=None, align=None) -> layout
+layout.size() -> (w, h)  in user units;   layout.is_ellipsized()
+layout.show(cr)                   fill at the current point with cr's solid source
+layout.halo(cr, rgba, line_w)     stroke glyph outlines (dark text halo)
+```
+
+`family` is a comma-separated list, `px` an absolute size, `width` the box for end-ellipsizing, `align` `"r"`/`"c"` inside
+it. The Qt backend needs a `QGuiApplication` (`ensure_qt_app()` creates one for tests and PNG export). It caches
+`QFont`/metrics per key. Text metrics differ slightly between backends, so tests compare panel height parity (see
+`testing.md`). `textengine.has_family(name)` checks that a family resolves, bundled fonts included.
+
+## Tooltip
+
+The painter registers hover tips (`Painter.tip(action, title, note, rows)`): `state["tips"][action]` is `(title, note)` and
+`state["tip_rows"][action]` the aligned label/value rows. `tooltip.content(state, action)` returns `(title, rows, note)`;
+`layout`, `paint_tip` and `place` (next to the pointer, flipping to the other side to stay inside the bounds) are theme
+driven (`tip_bg`, `tip_alpha`, `tip_border`, `tip_title`). Column titles carry their explanation in tooltips instead of a fixed legend.
+
+- GTK: `TipPopup` is a second small layer-shell surface that follows the cursor, so it is never clipped by the panel; it has no
+  input region and no keyboard focus. If layer-shell is unusable, `state["tip_inpanel"]` is set and
+  `tooltip.draw_inpanel` paints it inside the panel, clamped.
+- Qt: `TipWindow`, a second input-transparent, never-activating window next to the pointer.
+- With `click_through` there is no tooltip.
+
+## Input and hit-testing
+
+The painter records `(x0, y0, x1, y1, action)` regions while rendering; with a menu open `menu_regions` take over
+(`region_at`). Later regions win (searched in reverse). Hosts:
+
+| | GTK (`app.py`) | Qt (`qt_app.py`) |
+|---|---|---|
+| Left press/drag | `GestureDrag`; a click if the pointer moved less than 4 px (`DRAG_THRESHOLD`), delivered at release | press records position, release decides click or drag |
+| Right / middle | `GestureClick` buttons 3 and 2 | mouse events |
+| Wheel | `EventControllerScroll` (vertical) | `wheelEvent`; `wheel_dy` converts Qt's +120 per notch up to GTK's +1 per notch down |
+| Hover | `EventControllerMotion` | mouse tracking |
+| Click-through | Empty surface input region | `WindowTransparentForInput` |
+| Locked | Dragging is disabled when `locked` | same |
+
+## Placement and anchoring
+
+Configuration: `[ui] anchor` (`top-left` ... `bottom-right`), `margin_x`, `margin_y`, `monitor`. Everything in
+`position.py` is in logical pixels and independent of fractional scaling.
+
+- **Monitor choice.** `[ui] monitor` if set; otherwise the monitor showing the PPSSPP window; otherwise the first/primary
+  monitor. If the game is not found yet the host retries every 3 s, moves once when it sees the game, then stays put.
+  GTK uses `frame.game_monitor_name()` (`hyprctl clients/monitors -j`, window class `PPSSPPSDL`). Qt on Linux does the same; on
+  Windows it asks `mem_win.ppsspp_window_rect()` (a handle-free lookup of the `PPSSPPWnd` window) and `screen_for_rect` picks
+  the screen containing the window's centre (Qt keeps a screen's top-left in native pixels and scales its size, Win32 rects are native pixels, so a screen spans `x .. x + w * dpr`).
+- **Dragging.** `DragSession` decides click vs drag and applies `margin = clamp(margin + round(offset))` to the margins
+  currently applied. GTK's `GestureDrag` offset is measured in the surface's current coordinates, so the rule works from the
+  *committed* position (a margin only takes effect with the next surface commit; basing updates on the requested one would
+  move twice and jitter). The host forces a frame after a margin change so it is committed (after-paint hook). `clamp` keeps
+  the whole panel on the monitor (a panel larger than the monitor pins to 0). Bottom anchors grow upwards, so the
+  panel is re-anchored and re-clamped when its height changes.
+- **Saved position.** `position.json` in the state directory:
+  `{"version": 1, "monitors": {"DP-1": {"x": 10, "y": 40}}}`, margins from the monitor's top-left, written atomically, corrupt
+  files tolerated. It is separate from `config.toml`, which the meter never writes. The Qt host keys its entries
+  `qt:<screen name>` so it can share the file with the GTK host. Middle-click clears the entry (`reset_pos`).
+- **Window-relative anchoring (not wired).** `anchor.py` holds backend-neutral geometry for anchoring the panel to the
+  emulator window: `WindowState`, `should_show` (boss logic AND window visible), `rel_to_xy`/`xy_to_rel` (corner + offset
+  relative to the window), `to_margins`, `place`. `hypr.py` implements the Hyprland side (`GameState`, `Watcher` on the event
+  socket with debounced refresh, polling fallback at about 4 Hz, `overlay_visible`, `to_window_state`). Neither is used
+  by the running overlay: the meter does not follow the game window and does not hide when it is minimised; it only chooses
+  the monitor. They are tested with real `hyprctl` JSON fixtures and are the base for a future window-following mode.
+
+## GTK host (Linux, Wayland)
+
+- `gtk4-layer-shell` must be linked before libwayland-client: `app.py` loads it with `ctypes` before anything imports `gi`.
+- Layer `OVERLAY`, namespace `mhfu-meter`, keyboard mode `NONE`, exclusive zone 0, anchored TOP|LEFT with margins once the
+  panel was moved or a position was saved, else the configured anchor and margins.
+- Without layer-shell support it falls back to a plain window (no placement, no popup tooltip).
+- `style.css` makes the window and its children transparent with no shadow or border.
+- `run_overlay(engine, vis=...)` holds the application while hidden in auto mode. `Gtk.Application` ids: `org.mhfu.meter`,
+  `org.mhfu.meter.demo`.
+- GNOME/Mutter has no layer-shell, so the GTK host cannot overlay there; use the Qt host (see `../cross-platform.md`).
+
+## Qt host (Windows, and Linux X11/XWayland)
+
+- `_prepare_platform()`: on Linux Qt's native Wayland backend cannot place or stack windows, so the host uses XWayland (`xcb`)
+  whenever an X display exists, also over a session-wide `wayland;xcb` preference. `MHFU_QT_PLATFORM` forces a platform; an
+  explicit non-Wayland `QT_QPA_PLATFORM` (`offscreen`, `xcb`) is kept. Must run before the `QApplication` is created.
+- Window flags: `FramelessWindowHint | WindowStaysOnTopHint | Tool | WindowDoesNotAcceptFocus`, `WA_TranslucentBackground`,
+  `WA_ShowWithoutActivating`, `WA_NoSystemBackground`. Under `xcb` also `X11BypassWindowManagerHint` (override-redirect: never
+  tiled, focused or decorated).
+- Windows (`win_overlay.py`, ctypes, a no-op elsewhere): `no_activate` adds `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` so clicks
+  never take focus from the game and the panel stays out of Alt-Tab and the taskbar; `topmost` re-asserts `HWND_TOPMOST`
+  without activating, every 2 s (`TOPMOST_EVERY_MS`), because a borderless-fullscreen PPSSPP that gets activated can end up
+  above the overlay.
+- Tray icon (auto mode, or `--tray`): bar-chart glyph drawn at runtime, tooltip with version and engine status, items Install
+  update (packaged build only), Show now, Quit. The "Update vN" chip and tray item appear once a build is downloaded, never mid-quest; installing asks "Install update vN?".
+- A lock file in the state directory keeps a second copy from starting (packaged Windows app, `single=True`).
+- Not yet: following the PPSSPP window (see placement above).
+
+## Icons
+
+`icons.draw_weapon(cr, key, x, y, size, rgb, alpha)` draws a weapon-class icon and never raises. Two sources:
+
+- **Vector** (always available, original art): silhouettes drawn with cairo paths on a 16x16 grid and scaled to the square;
+  a part in front of another cuts a thin gap into it so they stay readable at 14-16 px. Non-player sources (Monster claws,
+  Poison droplet, Remote linked rings, Other diamond) are always vector. Unknown keys draw a neutral dot.
+- **Game icons** extracted from the user's own ISO (`mhfu_meter/isoicons.py`; the ISO is never distributed): 12x12
+  sprites cached locally, loaded at start by `_setup_icons` (`set_sprites`). `[icons] style` (`icon_style`): `tint` (default;
+  the greyscale sprite times the player colour, cached per key and colour), `original`, or `vector` (skip sprites entirely).
+  Any failure falls back to the vector icons. Sprites are scaled by integer factors with nearest-neighbour filtering when
+  the device size allows, else a smooth filter.
+
+## Configuration summary (`[ui]`)
+
+All keys optional, invalid values ignored (numbers are clamped): `anchor`, `margin_x` (0..4000), `margin_y`, `width` (200..1200),
+`opacity` (0.1..1), `scale` (0.5..4), `monitor`, `click_through`, `numbers` (`full` 1,234 or `short` 1.2k), `rank_numbers`,
+`theme` (default `skada`), `food_style`, `drill_cols`, `status_inline`, `show_total`, `font`. `[icons] style`.
