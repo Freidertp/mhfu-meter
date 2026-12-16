@@ -5,21 +5,30 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version
-      description: Release number (for example v11) shown in the tray tooltip, or "dev" when run from source.
+      label: Meter version
+      description: Release number (for example v12) shown in the tray tooltip, or "dev" when run from source.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: For example Windows 11 or Arch Linux with Hyprland.
     validations:
       required: true
   - type: dropdown
-    id: platform
+    id: host
     attributes:
-      label: Platform
-      options: [Linux (GTK), Windows (Qt)]
+      label: Host
+      options: [GTK (Linux), Qt (Windows), Text view, Not sure]
     validations:
       required: true
   - type: input
     id: ppsspp
     attributes:
       label: PPSSPP version and game region
+    validations:
+      required: true
   - type: textarea
     id: what
     attributes:
@@ -33,6 +42,11 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: Log
-      description: Content of meter.log. Remove anything private first.
+      label: meter.log excerpt
+      description: The lines around the problem. Remove anything private first.
       render: text
+  - type: textarea
+    id: recording
+    attributes:
+      label: RAM recording
+      description: If the numbers are wrong, attach a recording made with the record command, or say that you can provide one.
