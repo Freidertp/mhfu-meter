@@ -1,9 +1,16 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import cairo
 
 from ..paint import K, lerp, round_rect
 from . import Theme
+from ._shared import add_stop
+
+if TYPE_CHECKING:
+    from ..paint import Painter
+    from . import RGB
 
 GOLD = (0.83, 0.66, 0.29)
 GOLD_DK = (0.52, 0.40, 0.17)
@@ -12,13 +19,13 @@ WOOD_BOT = (0.125, 0.085, 0.06)
 PARCH = (0.93, 0.87, 0.73)
 
 
-def draw_panel(p, w, h, opacity):
+def draw_panel(p: Painter, w: float, h: float, opacity: float) -> None:
     cr = p.cr
     cr.set_operator(cairo.OPERATOR_SOURCE)
     round_rect(cr, 0, 0, w, h, K.radius)
     g = cairo.LinearGradient(0, 0, 0, h)
-    g.add_color_stop_rgba(0, *WOOD_TOP, opacity)
-    g.add_color_stop_rgba(1, *WOOD_BOT, opacity)
+    add_stop(g, 0, WOOD_TOP, opacity)
+    add_stop(g, 1, WOOD_BOT, opacity)
     cr.set_source(g)
     cr.fill()
     cr.set_operator(cairo.OPERATOR_OVER)
@@ -46,7 +53,7 @@ def draw_panel(p, w, h, opacity):
     cr.stroke()
 
 
-def draw_titlebar(p, w, th):
+def draw_titlebar(p: Painter, w: float, th: float) -> None:
     cr = p.cr
     x, y, bw = 5, 5, w - 10
     h = th - 5
@@ -60,7 +67,9 @@ def draw_titlebar(p, w, th):
     p.rect(x + 3, th + 1, bw - 6, 1, (0, 0, 0), 0.25, 0)
 
 
-def draw_bar(p, x, y, w, h, frac, color, local, hover, has_bar):
+def draw_bar(
+    p: Painter, x: float, y: float, w: float, h: float, frac: float, color: RGB, local: bool, hover: bool, has_bar: bool
+) -> None:
     cr = p.cr
     if has_bar:
         p.rect(x, y, w, h, (0, 0, 0), 0.22, K.bar_radius)
@@ -70,8 +79,8 @@ def draw_bar(p, x, y, w, h, frac, color, local, hover, has_bar):
             bot = lerp(color, (0, 0, 0), 0.18)
             g = cairo.LinearGradient(0, y, 0, y + h)
             a = K.bar_alpha_local if local else K.bar_alpha
-            g.add_color_stop_rgba(0, *top, a)
-            g.add_color_stop_rgba(1, *bot, a)
+            add_stop(g, 0, top, a)
+            add_stop(g, 1, bot, a)
             cr.save()
             round_rect(cr, x, y, w, h, K.bar_radius)
             cr.clip()
@@ -92,40 +101,40 @@ def draw_bar(p, x, y, w, h, frac, color, local, hover, has_bar):
         p.rect(x, y, w, h, PARCH, K.hover_alpha, K.bar_radius)
 
 
-def draw_hp_bar(p, x, y, w, h, pct, color, dead):
+def draw_hp_bar(p: Painter, x: float, y: float, w: float, h: float, pct: float, color: RGB, dead: bool) -> None:
     cr = p.cr
     p.rect(x - 1, y - 1, w + 2, h + 2, GOLD_DK, 0.9, 2.5)
     p.rect(x, y, w, h, (0.06, 0.04, 0.03), 0.95, 1.5)
     fw = w * pct / 100.0
     if fw > 0:
         g = cairo.LinearGradient(0, y, 0, y + h)
-        g.add_color_stop_rgba(0, *lerp(color, (1, 1, 1), 0.25), 0.95)
-        g.add_color_stop_rgba(1, *lerp(color, (0, 0, 0), 0.15), 0.95)
+        add_stop(g, 0, lerp(color, (1, 1, 1), 0.25), 0.95)
+        add_stop(g, 1, lerp(color, (0, 0, 0), 0.15), 0.95)
         round_rect(cr, x, y, fw, h, 1.5)
         cr.set_source(g)
         cr.fill()
 
 
-def draw_dur(p, x, y, w, h, frac):
+def draw_dur(p: Painter, x: float, y: float, w: float, h: float, frac: float) -> None:
     p.rect(x + 3, y + h - 4, w - 6, 3, (0, 0, 0), 0.45, 1.5)
     p.rect(x + 3.5, y + h - 3.5, (w - 7) * frac, 2, PARCH, 0.95, 1)
 
 
-def draw_chip(p, x, y, w, h, color):
+def draw_chip(p: Painter, x: float, y: float, w: float, h: float, color: RGB) -> None:
     p.rect(x, y, w, h, (0, 0, 0), 0.30, 3)
     p.rect(x, y, w, h, color, 0.20, 3)
 
 
-def draw_menu(p, x, y, w, h):
+def draw_menu(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x - 1, y - 1, w + 2, h + 2, GOLD, 0.8, 4)
     p.rect(x, y, w, h, K.menu_bg, 0.99, 3)
 
 
-def draw_menu_hover(p, x, y, w, h):
+def draw_menu_hover(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x, y, w, h, GOLD, 0.22, 3)
 
 
-def draw_footer_sep(p, x, y, w):
+def draw_footer_sep(p: Painter, x: float, y: float, w: float) -> None:
     p.rect(x, y, w, 1, GOLD_DK, 0.8, 0)
     p.rect(x, y + 1, w, 1, (0, 0, 0), 0.25, 0)
 

@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import cairo
 
 from .paint import K, Painter
+
+Tip = tuple[str, list[tuple[str, str]], str]
 
 TITLE_SIZE, ROW_SIZE, NOTE_SIZE = 12.0, 11.0, 10.0
 PADX, PADY, GAP, MAXW = 8, 5, 18, 300
 LINE, TITLE_LINE = 16, 18
 
 
-def content(state, act):
+def content(state: dict[str, Any], act: Any) -> Tip | None:
     if act is None or state.get("menu"):
         return None
     tip = (state.get("tips") or {}).get(act)
@@ -22,13 +27,9 @@ def content(state, act):
     return (str(title or ""), rows, str(note or ""))
 
 
-def flatten(tip):
-    title, rows, note = tip
-    return [s for s in [title] + ["{} {}".format(*r) for r in rows] + [note] if s]
-
-
-def _wrap(p, s, size, width):
-    lines, cur = [], ""
+def _wrap(p: Painter, s: str, size: float, width: float) -> list[str]:
+    lines: list[str] = []
+    cur = ""
     for word in s.split():
         t = (cur + " " + word).strip()
         if cur and p.measure(t, size) > width:
@@ -39,7 +40,7 @@ def _wrap(p, s, size, width):
     return lines + ([cur] if cur else [])
 
 
-def layout(p, tip):
+def layout(p: Painter, tip: Tip) -> tuple[int, int, list[str]]:
     title, rows, note = tip
     lw = max([p.measure(a, ROW_SIZE) for a, _ in rows] + [0])
     vw = max([p.measure(b, ROW_SIZE, True) for _, b in rows] + [0])
@@ -58,7 +59,7 @@ def layout(p, tip):
     return int(w + 2 * PADX + 1), int(h), lines
 
 
-def paint_tip(p, tip, x=0, y=0):
+def paint_tip(p: Painter, tip: Tip, x: float = 0, y: float = 0) -> tuple[int, int]:
     title, rows, _ = tip
     w, h, lines = layout(p, tip)
     cr = p.cr
@@ -90,7 +91,9 @@ def paint_tip(p, tip, x=0, y=0):
     return w, h
 
 
-def place(w, h, px, py, bw, bh, dx=14, dy=16):
+def place(
+    w: float, h: float, px: float, py: float, bw: float, bh: float, dx: float = 14, dy: float = 16
+) -> tuple[float, float]:
     x = px + dx
     if x + w > bw:
         x = px - dx - w
@@ -100,27 +103,30 @@ def place(w, h, px, py, bw, bh, dx=14, dy=16):
     return max(0, min(x, bw - w)), max(0, min(y, bh - h))
 
 
-def draw_inpanel(cr, state, W, H):
+def draw_inpanel(cr: Any, state: dict[str, Any], width: float, height: float) -> None:
     tip = content(state, state.get("hover"))
     pt = state.get("pointer")
     if tip is None or pt is None:
         return
-    p = Painter(cr, W, 1.0, True)
+    p = Painter(cr, width, 1.0, True)
     w, h, _ = layout(p, tip)
-    x, y = place(w, h, pt[0], pt[1], W, H)
+    x, y = place(w, h, pt[0], pt[1], width, height)
     paint_tip(p, tip, x, y)
 
 
 class TipPopup:
-    def __init__(self, app, LayerShell, mon, scale, use_theme):
+    def __init__(
+        self, app: Any, layer_shell: Any, mon: Any, scale: float, use_theme: Callable[[dict[str, Any]], None]
+    ) -> None:
         import gi
 
         gi.require_version("Gtk", "4.0")
         from gi.repository import Gtk
 
-        self.L, self.mon, self.scale, self.use_theme = LayerShell, mon, scale, use_theme
-        self.tip = None
+        self.L, self.mon, self.scale, self.use_theme = layer_shell, mon, scale, use_theme
+        self.tip: Tip | None = None
         self.size = (1, 1)
+        self.theme_state: dict[str, Any] = {}
         w = self.win = Gtk.Window(application=app)
         w.set_decorated(False)
         w.set_resizable(False)
@@ -130,7 +136,7 @@ class TipPopup:
         self.area.set_can_target(False)
         self.area.set_draw_func(self._draw)
         w.set_child(self.area)
-        L = LayerShell
+        L = layer_shell
         L.init_for_window(w)
         L.set_namespace(w, "mhfu-meter-tip")
         L.set_layer(w, L.Layer.OVERLAY)
@@ -146,17 +152,17 @@ class TipPopup:
         self._measure = Painter(cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)), 300, 1.0, False)
 
     @staticmethod
-    def _no_input(win):
+    def _no_input(win: Any) -> None:
         surf = win.get_surface()
         if surf is not None:
             surf.set_input_region(cairo.Region())
 
-    def set_monitor(self, mon):
+    def set_monitor(self, mon: Any) -> None:
         self.mon = mon
         if mon is not None:
             self.L.set_monitor(self.win, mon)
 
-    def show(self, tip, gx, gy, theme_state):
+    def show(self, tip: Tip, gx: float, gy: float, theme_state: dict[str, Any]) -> None:
         s = self.scale
         self.use_theme(theme_state)
         self.tip = tip
@@ -175,12 +181,12 @@ class TipPopup:
         self.win.set_visible(True)
         self.area.queue_draw()
 
-    def hide(self):
+    def hide(self) -> None:
         if self.win.get_visible():
             self.win.set_visible(False)
         self.tip = None
 
-    def _draw(self, area, cr, w, h):
+    def _draw(self, area: Any, cr: Any, w: int, h: int) -> None:
         if self.tip is None:
             return
         self.use_theme(self.theme_state)

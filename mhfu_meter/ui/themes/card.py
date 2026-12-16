@@ -1,18 +1,25 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from ..paint import K, lerp, round_rect
 from . import Theme
+from ._shared import add_stop
+
+if TYPE_CHECKING:
+    from ..paint import Painter
+    from . import RGB
 
 
-def _panel(p, w, h, opacity):
+def _panel(p: Painter, w: float, h: float, opacity: float) -> None:
     import cairo
 
     cr = p.cr
     cr.set_operator(cairo.OPERATOR_SOURCE)
     round_rect(cr, 0, 0, w, h, K.radius)
     g = cairo.LinearGradient(0, 0, 0, h)
-    g.add_color_stop_rgba(0, *K.bg, opacity)
-    g.add_color_stop_rgba(1, *K.bg2, opacity)
+    add_stop(g, 0, K.bg, opacity)
+    add_stop(g, 1, K.bg2, opacity)
     cr.set_source(g)
     cr.fill()
     cr.set_operator(cairo.OPERATOR_OVER)
@@ -22,18 +29,20 @@ def _panel(p, w, h, opacity):
     cr.stroke()
 
 
-def _titlebar(p, w, th):
+def _titlebar(p: Painter, w: float, th: float) -> None:
     p.rect(K.pad, th, w - 2 * K.pad, 1, K.ink, 0.10, 0.5)
 
 
-def _clip_pill(p, x, y, w, h):
+def _clip_pill(p: Painter, x: float, y: float, w: float, h: float) -> None:
     cr = p.cr
     cr.save()
     round_rect(cr, x, y, w, h, h / 2)
     cr.clip()
 
 
-def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
+def _bar(
+    p: Painter, x: float, y: float, w: float, h: float, frac: float, color: RGB, local: bool, hover: bool, has_bar: bool
+) -> None:
     r = h / 2
     if has_bar:
         p.rect(x, y, w, h, K.ink, K.bar_track_alpha, r)
@@ -54,7 +63,7 @@ def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
         p.rect(x, y, w, h, K.ink, K.hover_alpha, r)
 
 
-def _dur(p, x, y, w, h, frac):
+def _dur(p: Painter, x: float, y: float, w: float, h: float, frac: float) -> None:
     if p.draw and frac > 0:
         cr = p.cr
         _clip_pill(p, x, y, w, h)
@@ -64,7 +73,7 @@ def _dur(p, x, y, w, h, frac):
         cr.restore()
 
 
-def _hp(p, x, y, w, h, pct, color, dead):
+def _hp(p: Painter, x: float, y: float, w: float, h: float, pct: float, color: RGB, dead: bool) -> None:
     r = h / 2
     p.rect(x, y, w, h, K.ink, 0.10, r)
     fw = w * pct / 100.0
@@ -72,20 +81,20 @@ def _hp(p, x, y, w, h, pct, color, dead):
         p.rect(x, y, max(fw, h), h, color, 0.95, r)
 
 
-def _chip(p, x, y, w, h, color):
+def _chip(p: Painter, x: float, y: float, w: float, h: float, color: RGB) -> None:
     p.rect(x, y, w, h, color, 0.16, h / 2)
 
 
-def _menu(p, x, y, w, h):
+def _menu(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x - 1, y - 1, w + 2, h + 2, K.ink, 0.22, 11)
     p.rect(x, y, w, h, K.menu_bg, 0.99, 10)
 
 
-def _menu_hover(p, x, y, w, h):
+def _menu_hover(p: Painter, x: float, y: float, w: float, h: float) -> None:
     p.rect(x, y, w, h, K.ink, 0.08, min(8, h / 2))
 
 
-def _footer_sep(p, x, y, w):
+def _footer_sep(p: Painter, x: float, y: float, w: float) -> None:
     p.rect(x, y, w, 1, K.ink, 0.10, 0.5)
 
 
