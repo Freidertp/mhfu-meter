@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zlib
 from dataclasses import replace
 
 from mhfu_meter import addrs
@@ -264,9 +265,127 @@ class PeerPipelineTests(unittest.TestCase):
 
     def test_frame_limits(self):
         self.assertTrue(L.frame_ok(Frame(1.0, 2.0, [("read", 0x09A05F10, 4, b"\0" * 4)])))
-        self.assertFalse(L.frame_ok(Frame(1.0, 2.0, [("read", 0x01000000, 4, b"\0" * 4)])))
+        self.assertTrue(L.frame_ok(Frame(1.0, 2.0, [("read", 0x01000000, 4, b"\0" * 4)])))
+        self.assertFalse(L.frame_ok(Frame(1.0, 2.0, [("read", 0x09A00000, L.MAX_EVENT_N + 1, None)])))
         self.assertFalse(L.frame_ok(Frame(1.0, 2.0, [("dump", 0x09A00000, b"\0" * (L.MAX_EVENT_N + 1))])))
         self.assertFalse(L.frame_ok(Frame(float("nan"), 2.0, [])))
+
+    def test_sanitize_drops_out_of_range_events(self):
+        top = L.RAM_HI
+        evs = [
+            ("attach", "ok"),
+            ("read", 0x09A05F10, 4, b"\1" * 4),
+            ("read", 0x00000010, 4, None),
+            ("read", 0x01000000, 4, b"\0" * 4),
+            ("read", 0x09A05F10, 0, None),
+            ("read", 0x09A05F10, -4, None),
+            ("read", top - 4, 0x800, None),
+            ("read", top - 4, 0x800, b"\0" * 0x800),
+            ("read", 0x0A000000 - 4, 8, b"\2" * 8),
+            ("dump", top - 0x10, b"\0" * 0x800),
+            ("dump", 0x09A00000, b"\3" * 8),
+            ("dump", 0x09A00000, b""),
+            ("close",),
+        ]
+        fr = Frame(1.0, 2.0, evs, [True])
+        self.assertTrue(L.frame_ok(fr))
+        out = L.sanitize_frame(fr)
+        self.assertEqual(
+            out.events,
+            [
+                ("attach", "ok"),
+                ("read", 0x09A05F10, 4, b"\1" * 4),
+                ("read", 0x00000010, 4, None),
+                ("read", top - 4, 0x800, None),
+                ("read", 0x0A000000 - 4, 8, b"\2" * 8),
+                ("dump", 0x09A00000, b"\3" * 8),
+                ("close",),
+            ],
+        )
+        self.assertEqual(out.attach_fd, [True])
+        ok = Frame(1.0, 2.0, [("read", 0x09A05F10, 4, b"\1" * 4)])
+        self.assertIs(L.sanitize_frame(ok), ok)
+        self.assertIs(L.sanitize_frame(ok, send=True), ok)
+        sent = L.sanitize_frame(fr, send=True)
+        self.assertEqual(
+            sent.events,
+            [
+                ("attach", "ok"),
+                ("read", 0x09A05F10, 4, b"\1" * 4),
+                ("dump", 0x09A00000, b"\3" * 8),
+                ("close",),
+            ],
+        )
+
+    def test_sent_frames_pass_the_old_receiver_check(self):
+        def old_frame_ok(fr):
+            for ev in fr.events:
+                if ev[0] == "read":
+                    addr, n = ev[1] & 0x3FFFFFFF, ev[2]
+                elif ev[0] == "dump":
+                    addr, n = ev[1] & 0x3FFFFFFF, len(ev[2])
+                else:
+                    continue
+                if not (0 < n <= L.MAX_EVENT_N and addr >= 0x08000000 and addr + n <= 0x0A000000):
+                    return False
+            return True
+
+        evs = [
+            ("read", 0x00000000, 4, None),
+            ("read", 0x09FFFFFC, 8, None),
+            ("read", 0x09FFFFFC, 8, b"\0" * 8),
+            ("read", 0x0A100000, 4, b"\0" * 4),
+            ("dump", 0x09FFFF00, b"\0" * 0x800),
+            ("read", 0x09A05F10, 0, None),
+            ("read", 0x89A05F10, 4, None),
+            ("read", 0x09A05F10, 4, b"\1" * 4),
+        ]
+        self.assertFalse(old_frame_ok(Frame(1.0, 2.0, evs)))
+        sent = L.sanitize_frame(Frame(1.0, 2.0, evs), send=True)
+        self.assertTrue(old_frame_ok(sent))
+        self.assertEqual(sent.events, [("read", 0x89A05F10, 4, None), ("read", 0x09A05F10, 4, b"\1" * 4)])
+
+
+class BadReadOverConnTests(unittest.TestCase):
+    def test_out_of_range_reads_keep_the_link_up(self):
+        from tests.support.frames import rand_frames
+
+        top = L.RAM_HI
+        lnk = L.Link(LinkConfig(listen=True, port=0, key="k", enabled=True), log=QUIET)
+        a, b = socket.socketpair()
+        conn = L.Conn(lnk, a, b"D", {"name": "x"}, ("127.0.0.1", 1))
+        lnk._conn = conn
+        frames = rand_frames(40)
+        for i in (5, 15, 25):
+            frames[i].events += [
+                ("read", 0x00000010, 4, None),
+                ("read", 0x09A00000, 0, None),
+                ("read", top - 4, 0x800, b"\0" * 0x800),
+                ("dump", top - 0x10, b"\0" * 0x800),
+            ]
+        enc = L.FrameEncoder()
+        z = zlib.compressobj(6, zlib.DEFLATED, -15)
+        conn.start()
+        for fr in frames[:-1]:
+            chunk = z.compress(enc.encode(fr)) + z.flush(zlib.Z_SYNC_FLUSH)
+            b.sendall(L.pack_msg(L.T_DATA, chunk))
+        for _ in range(500):
+            if conn.frames_in >= len(frames) - 1:
+                break
+            time.sleep(0.01)
+        self.assertEqual(conn.frames_in, len(frames) - 1)
+        self.assertFalse(conn.closed.is_set())
+        self.assertEqual(len(lnk.peer_q), len(frames) - 1)
+        c2, d2 = socket.socketpair()
+        idle = L.Conn(lnk, c2, b"D", {"name": "y"}, ("127.0.0.1", 2))
+        idle.push(Frame(1.0, 2.0, list(frames[5].events)))
+        sent = [(e[0], e[1]) for e in idle.outq[-1].events]
+        self.assertNotIn(("dump", top - 0x10), sent)
+        self.assertNotIn(("read", 0x00000010), sent)
+        c2.close()
+        d2.close()
+        conn.close("test done")
+        b.close()
 
 
 def merge_run(plan, delay=0.1, keep=None, side="A", mod_b=None, connected=True):
