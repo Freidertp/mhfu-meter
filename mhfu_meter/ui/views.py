@@ -11,6 +11,7 @@ from ..ammo import short as ammo_short
 from ..areas import area_label
 from . import food as food_ui
 from .paint import (
+    WHITE,
     K,
     fmt_time,
     fnum,
@@ -1521,60 +1522,73 @@ def view_history(p: Painter, st: State, cx: Ctx, y: float, live: bool) -> float:
                 y += 20
             y += 3
     rh = 32
+    best = cx.memo("hist_best", lambda: history.best_clear_ids(allh), len(allh), id(full[0]) if full else 0) or {}
     icons_on = any(isinstance(x, dict) and x.get("weapon") for h in hist for x in (h.get("players") or []))
     for i, h in enumerate(hist):
         ry = y + i * rh
         act = ("open_saved", h.get("id"))
         if act == p.hover:
-            p.rect(K.pad, ry, W - 2 * K.pad, rh - 1, K.ink, 0.08, 3)
+            p.rect(K.pad, ry, W - 2 * K.pad, rh - 1, K.ink, 0.08, 0)
         p.region(K.pad, ry, W - K.pad, ry + rh, act)
         try:
-            datetime.fromisoformat(str(h.get("started"))).strftime("%m-%d %H:%M")
+            when = datetime.fromisoformat(str(h.get("started"))).strftime("%b %d %H:%M")
         except ValueError:
-            str(h.get("id", ""))[:11]
+            when = str(h.get("id", ""))[:11]
         tg = ", ".join(str(t) for t in (h.get("targets") or [])) or "?"
         qid = h.get("id")
         arm = st.get("confirm") == ("delete", qid)
-        tgw = W - 2 * K.pad - 8 - 52
-        if h.get("note"):
-            tw = p.measure(tg, 11, True) + 8
-            if tgw - tw > 40:
-                p.text(str(h["note"]), K.pad + 4 + tw, ry, 16, 9.5, False, K.dim, 0.9, w=tgw - tw)
-                tgw = tw
-        o, ow = A.outcome_word(
+        o, _ = A.outcome_word(
             {"outcome": h.get("outcome") or "ended", "captured": h.get("captured"), "partial": h.get("partial")}
         )
         part = bool(h.get("partial"))
-        p.text(tg, K.pad + 4, ry, 16, 11, True, alpha=0.55 if part else 1.0, w=tgw)
-        p.text(ow, W - K.pad - 4, ry, 16, 9.5, True, K.outcome_colors.get(o, K.dim), align="r")
+        ocol = K.outcome_colors.get(o, K.dim)
+        p.rect(K.pad, ry, 3, rh - 1, ocol, 0.95, 0)
+        ds = _mmss(fnum(h.get("duration_s")))
+        dw = p.measure(ds, 12, True) + 2
+        right = W - K.pad - 4
+        p.text(ds, right, ry, 16, 12, True, WHITE, align="r")
+        left_lim = right - dw
+        hw = history.history_word(h, best)
+        if hw:
+            ww = p.measure(hw[1], 9.5, True) + 2
+            wcol = K.accent if hw[0] == "best" else K.outcome_colors.get(hw[0], K.dim)
+            p.text(hw[1], right - dw - 8, ry, 16, 9.5, True, wcol, align="r")
+            left_lim = right - dw - 8 - ww
+        tgw = left_lim - 8 - (K.pad + 9)
+        if h.get("note"):
+            tw = p.measure(tg, 11, True) + 8
+            if tgw - tw > 40:
+                p.text(str(h["note"]), K.pad + 9 + tw, ry, 16, 9.5, False, K.dim, 0.9, w=tgw - tw)
+                tgw = tw
+        p.text(tg, K.pad + 9, ry, 16, 11, True, alpha=0.55 if part else 1.0, w=tgw)
         me = _my_player([x for x in (h.get("players") or []) if isinstance(x, dict)], st)
-        bits = [fmt_time(h.get("duration_s"))]
-        if me:
-            bits += [f"{cx.n(me.get('damage'))} dmg", f"{fnum(me.get('pct')):.0f}%", f"{fnum(me.get('dps')):.1f} DPS"]
-        if fnum(h.get("carts")) > 0:
-            bits.append(f"{int(fnum(h['carts']))} cart" + ("" if int(fnum(h["carts"])) == 1 else "s"))
-        bx = K.pad + 4
+        bx = K.pad + 9
         wk = me.get("weapon") if me else None
         if wk:
             p.icon(wk, bx, ry + 15, 15, src_color("h0"), 1.0, 13)
         if icons_on:
             bx += 17
+        limit = W - K.pad - (58 if arm else 40)
+        p.text(when, bx, ry + 15, 15, 10, False, K.dim, w=max(0, limit - bx))
+        bx += p.measure(when, 10, False) + 10
+        parts: list[tuple[str, Any, float]] = []
         if me:
-            lab = str(me.get("label") or "You")
-            lw = min(78, p.measure(lab, 10, True) + 2)
-            p.text(lab, bx, ry + 15, 15, 10, True, K.txt, w=lw)
-            bx += lw + 8
-        p.text(
-            "   ".join(bits),
-            bx,
-            ry + 15,
-            15,
-            10,
-            False,
-            K.txt,
-            0.55 if part else 0.85,
-            w=W - 2 * K.pad - 8 - (bx - K.pad - 4) - (58 if arm else 40),
-        )
+            stats = "{} dmg ({:.0f}%)   {:.1f} DPS".format(
+                cx.n(me.get("damage")), fnum(me.get("pct")), fnum(me.get("dps"))
+            )
+            parts.append((stats, WHITE, 0.55 if part else 0.85))
+        nc = int(fnum(h.get("carts")))
+        if nc > 0:
+            parts.append((f"{nc} cart" + ("" if nc == 1 else "s"), K.red, 1.0))
+        gap = p.measure("   ", 10, False)
+        for j, (txt, col, al) in enumerate(parts):
+            if j:
+                bx += gap
+            tw = p.measure(txt, 10, False)
+            if bx + tw > limit:
+                break
+            p.text(txt, bx, ry + 15, 15, 10, False, col, al)
+            bx += tw
         _history_buttons(p, st, h, ry, arm)
         p.rect(K.pad, ry + rh - 1, W - 2 * K.pad, 1, K.dim, 0.15, 0)
     y += len(hist) * rh
@@ -1613,14 +1627,14 @@ def _history_buttons(p: Painter, st: State, h: dict[str, Any], ry: float, arm: b
     pinned = bool(h.get("pinned"))
     cx_, cy_ = r - 29, ry + 22.5
     if pin == p.hover:
-        p.rect(cx_ - 8, by, 16, 17, K.ink, 0.1, 3)
-    p.rect(cx_ - 3.5, cy_ - 3.5, 7, 7, K.accent if pinned else K.dim, 1.0 if pinned else 0.35, 3.5)
+        p.rect(cx_ - 8, by, 16, 17, K.ink, 0.1, 0)
+    p.rect(cx_ - 3.5, cy_ - 3.5, 7, 7, K.accent if pinned else K.dim, 1.0 if pinned else 0.35, 0)
     p.region(cx_ - 9, by, cx_ + 9, ry + 31, pin)
     p.tip(pin, "Keep" if not pinned else "Kept", "Never deleted" if pinned else "Protect from delete and cleanup")
     d = ("delete", qid)
     dx, dy = r - 10, ry + 22.5
     if d == p.hover:
-        p.rect(dx - 8, by, 16, 17, K.ink, 0.1, 3)
+        p.rect(dx - 8, by, 16, 17, K.ink, 0.1, 0)
     p.line(dx - 3, dy - 3, dx + 3, dy + 3, K.dim, 0.7, 1.2)
     p.line(dx - 3, dy + 3, dx + 3, dy - 3, K.dim, 0.7, 1.2)
     p.region(dx - 9, by, dx + 9, ry + 31, d)

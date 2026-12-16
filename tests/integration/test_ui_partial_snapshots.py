@@ -77,7 +77,7 @@ class PartialRender(unittest.TestCase):
         with mock.patch.object(paint.Painter, "text", spy):
             surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 320, 600)
             APP.render(cairo.Context(surf), st, 320, 0.85, draw=True)
-        self.assertGreaterEqual(seen.count("PARTIAL"), 1)
+        self.assertGreaterEqual(seen.count("Partial"), 1)
 
 
 if __name__ == "__main__":
