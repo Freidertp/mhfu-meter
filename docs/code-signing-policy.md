@@ -3,7 +3,8 @@
 Project: [MHFU Meter](https://github.com/Freidertp/mhfu-meter), a damage meter overlay for Monster Hunter Freedom Unite
 running in PPSSPP.
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)
+Status: releases are not signed yet. This policy describes how signing will work once the project obtains a
+certificate (for example through the SignPath Foundation program).
 
 ## What is signed
 
