@@ -5,13 +5,21 @@ import sys
 import threading
 import time
 from dataclasses import replace
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeGuard
 
-from . import addrs, kitchen, questsync, weapons
+from . import addrs, kitchen, merge, questsync, weapons
 from .config import Config, load_config
 from .mem import make_memory
 from .model import HunterS, MonsterS, NodeS, Sample
 from .store import Store
 from .tracker import Tracker
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from .link import Link
+
+Record = dict[str, Any]
 
 RETRY_S = 2.0
 SLOW_EVERY = 25
@@ -22,11 +30,30 @@ LOBBY_S = 0.125
 KITCHEN_EVERY = 8
 
 
-def _ptr_ok(p):
+class Memory(Protocol):
+    @property
+    def fd(self) -> int | None: ...
+
+    def attach(self) -> str: ...
+
+    def alive(self) -> bool: ...
+
+    def check_game(self) -> str: ...
+
+    def close(self) -> None: ...
+
+    def read(self, addr: int, n: int) -> bytes | None: ...
+
+    def u32(self, addr: int) -> int | None: ...
+
+    def u8(self, addr: int) -> int | None: ...
+
+
+def _ptr_ok(p: int | None) -> TypeGuard[int]:
     return p is not None and addrs.PTR_MIN <= p < addrs.PTR_MAX and p % 4 == 0
 
 
-def decode_ascii_name(b):
+def decode_ascii_name(b: bytes | None) -> str | None:
     if not b:
         return None
     raw = bytes(b).split(b"\0", 1)[0]
@@ -35,7 +62,7 @@ def decode_ascii_name(b):
     return raw.decode("ascii").strip() or None
 
 
-def decode_name(b):
+def decode_name(b: bytes | None) -> str | None:
     if not b:
         return None
     try:
@@ -46,13 +73,34 @@ def decode_name(b):
     return s or None
 
 
-def _vt_ok(v):
+def _vt_ok(v: int) -> bool:
     return addrs.VTABLE_MIN <= v < addrs.VTABLE_MAX
 
 
 class Poller:
-    def __init__(self, mem=None, clock=time.monotonic, wall_clock=time.time):
-        self.mem = mem or make_memory()
+    status: str
+    overlay: str
+    timer: int
+    reward: int
+    qstate: int
+    local: int
+    penalty: int
+    qend: int
+    hunters: list[HunterS]
+    table: list[tuple[int, int]]
+    mslow: dict[int, dict[str, Any]]
+    limp: dict[int, float | None]
+    hnode: dict[int, int]
+    hlatch: dict[int, int]
+    kitchen: dict[str, Any] | None
+
+    def __init__(
+        self,
+        mem: Memory | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        wall_clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.mem: Memory = mem or make_memory()
         self.clock = clock
         self.wall_clock = wall_clock
         self.status = "no_emulator"
@@ -61,7 +109,7 @@ class Poller:
         self._detail = ""
         self._reset_cache()
 
-    def _reset_cache(self):
+    def _reset_cache(self) -> None:
         self.overlay = ""
         self.timer = self.reward = self.qstate = self.local = self.penalty = 0
         self.qend = 0
@@ -74,17 +122,16 @@ class Poller:
         self.kitchen = None
         self._kdec = kitchen.Decoder()
 
-    def close(self):
+    def close(self) -> None:
         self.mem.close()
 
-    def _lost(self, status, now):
+    def _lost(self, status: str, now: float) -> None:
         self.mem.close()
         self.status = status
         self._reset_cache()
         self._last_try = now
-        return
 
-    def poll(self):
+    def poll(self) -> Sample | None:
         now = self.clock()
         m = self.mem
         if m.fd is None:
@@ -104,11 +151,13 @@ class Poller:
         self._i += 1
         if i % SLOW_EVERY == 0 or self.overlay != addrs.OVERLAY_QUEST:
             if not m.alive():
-                return self._lost("no_emulator", now)
+                self._lost("no_emulator", now)
+                return None
             if i % GAME_EVERY == 0:
-                g = m.check_game()
-                if g != "ok":
-                    return self._lost(g, now)
+                game = m.check_game()
+                if game != "ok":
+                    self._lost(game, now)
+                    return None
             self._slow()
         in_quest = self.overlay == addrs.OVERLAY_QUEST
         if in_quest and i % TABLE_EVERY == 0:
@@ -134,13 +183,13 @@ class Poller:
             wall=self.wall_clock(),
         )
 
-    def _log_detail(self, det):
+    def _log_detail(self, det: object) -> None:
         if isinstance(det, str) and det != self._detail:
             self._detail = det
             if det:
                 print(f"mhfu-meter: {det}", file=sys.stderr)
 
-    def _kitchen(self, in_quest, i):
+    def _kitchen(self, in_quest: bool, i: int) -> None:
         if in_quest or self.overlay != kitchen.LOBBY_OVERLAY:
             self.kitchen = None
             return
@@ -153,7 +202,7 @@ class Poller:
         except Exception:
             self.kitchen = None
 
-    def _slow(self):
+    def _slow(self) -> None:
         m = self.mem
         hdr = m.read(addrs.OVERLAY_ADDR, 0x40)
         name = ""
@@ -177,45 +226,45 @@ class Poller:
         for ptr, species in self.table:
             self._slow_mon(ptr, species)
 
-    def _slow_mon(self, ptr, species):
+    def _slow_mon(self, ptr: int, species: int) -> None:
         m = self.mem
         b = m.read(ptr + addrs.SLOW_START, addrs.SLOW_END - addrs.SLOW_START)
         if b:
-            S = addrs.SLOW_START
+            base = addrs.SLOW_START
             sec = m.read(ptr + addrs.O_SECTION, 2)
-            mode = b[addrs.O_PART_MODE - S]
+            mode = b[addrs.O_PART_MODE - base]
             parts = []
             for i in range(addrs.PART_N):
-                o = addrs.O_PART_BASE + addrs.PART_STRIDE * i - S
+                o = addrs.O_PART_BASE + addrs.PART_STRIDE * i - base
                 parts.append([b[o], struct.unpack_from("<h", b, o + 4)[0], b[o + 6]])
-            cb = b[addrs.O_CAP_BYTE - S]
+            cap = b[addrs.O_CAP_BYTE - base]
             self.mslow[ptr] = {
-                "status": b[addrs.O_STATUS - S],
-                "rage": struct.unpack_from("<h", b, addrs.O_RAGE - S)[0],
-                "flags": struct.unpack_from("<I", b, addrs.O_FLAGS - S)[0],
+                "status": b[addrs.O_STATUS - base],
+                "rage": struct.unpack_from("<h", b, addrs.O_RAGE - base)[0],
+                "flags": struct.unpack_from("<I", b, addrs.O_FLAGS - base)[0],
                 "section": struct.unpack("<H", sec)[0] if sec else 0,
                 "mode": mode,
                 "parts": parts,
-                "broken": b[addrs.O_BROKEN - S],
-                "ko_thr": struct.unpack_from("<h", b, addrs.O_KO_THR - S)[0],
-                "cap": cb - 256 if cb > 127 else cb,
-                "target": b[addrs.O_TARGET - S] if b[addrs.O_TARGET - S] <= 3 else None,
+                "broken": b[addrs.O_BROKEN - base],
+                "ko_thr": struct.unpack_from("<h", b, addrs.O_KO_THR - base)[0],
+                "cap": cap - 256 if cap > 127 else cap,
+                "target": b[addrs.O_TARGET - base] if b[addrs.O_TARGET - base] <= 3 else None,
                 "limp": self._limp(species),
             }
 
-    def _limp(self, species):
+    def _limp(self, species: int) -> float | None:
         if species in self.limp:
             return self.limp[species]
         b = self.mem.read(addrs.SPECIES_TABLE + species * addrs.SPECIES_STRIDE + addrs.SPECIES_LIMP_OFF, 4)
-        r = None
+        ratio = None
         if b is not None:
             v = struct.unpack("<f", b)[0]
             if 0.0 <= v <= 1.0:
-                r = v
-        self.limp[species] = r
-        return r
+                ratio = v
+        self.limp[species] = ratio
+        return ratio
 
-    def _hunter_nodes(self):
+    def _hunter_nodes(self) -> None:
         m = self.mem
         fresh = []
         for h in self.hunters:
@@ -236,20 +285,20 @@ class Poller:
                 self.hlatch[h.ptr] = owner
         self.hunters = fresh
 
-    def _ammo(self, ptr):
+    def _ammo(self, ptr: int) -> int | None:
         a = self.mem.u8(ptr + addrs.O_AMMO)
         return a if a is not None and a <= addrs.AMMO_MAX else None
 
-    def _read_hunters(self):
+    def _read_hunters(self) -> list[HunterS]:
         m = self.mem
         mgr = m.u32(addrs.HUNTER_MGR_PTR)
-        out = []
+        out: list[HunterS] = []
         if not _ptr_ok(mgr):
             return out
         lst = m.read(mgr + addrs.HUNTER_LIST_OFF, 4 * addrs.HUNTER_LIST_LEN)
         if not lst:
             return out
-        for p in struct.unpack("<%dI" % addrs.HUNTER_LIST_LEN, lst):
+        for p in struct.unpack(f"<{addrs.HUNTER_LIST_LEN}I", lst):
             if not _ptr_ok(p):
                 continue
             vt = m.u32(p)
@@ -269,10 +318,10 @@ class Poller:
             )
             drawn = m.u8(p + addrs.O_DRAWN) if player else None
             ammo = self._ammo(p) if wpn in ("hbg", "lbg") else None
-            mh = m.read(p + addrs.O_HUNTER_REDHP, 4)
+            hp_block = m.read(p + addrs.O_HUNTER_REDHP, 4)
             max_hp = None
-            if mh:
-                v = struct.unpack_from("<h", mh, 2)[0]
+            if hp_block:
+                v = struct.unpack_from("<h", hp_block, 2)[0]
                 if addrs.HUNTER_MAXHP_MIN <= v <= addrs.HUNTER_MAXHP_MAX and v >= hp:
                     max_hp = v
             out.append(
@@ -293,18 +342,18 @@ class Poller:
             )
         return out
 
-    def _comrade_name(self):
+    def _comrade_name(self) -> str | None:
         b = self.mem.read(addrs.COMRADE_NAME, addrs.COMRADE_NAME_LEN)
         return decode_ascii_name(b)
 
-    def _hunter_name(self, ptr, idx):
+    def _hunter_name(self, ptr: int, idx: int) -> str | None:
         m = self.mem
         eq = m.read(ptr + addrs.O_EQUIP, addrs.EQUIP_LEN)
         if not eq or not any(eq):
             return None
-        cands = [idx] + [i for i in range(addrs.PARTY_SLOTS) if i != idx]
-        places = [addrs.PARTY_BASE + i * addrs.PARTY_STRIDE for i in cands if 0 <= i < addrs.PARTY_SLOTS]
-        places = [(a + addrs.PARTY_NAME_OFF, a + addrs.PARTY_EQUIP_OFF) for a in places]
+        slots = [idx] + [i for i in range(addrs.PARTY_SLOTS) if i != idx]
+        bases = [addrs.PARTY_BASE + i * addrs.PARTY_STRIDE for i in slots if 0 <= i < addrs.PARTY_SLOTS]
+        places = [(base + addrs.PARTY_NAME_OFF, base + addrs.PARTY_EQUIP_OFF) for base in bases]
         places.append((addrs.LOCAL_CHAR, addrs.LOCAL_CHAR + addrs.LOCAL_CHAR_EQUIP_OFF))
         for name_at, eq_at in places:
             if m.read(eq_at, addrs.EQUIP_LEN) == eq:
@@ -313,13 +362,13 @@ class Poller:
                     return name
         return None
 
-    def _table(self):
+    def _table(self) -> None:
         m = self.mem
         raw = m.read(addrs.MONSTER_TABLE, 4 * addrs.MONSTER_TABLE_LEN)
         if raw is None:
             return
-        tab = []
-        for p in struct.unpack("<%dI" % addrs.MONSTER_TABLE_LEN, raw):
+        tab: list[tuple[int, int]] = []
+        for p in struct.unpack(f"<{addrs.MONSTER_TABLE_LEN}I", raw):
             if not _ptr_ok(p):
                 continue
             vt = m.u32(p)
@@ -329,7 +378,7 @@ class Poller:
             tab.append((p, ident[0]))
         self.table = tab
 
-    _NOSLOW = {
+    _NOSLOW: ClassVar[dict[str, Any]] = {
         "status": 0,
         "rage": 0,
         "flags": 0,
@@ -342,28 +391,28 @@ class Poller:
         "limp": None,
     }
 
-    def _monsters(self):
+    def _monsters(self) -> list[MonsterS]:
         m = self.mem
         out = []
-        B = addrs.BULK_START
+        base = addrs.BULK_START
         for ptr, species in self.table:
-            b = m.read(ptr + B, addrs.BULK_END - B)
+            b = m.read(ptr + base, addrs.BULK_END - base)
             if b is None:
                 continue
-            max_hp = struct.unpack_from("<h", b, addrs.O_MAXHP - B)[0]
+            max_hp = struct.unpack_from("<h", b, addrs.O_MAXHP - base)[0]
             if max_hp <= 0:
                 continue
-            hp = struct.unpack_from("<h", b, addrs.O_HP - B)[0]
-            dm = struct.unpack_from("<f", b, addrs.O_DEFMULT - B)[0]
-            if not (0.0 < dm < 4.0):
-                dm = 1.0
+            hp = struct.unpack_from("<h", b, addrs.O_HP - base)[0]
+            defmult = struct.unpack_from("<f", b, addrs.O_DEFMULT - base)[0]
+            if not (0.0 < defmult < 4.0):
+                defmult = 1.0
             slow = self.mslow.get(ptr) or self._NOSLOW
-            sp = struct.unpack_from("<5h", b, addrs.O_PEND_S2 - B)
-            stt = {}
-            for k, (ao, to, _bit) in addrs.ST_PAIRS.items():
-                stt[k] = [
-                    struct.unpack_from("<h", b, ao - B)[0],
-                    slow["ko_thr"] if k == "ko" else struct.unpack_from("<h", b, to - B)[0],
+            status_pend = struct.unpack_from("<5h", b, addrs.O_PEND_S2 - base)
+            status_bars = {}
+            for k, (acc_off, thr_off, _bit) in addrs.ST_PAIRS.items():
+                status_bars[k] = [
+                    struct.unpack_from("<h", b, acc_off - base)[0],
+                    slow["ko_thr"] if k == "ko" else struct.unpack_from("<h", b, thr_off - base)[0],
                 ]
             out.append(
                 MonsterS(
@@ -371,18 +420,18 @@ class Poller:
                     species=species,
                     hp=hp,
                     max_hp=max_hp,
-                    defmult=dm,
-                    pending=list(struct.unpack_from("<8h", b, addrs.O_PENDING - B)),
-                    hit_flag=b[addrs.O_HITFLAG - B],
-                    acc=list(struct.unpack_from("<4H", b, addrs.O_ACC - B)),
-                    node=self._node(struct.unpack_from("<I", b, addrs.O_NODE - B)[0]),
+                    defmult=defmult,
+                    pending=list(struct.unpack_from("<8h", b, addrs.O_PENDING - base)),
+                    hit_flag=b[addrs.O_HITFLAG - base],
+                    acc=list(struct.unpack_from("<4H", b, addrs.O_ACC - base)),
+                    node=self._node(struct.unpack_from("<I", b, addrs.O_NODE - base)[0]),
                     owned=m.u8(ptr + addrs.O_OWNED) or 0,
                     status_flags=slow["status"],
                     rage=slow["rage"],
                     flags=slow["flags"],
                     section=slow["section"],
-                    st_pend=list(sp),
-                    status=stt,
+                    st_pend=list(status_pend),
+                    status=status_bars,
                     part_mode=slow["mode"],
                     parts=slow["parts"],
                     broken=slow["broken"],
@@ -393,7 +442,7 @@ class Poller:
             )
         return out
 
-    def _node(self, nptr):
+    def _node(self, nptr: int) -> NodeS | None:
         if not _ptr_ok(nptr):
             return None
         m = self.mem
@@ -401,16 +450,16 @@ class Poller:
         if nb is None:
             return None
         owner = struct.unpack_from("<I", nb, addrs.N_OWNER)[0]
-        cls, hidx = 1, 0xFF
+        owner_class, hunter_index = 1, 0xFF
         if _ptr_ok(owner):
-            ib = m.read(owner + addrs.O_HIDX, 4)
-            if ib:
-                hidx = struct.unpack_from("<H", ib, 0)[0]
-                cls = ib[3]
+            ident = m.read(owner + addrs.O_HIDX, 4)
+            if ident:
+                hunter_index = struct.unpack_from("<H", ident, 0)[0]
+                owner_class = ident[3]
         return NodeS(
             owner_ptr=owner,
-            owner_class=cls,
-            owner_hunter_index=hidx,
+            owner_class=owner_class,
+            owner_hunter_index=hunter_index,
             motion=nb[addrs.N_MOTION],
             dtype=nb[addrs.N_DTYPE],
             crit_bits=nb[addrs.N_CRIT],
@@ -420,9 +469,18 @@ class Poller:
 
 
 class Engine:
+    HOLD_S = 3.0
+    PEER_REC_KEEP_S = 1800.0
+    PEER_REC_MAX = 10
+
     def __init__(
-        self, config: Config = None, poller: Poller = None, store: Store = None, clock=time.monotonic, link=None
-    ):
+        self,
+        config: Config | None = None,
+        poller: Poller | None = None,
+        store: Store | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        link: Link | None = None,
+    ) -> None:
         self.clock = clock
         self._period = IDLE_S
         self.cfg = config or load_config()
@@ -433,29 +491,27 @@ class Engine:
         self.tracker.set_history(self.store.list(100))
         self._lock = threading.Lock()
         self._stop = threading.Event()
-        self._thread = None
-        self.last_error = None
-        self._session = []
-        self._meal = None
+        self._thread: threading.Thread | None = None
+        self.last_error: Exception | None = None
+        self._session: list[Record] = []
+        self._meal: Any = None
         self._meal_armed = True
         self.link = link
-        self.merger = None
-        self._held = {}
-        self._mdone = {}
+        self.merger: merge.LinkMerger | None = None
+        self._held: dict[str, tuple[Record, float]] = {}
+        self._mdone: dict[str, tuple[Record, float]] = {}
         self._local_name = ""
-        self._wall_ref = None
-        self._peer_recs = []
+        self._wall_ref: tuple[float, float] | None = None
+        self._peer_recs: list[tuple[Record | None, Record, float, float]] = []
         self._sync_connects = 0
-        self._sent = set()
-        self._run_ids = set()
+        self._sent: set[tuple[int, str | None]] = set()
+        self._run_ids: set[str] = set()
         if link is not None and getattr(self.cfg.link, "merge", True):
-            from .merge import LinkMerger
-
-            self.merger = LinkMerger(self.cfg, log=getattr(link, "log", None))
+            self.merger = merge.LinkMerger(self.cfg, log=getattr(link, "log", None))
             self.merger.tracker.set_history(self.tracker.history)
             self.merger.tracker.detect_join = True
 
-    def start(self):
+    def start(self) -> None:
         if self._thread and self._thread.is_alive():
             return
         if self.link is not None:
@@ -464,7 +520,7 @@ class Engine:
         self._thread = threading.Thread(target=self._run, name="mhfu-poll", daemon=True)
         self._thread.start()
 
-    def stop(self):
+    def stop(self) -> None:
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=2)
@@ -473,7 +529,7 @@ class Engine:
         if self.link is not None:
             self.link.stop()
 
-    def finish(self):
+    def finish(self) -> None:
         with self._lock:
             self.tracker.set_offline(self.tracker.offline or "no_emulator", None, cut=True)
             if self.merger is not None:
@@ -481,10 +537,15 @@ class Engine:
             self._save_finished(force=True)
         self.poller.close()
 
-    def _save_finished(self, force=False):
+    def _refresh_history(self) -> None:
+        self.tracker.set_history(self.store.list(100))
+        if self.merger is not None:
+            self.merger.tracker.set_history(self.tracker.history)
+
+    def _save_finished(self, force: bool = False) -> None:
         done = self.tracker.pop_finished()
         if self.merger is not None:
-            done = self._pick_records(done, force)
+            done = self._pick_records(self.merger, done, force)
         for rec in done:
             if self._meal:
                 rec["meal"], self._meal, self._meal_armed = self._meal, None, False
@@ -505,47 +566,40 @@ class Engine:
                 self.store.prune(getattr(self.cfg, "max_quests", 0))
             except OSError as e:
                 self.last_error = e
-            self.tracker.set_history(self.store.list(100))
-            if self.merger is not None:
-                self.merger.tracker.set_history(self.tracker.history)
+            self._refresh_history()
 
-    HOLD_S = 3.0
-
-    def _pick_records(self, local_done, force):
+    def _pick_records(self, merger: merge.LinkMerger, local_done: list[Record], force: bool) -> list[Record]:
         now = self.clock()
-        out = []
+        out: list[Record] = []
         for rec in local_done:
-            m = self._mdone.pop(rec["id"], None)
-            if m is not None:
-                out.append(self._choose(rec, m[0]))
+            peer_done = self._mdone.pop(rec["id"], None)
+            if peer_done is not None:
+                out.append(self._choose(merger, rec, peer_done[0]))
             else:
-                from . import merge
-
                 self._held[rec["id"]] = (rec, now + merge.MAX_WAIT_S + self.HOLD_S)
-        for m in self.merger.tracker.pop_finished():
-            h = self._held.pop(m["id"], None)
-            if h is not None:
-                out.append(self._choose(h[0], m))
+        for merged in merger.tracker.pop_finished():
+            held = self._held.pop(merged["id"], None)
+            if held is not None:
+                out.append(self._choose(merger, held[0], merged))
             else:
-                self._mdone[m["id"]] = (m, now + 30.0)
-        for qid, (rec, dl) in list(self._held.items()):
-            if force or now >= dl:
+                self._mdone[merged["id"]] = (merged, now + 30.0)
+        for qid, (rec, deadline) in list(self._held.items()):
+            if force or now >= deadline:
                 del self._held[qid]
-                out.append(self._choose(rec, None))
-        for qid, (m, dl) in list(self._mdone.items()):
-            if force or now >= dl:
+                out.append(self._choose(merger, rec, None))
+        for qid, (_, deadline) in list(self._mdone.items()):
+            if force or now >= deadline:
                 del self._mdone[qid]
         return out
 
-    def _choose(self, local, merged):
-        from .merge import check_record
-
-        info = self.merger.done_info.pop(local["id"], None) or {}
+    def _choose(self, merger: merge.LinkMerger, local: Record, merged: Record | None) -> Record:
+        link = self.link
+        info = merger.done_info.pop(local["id"], None) or {}
         peer = self._peer_label()
         if merged is None:
-            if self.link is not None and self.link.connected():
+            if link is not None and link.connected():
                 local["link"] = {"merged": False, "peer": peer, "reason": "the merged result was not ready in time"}
-                self.link.log("quest {}: saved the local result (merged result not ready)".format(local["id"]))
+                link.log(f"quest {local['id']}: saved the local result (merged result not ready)")
             return local
         if not info.get("with_peer"):
             if info.get("est_risk") or info.get("reasons"):
@@ -555,15 +609,14 @@ class Engine:
                     "reason": "; ".join(sorted(info.get("reasons", {}))) or "no data from the partner",
                 }
             return local
-        ok, exact, det = check_record(merged)
+        ok, exact, det = merge.check_record(merged)
         if not ok:
             bad = [
                 f"{d['name']}: hits {d['sum']} vs HP lost {d['lost']}" for d in det["monsters"].values() if not d["ok"]
             ]
             local["link"] = {"merged": False, "peer": peer, "reason": "merge check failed (" + "; ".join(bad) + ")"}
-            self.link.log(
-                "quest {}: merge check failed, saved the local result: {}".format(local["id"], "; ".join(bad))
-            )
+            if link is not None:
+                link.log(f"quest {local['id']}: merge check failed, saved the local result: {'; '.join(bad)}")
             return local
         merged["link"] = {
             "merged": True,
@@ -575,58 +628,68 @@ class Engine:
             "acq_sync": info.get("acq_sync", 0),
             "offset_s": info.get("offset"),
         }
-        self.link.log(
-            "quest %s: saved the merged result (%s, estimated %d of %d HP)"
-            % (local["id"], "exact" if exact else "not exact", det["est"], det["lost"])
-        )
+        if link is not None:
+            link.log(
+                f"quest {local['id']}: saved the merged result "
+                f"({'exact' if exact else 'not exact'}, estimated {det['est']} of {det['lost']} HP)"
+            )
         return merged
 
-    PEER_REC_KEEP_S = 1800.0
-    PEER_REC_MAX = 10
-
-    def _wall_now(self):
+    def _wall_now(self) -> float:
         if self._wall_ref is None:
             return time.time()
-        c, w = self._wall_ref
-        return w + (self.clock() - c)
+        clock_ref, wall_ref = self._wall_ref
+        return wall_ref + (self.clock() - clock_ref)
 
-    def _partials(self, max_age_s=None, limit=200):
+    def _partials(self, max_age_s: float | None = None, limit: int = 200) -> list[Record]:
         out = []
         now = self._wall_now()
         for row in self.store.list(limit):
             if not row.get("partial"):
                 continue
-            sp = row.get("span") if isinstance(row.get("span"), dict) else {}
-            if max_age_s is not None and isinstance(sp.get("wall1"), (int, float)) and now - sp["wall1"] > max_age_s:
+            span = row.get("span") if isinstance(row.get("span"), dict) else {}
+            if (
+                max_age_s is not None
+                and isinstance(span.get("wall1"), (int, float))
+                and now - span["wall1"] > max_age_s
+            ):
                 continue
             rec = self.store.load(row["id"])
             if rec is not None and questsync.is_partial(rec):
                 out.append(rec)
         return out
 
-    def _after_save(self, rec):
+    def _after_save(self, rec: Record) -> None:
+        link = self.link
+        if link is None:
+            return
         if questsync.is_partial(rec):
             key = questsync.quest_key(rec)
-            for pk, prec, off, _t in reversed(self._peer_recs):
-                if questsync.same_quest(key, pk, off):
-                    self._adopt(prec, pk, off)
+            for peer_key, peer_rec, offset, _t in reversed(self._peer_recs):
+                if questsync.same_quest(key, peer_key, offset):
+                    self._adopt(peer_rec, peer_key, offset)
                     return
-            if key is not None and self.link.connected():
-                self.link.send_want([key], self._wall_now())
-        elif self.link.connected():
+            if key is not None and link.connected():
+                link.send_want([key], self._wall_now())
+        elif link.connected():
             self._offer(rec)
 
-    def _offer(self, rec):
-        tag = (self.link.connects, rec.get("id"))
+    def _offer(self, rec: Record) -> None:
+        link = self.link
+        if link is None:
+            return
+        tag = (link.connects, rec.get("id"))
         if tag in self._sent or questsync.quest_key(rec) is None:
             return
         out = dict(rec)
         out.pop("meal", None)
-        if self.link.send_record(out, self._wall_now()):
+        if link.send_record(out, self._wall_now()):
             self._sent.add(tag)
 
-    def _sync_step(self):
+    def _sync_step(self) -> None:
         lk = self.link
+        if lk is None:
+            return
         if lk.connected() and lk.connects != self._sync_connects:
             self._sync_connects = lk.connects
             keys = [k for k in (questsync.quest_key(r) for r in self._partials(questsync.WANT_MAX_AGE_S)) if k]
@@ -642,7 +705,7 @@ class Engine:
             except Exception as e:
                 self.last_error = e
 
-    def _on_want(self, d):
+    def _on_want(self, d: Record) -> None:
         keys = [k for k in (questsync.clean_key(x) for x in (d.get("keys") or [])[: questsync.MAX_WANT]) if k]
         wall = d.get("wall")
         if not keys or not isinstance(wall, (int, float)):
@@ -660,25 +723,28 @@ class Engine:
             if any(questsync.same_quest(k, questsync.quest_key(rec), off) for k in keys):
                 self._offer(rec)
 
-    def _on_record(self, d):
+    def _on_record(self, d: Record) -> None:
         rec, wall = d.get("record"), d.get("wall")
-        if not questsync.valid_record(rec) or questsync.is_partial(rec) or not isinstance(wall, (int, float)):
+        if not isinstance(rec, dict) or not questsync.valid_record(rec) or questsync.is_partial(rec):
+            return
+        if not isinstance(wall, (int, float)):
             return
         off = self._wall_now() - wall
-        key = questsync.quest_key(rec)
+        key: Record | None = questsync.quest_key(rec)
         now = self.clock()
         self._peer_recs = [x for x in self._peer_recs if now - x[3] < self.PEER_REC_KEEP_S]
         self._peer_recs = ([*self._peer_recs, (key, rec, off, now)])[-self.PEER_REC_MAX :]
         self._adopt(rec, key, off)
 
-    def _adopt(self, prec, pkey, off):
+    def _adopt(self, prec: Record, pkey: Record | None, off: float) -> Record | None:
         parts = [r for r in self._partials() if questsync.same_quest(questsync.quest_key(r), pkey, off)]
         if not parts:
             return None
         rec = questsync.adopt(prec, parts, self._local_name, self._peer_label())
         pinned = any(self.store.is_pinned(p["id"]) for p in parts)
         note = next(
-            (m.get("note") for m in (self.store._meta().get(p["id"]) or {} for p in parts) if m.get("note")), None
+            (meta.get("note") for meta in (self.store._meta().get(p["id"]) or {} for p in parts) if meta.get("note")),
+            None,
         )
         for p in parts:
             self.store.delete(p["id"])
@@ -693,32 +759,35 @@ class Engine:
         if note:
             self.store.set_note(rec["id"], note)
         gone = {p["id"] for p in parts}
-        if gone & self._run_ids and not any(s.get("id") == rec["id"] and not s.get("partial") for s in self._session):
-            self._session = [s for s in self._session if s.get("id") not in gone] + [rec]
+        if gone & self._run_ids and not any(
+            item.get("id") == rec["id"] and not item.get("partial") for item in self._session
+        ):
+            self._session = [item for item in self._session if item.get("id") not in gone] + [rec]
             self._session = self._session[-50:]
-        self.tracker.set_history(self.store.list(100))
-        if self.merger is not None:
-            self.merger.tracker.set_history(self.tracker.history)
-        self.link.log(
-            "quest %s: replaced %d partial record(s) with the complete record from %s"
-            % (rec["id"], len(parts), rec["link"].get("peer") or "the other meter")
-        )
+        self._refresh_history()
+        if self.link is not None:
+            self.link.log(
+                f"quest {rec['id']}: replaced {len(parts)} partial record(s) "
+                f"with the complete record from {rec['link'].get('peer') or 'the other meter'}"
+            )
         return rec
 
-    def _peer_label(self):
+    def _peer_label(self) -> str | None:
         if self.merger is not None and self.merger.stats.get("peer_names"):
-            return sorted(self.merger.stats["peer_names"])[0]
+            return min(self.merger.stats["peer_names"])
         if self.link is not None:
             st = self.link.status()
             return st.get("peer")
         return None
 
-    def local_name(self):
+    def local_name(self) -> str:
         return self._local_name
 
-    def _link_step(self, s):
+    def _link_step(self, s: Sample | None) -> None:
         now = self.clock()
         lk, mg = self.link, self.merger
+        if lk is None:
+            return
         if s is not None and s.wall:
             self._wall_ref = (s.t, s.wall)
         self._sync_step()
@@ -735,7 +804,7 @@ class Engine:
         mg.push_local(s.t if s is not None else now, s, self.poller.status)
         mg.pump(now)
 
-    def link_info(self):
+    def link_info(self) -> dict[str, Any]:
         lc = getattr(self.cfg, "link", None)
         configured = bool(lc and (lc.listen or lc.peer))
         if self.link is None:
@@ -792,16 +861,16 @@ class Engine:
             self.last_error = e
         return self._period
 
-    def _note_meal(self, k):
-        if not k:
+    def _note_meal(self, kitchen_state: dict[str, Any] | None) -> None:
+        if not kitchen_state:
             return
-        meal = k.get("meal")
+        meal = kitchen_state.get("meal")
         if meal is None:
             self._meal_armed = True
         elif self._meal_armed:
             self._meal = meal
 
-    def _run(self):
+    def _run(self) -> None:
         fast = 1.0 / self.cfg.poll_hz
         nxt = time.monotonic()
         while not self._stop.is_set():
@@ -809,13 +878,13 @@ class Engine:
             nxt += period
             if period != fast and nxt < time.monotonic():
                 nxt = time.monotonic()
-            d = nxt - time.monotonic()
-            if d > 0:
-                self._stop.wait(d)
-            elif d < -1.0:
+            slack = nxt - time.monotonic()
+            if slack > 0:
+                self._stop.wait(slack)
+            elif slack < -1.0:
                 nxt = time.monotonic()
 
-    def snapshot(self) -> dict:
+    def snapshot(self) -> Record:
         with self._lock:
             if self.merger is not None and self.merger.active():
                 snap = self.merger.tracker.snapshot()
@@ -826,19 +895,17 @@ class Engine:
             snap["kitchen"] = k if isinstance(k, dict) else None
             return snap
 
-    def session(self) -> list:
+    def session(self) -> list[Record]:
         with self._lock:
             return list(self._session)
 
-    def history(self, limit=20) -> list:
+    def history(self, limit: int = 20) -> list[Record]:
         return self.store.list(limit)
 
-    def _log_changed(self, ok):
+    def _log_changed(self, ok: bool) -> bool:
         if ok:
             with self._lock:
-                self.tracker.set_history(self.store.list(100))
-                if self.merger is not None:
-                    self.merger.tracker.set_history(self.tracker.history)
+                self._refresh_history()
         return ok
 
     def delete_quest(self, quest_id: str) -> bool:
@@ -846,7 +913,7 @@ class Engine:
 
     def delete_all_quests(self) -> int:
         n = self.store.delete_all(keep_pinned=True)
-        self._log_changed(n)
+        self._log_changed(bool(n))
         return n
 
     def pin_quest(self, quest_id: str, pinned: bool = True) -> bool:
@@ -857,8 +924,8 @@ class Engine:
 
     def prune_quests(self) -> int:
         n = self.store.prune(getattr(self.cfg, "max_quests", 0))
-        self._log_changed(n)
+        self._log_changed(bool(n))
         return n
 
-    def load_quest(self, quest_id: str) -> dict:
+    def load_quest(self, quest_id: str) -> Record:
         return self.store.load(quest_id) or {}
