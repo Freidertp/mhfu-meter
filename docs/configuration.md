@@ -61,7 +61,7 @@ Labels for hunters whose in-game name is not known. The in-game name is used whe
 
 ## `[link]`
 
-Live link between two meters. See [link.md](link.md) for how to set it up. The link is active when `listen` is true or
+Live link between meters. See [link.md](link.md) for how to set it up. The link is active when `listen` is true or
 `peer` is set, and a `key` is given.
 
 | Key | Default | Meaning |
@@ -70,8 +70,8 @@ Live link between two meters. See [link.md](link.md) for how to set it up. The l
 | `port` | `47290` | TCP port to listen on, and the default port of `peer`. 1 to 65535. |
 | `bind` | `""` | Local address to listen on. Empty means all interfaces; an address containing `:` selects IPv6. |
 | `peer` | `""` | `host`, `host:port` or `[v6]:port` of the partner to connect to. |
-| `key` | `""` | Shared secret, identical on both meters. Required. |
-| `name` | `""` | Name announced to the partner. Empty uses your in-game hunter name. |
+| `key` | `""` | Shared secret, identical on all meters. Required. |
+| `name` | `""` | Name announced to the partners. Empty uses your in-game hunter name. |
 | `max_peers` | `16` | Most partners that may be connected to this meter at once, 1 to 64. Protection against abuse; anyone with the key can join. |
 | `merge` | `true` | `false` only shows the link status and never combines results. |
 | `enabled` | derived | Set to `false` to switch the link off without deleting the rest of the section. |

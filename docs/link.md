@@ -159,7 +159,7 @@ saves quests into your history.
 * The title bar shows one small green square for each partner merged in the current quest (up to three, one square when
   connected but not merged) and "Link lost" in amber when configured but not connected (also when the meters run
   incompatible versions). Hover it for the label: the merged partners, or all connected ones if none is merged
-  (`Link: Partner`, `Link: Partner, Third`, `Link: Partner, Third and 2 more`, `Link: off`, `Link: update needed`,
+  (`Link: Partner`, `Link: Partner, Third`, `Link: Partner, Third, Fourth and 2 more`, `Link: off`, `Link: update needed`,
   `Link: full`).
 * In the Damage view, the tooltip of the title has a `Link` row.
 * While the link works, the numbers lose their `~` even when the partner's console is the one simulating the monster.

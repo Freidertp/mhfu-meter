@@ -6,7 +6,7 @@ emulator's RAM, attributes every point of damage to a hunter, and shows the resu
 | Topic | Document |
 |---|---|
 | Engine, snapshot schema, analysis, quest storage | [engine-and-analysis.md](engine-and-analysis.md) |
-| Two-meter link (wire protocol, merge, partial-record sync) | [live-link-protocol.md](live-link-protocol.md) |
+| Live link (wire protocol, hub relay, merge, partial-record sync) | [live-link-protocol.md](live-link-protocol.md) |
 | RAM recordings, replay, synthetic data | [recordings.md](recordings.md) |
 | Windows auto-updater | [updater.md](updater.md) |
 | User configuration | [../configuration.md](../configuration.md) |
@@ -95,9 +95,9 @@ Package `mhfu_meter/`:
 | `selfcheck.py` | `selfcheck` command: runs a private engine next to the game and compares it with `oracle.py` while you play. |
 | `oracle.py` | Independent ground truth decoded straight from RAM, used by tests and `selfcheck`. |
 | `link.py` | Live link transport: handshake, framing, threads, reconnect. |
-| `merge.py` | Live link merge of two consoles' samples (`LinkMerger`) and the merged-record check. |
+| `merge.py` | Live link merge of the samples of up to four consoles (`LinkMerger`) and the merged-record check. |
 | `questsync.py` | Partial quest records and adopting the partner's complete record. |
-| `linksynth.py` | Synthetic two-console quest (ground truth plus each console's view) for link tests. |
+| `linksynth.py` | Synthetic multi-console quest (ground truth plus each console's view) for link tests. |
 | `names.py` | Monster species table. |
 | `weapons.py` | Canonical weapon keys (`gs ls sns db hammer hh lance gl lbg hbg bow`). |
 | `attacks.py` | Attack names from (weapon, motion value, damage type). |
@@ -174,10 +174,10 @@ Engine.snapshot()  (UI thread, under the same lock)  ->  dict  ->  views / frame
 
 With the live link configured, two extra paths exist (see [live-link-protocol.md](live-link-protocol.md)):
 
-* The `Poller` reads through a `RecordingMemory` whose frame sink is the link, so every read is also sent to the
+* The `Poller` reads through a `RecordingMemory` whose frame sink is the link, so every read is also sent to every
   partner.
-* The partner's frames are replayed through a second `Poller` (`link.PeerMemory`), merged with the local samples by
-  `LinkMerger`, and fed to a second `Tracker`. `snapshot()` returns the merged tracker's view while `merger.active()`.
+* Each partner's frames (direct or relayed by a hub) are replayed through their own `Poller` (`link.PeerMemory`), merged
+  with the local samples by `LinkMerger`, and fed to a second `Tracker`. `snapshot()` returns the merged tracker's view while `merger.active()`.
   When a quest ends, `Engine._pick_records` pairs the local and merged records and `Engine._choose` saves one.
 
 ```mermaid

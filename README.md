@@ -20,7 +20,7 @@ when two consoles are linked.
   kitchen (Food).
 - Quest history saved automatically, with pin, note, delete, prune, compare and a trend per target monster.
 - Auto mode: the overlay appears when a quest starts, lingers after it, then shows the quest log in the village.
-- Live link: two meters merge both consoles into one exact result.
+- Live link: the meters of up to four players merge all their consoles into one exact result.
 - Copy a summary or save a PNG from the menu; command line tools for history, RAM recording and replay, and a
   self-check against an independent oracle (`python3 -m mhfu_meter --help`).
 - Themes, a native Linux host and a Qt host for Windows, no focus stealing, click-through.
@@ -54,7 +54,7 @@ tally. The other console sees bare HP drops and can only estimate who caused the
 
 With the live link, each meter sends the RAM reads of its own PPSSPP to the other over a direct TCP connection
 authenticated by a shared key (HMAC-SHA256 handshake, no TLS, only RAM numbers cross the wire). Each meter replays the
-partner's reads through a second decoder and aligns both streams on the quest timer. For every monster it then takes
+partners' reads through their own decoders and aligns the streams on the quest timer. For every monster it then takes
 the fields from the console that owns it at that moment, builds a merged tracker and checks the result: the summed hit
 damage per monster must match the HP actually lost. Both meters save the same exact record. If the link fails, each
 meter keeps working alone. Protocol and merge: [live-link-protocol.md](docs/internals/live-link-protocol.md); setup:
