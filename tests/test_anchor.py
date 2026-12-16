@@ -3,15 +3,43 @@ import unittest
 from mhfu_meter.ui import anchor as A
 from mhfu_meter.ui import hypr as H
 
-MON0 = {"id": 0, "name": "HDMI-A-1", "x": 1080, "y": 420, "width": 1920, "height": 1080, "scale": 1,
-        "transform": 0, "activeWorkspace": {"id": 1, "name": "1"}, "specialWorkspace": {"id": 0, "name": ""}}
-MON1 = {"id": 1, "name": "DP-1", "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1,
-        "transform": 3, "activeWorkspace": {"id": 11, "name": "11"}, "specialWorkspace": {"id": 0, "name": ""}}
+MON0 = {
+    "id": 0,
+    "name": "HDMI-A-1",
+    "x": 1080,
+    "y": 420,
+    "width": 1920,
+    "height": 1080,
+    "scale": 1,
+    "transform": 0,
+    "activeWorkspace": {"id": 1, "name": "1"},
+    "specialWorkspace": {"id": 0, "name": ""},
+}
+MON1 = {
+    "id": 1,
+    "name": "DP-1",
+    "x": 0,
+    "y": 0,
+    "width": 1920,
+    "height": 1080,
+    "scale": 1,
+    "transform": 3,
+    "activeWorkspace": {"id": 11, "name": "11"},
+    "specialWorkspace": {"id": 0, "name": ""},
+}
 
 
 def client(ws_id=1, ws_name=None, mon=0, **kw):
-    c = {"class": "PPSSPPSDL", "mapped": True, "hidden": False, "at": [1097, 458], "size": [1886, 1030],
-         "workspace": {"id": ws_id, "name": ws_name or str(ws_id)}, "monitor": mon, "fullscreen": 0}
+    c = {
+        "class": "PPSSPPSDL",
+        "mapped": True,
+        "hidden": False,
+        "at": [1097, 458],
+        "size": [1886, 1030],
+        "workspace": {"id": ws_id, "name": ws_name or str(ws_id)},
+        "monitor": mon,
+        "fullscreen": 0,
+    }
     c.update(kw)
     return c
 

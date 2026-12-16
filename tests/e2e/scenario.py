@@ -60,13 +60,21 @@ def build(seed_hp=3600):
             pending = [0] * 8
         node = None
         if raw_hits and not any(pending):
-            for (hi, d, mot, kov, crit) in raw_hits:
+            for hi, d, mot, kov, crit in raw_hits:
                 acc[hi] += d
                 part = (k // 12) % 5 if hi == 0 else (k // 19) % 3
                 pending[part] += d
                 pend_ko += kov
-                node = NodeS(owner_ptr=HUNTER_PTRS[hi], owner_class=0, owner_hunter_index=hi, motion=mot * 20, dtype=1,
-                             crit_bits=0x80 if crit else 0, ko=kov, ptr=NODE_PTR)
+                node = NodeS(
+                    owner_ptr=HUNTER_PTRS[hi],
+                    owner_class=0,
+                    owner_hunter_index=hi,
+                    motion=mot * 20,
+                    dtype=1,
+                    crit_bits=0x80 if crit else 0,
+                    ko=kov,
+                    ptr=NODE_PTR,
+                )
                 poison[0] += 3 if hi == 1 else 0
                 s1[0] += 2
                 s2[0] += 1
@@ -107,30 +115,74 @@ def build(seed_hp=3600):
             reward -= pen
         target = 1 if k < 500 else 0
         hp_now = max(hp, 0)
-        hs = [HunterS(index=i, ptr=HUNTER_PTRS[i], vtable=O.HUNTER_VT, hp=hunter_hp[i], state=state[i], section=103,
-                      weapon=("gs", "lbg")[i], name=NAMES[i], drawn=1, max_hp=100,
-                      ammo=(None, 6 if k < 300 else (22 if k < 700 else 9))[i]) for i in range(2)]
-        ms = [MonsterS(ptr=MON_PTR, species=SPECIES, hp=hp_now, max_hp=seed_hp, defmult=dm, pending=list(pending),
-                       hit_flag=2 if any(pending) else 0, acc=list(acc), node=node, status_flags=status_flags,
-                       rage=300 if enraged else 0, flags=flags_base | (0x20 if enraged else 0), section=96, owned=1,
-                       st_pend=[0, 0, 0, 0, pend_ko],
-                       status={"s1": list(s1), "s2": list(s2), "poison": list(poison), "s4": list(s4), "ko": list(ko)},
-                       part_mode=8, parts=[list(p) for p in parts], broken=broken, limp_r=LIMP, cap_byte=10, target=target)]
-        out.append(Sample(t=t, overlay="game_task.ovl", timer=timer, reward=reward, quest_state=0, penalty=pen, local=0,
-                          hunters=hs, monsters=ms, wall=1_900_000_000 + k * 0.1))
+        hs = [
+            HunterS(
+                index=i,
+                ptr=HUNTER_PTRS[i],
+                vtable=O.HUNTER_VT,
+                hp=hunter_hp[i],
+                state=state[i],
+                section=103,
+                weapon=("gs", "lbg")[i],
+                name=NAMES[i],
+                drawn=1,
+                max_hp=100,
+                ammo=(None, 6 if k < 300 else (22 if k < 700 else 9))[i],
+            )
+            for i in range(2)
+        ]
+        ms = [
+            MonsterS(
+                ptr=MON_PTR,
+                species=SPECIES,
+                hp=hp_now,
+                max_hp=seed_hp,
+                defmult=dm,
+                pending=list(pending),
+                hit_flag=2 if any(pending) else 0,
+                acc=list(acc),
+                node=node,
+                status_flags=status_flags,
+                rage=300 if enraged else 0,
+                flags=flags_base | (0x20 if enraged else 0),
+                section=96,
+                owned=1,
+                st_pend=[0, 0, 0, 0, pend_ko],
+                status={"s1": list(s1), "s2": list(s2), "poison": list(poison), "s4": list(s4), "ko": list(ko)},
+                part_mode=8,
+                parts=[list(p) for p in parts],
+                broken=broken,
+                limp_r=LIMP,
+                cap_byte=10,
+                target=target,
+            )
+        ]
+        out.append(
+            Sample(
+                t=t,
+                overlay="game_task.ovl",
+                timer=timer,
+                reward=reward,
+                quest_state=0,
+                penalty=pen,
+                local=0,
+                hunters=hs,
+                monsters=ms,
+                wall=1_900_000_000 + k * 0.1,
+            )
+        )
         if hp_now <= 0:
             break
     return out
 
 
 class Ram:
-
     def __init__(self):
         self.b = bytearray(0x2000000)
 
     def read(self, addr, n):
         o = (addr & 0x3FFFFFFF) - 0x08000000
-        return bytes(self.b[o:o + n]) if 0 <= o and o + n <= len(self.b) else None
+        return bytes(self.b[o : o + n]) if o >= 0 and o + n <= len(self.b) else None
 
     def w(self, addr, fmt, *v):
         o = (addr & 0x3FFFFFFF) - 0x08000000
@@ -138,7 +190,7 @@ class Ram:
 
     def wb(self, addr, data):
         o = (addr & 0x3FFFFFFF) - 0x08000000
-        self.b[o:o + len(data)] = data
+        self.b[o : o + len(data)] = data
 
 
 def to_ram(ram, s):

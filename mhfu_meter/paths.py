@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import ntpath
 import os
 import posixpath
@@ -78,6 +80,8 @@ def ppsspp_ini_candidates(env=None, platform=None) -> list:
     env = _env(env)
     home = _home_for(env, platform)
     if _win(platform):
-        return [home / "Documents" / "PPSSPP" / "PSP" / "SYSTEM" / "ppsspp.ini",
-                home / "Documents" / "PPSSPP" / "memstick" / "PSP" / "SYSTEM" / "ppsspp.ini"]
+        return [
+            home / "Documents" / "PPSSPP" / "PSP" / "SYSTEM" / "ppsspp.ini",
+            home / "Documents" / "PPSSPP" / "memstick" / "PSP" / "SYSTEM" / "ppsspp.ini",
+        ]
     return [home / ".config" / "ppsspp" / "PSP" / "SYSTEM" / "ppsspp.ini"]

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import math
 import os
 import sys
@@ -44,9 +46,11 @@ class PangoText:
 
     def __init__(self):
         import gi
+
         gi.require_version("Pango", "1.0")
         gi.require_version("PangoCairo", "1.0")
         from gi.repository import Pango, PangoCairo
+
         self.Pango, self.PangoCairo = Pango, PangoCairo
         self._weights = (100, 200, 300, 350, 380, 400, 500, 600, 700, 800, 900, 1000)
 
@@ -79,7 +83,7 @@ class PangoText:
 
 
 class _PangoLayout:
-    __slots__ = ("pc", "lay")
+    __slots__ = ("lay", "pc")
 
     def __init__(self, pc, lay):
         self.pc, self.lay = pc, lay
@@ -98,6 +102,7 @@ class _PangoLayout:
         cr.set_source_rgba(*rgba)
         cr.set_line_width(line_w)
         import cairo
+
         cr.set_line_join(cairo.LINE_JOIN_ROUND)
         cr.stroke()
 
@@ -107,11 +112,13 @@ REF_DPM = 3780
 
 def ensure_qt_app():
     from PySide6.QtGui import QGuiApplication
+
     app = QGuiApplication.instance()
     if app is None:
         argv = [sys.argv[0] if sys.argv else "mhfu-meter"]
         try:
             from PySide6.QtWidgets import QApplication
+
             app = QApplication(argv)
         except ImportError:
             app = QGuiApplication(argv)
@@ -120,6 +127,7 @@ def ensure_qt_app():
 
 def _font_dir_files():
     from . import fonts
+
     ff = getattr(fonts, "font_files", None)
     if ff is not None:
         return list(ff())
@@ -132,6 +140,7 @@ class QtText:
 
     def __init__(self):
         from PySide6 import QtCore, QtGui
+
         self.G, self.C = QtGui, QtCore
         self._ready = False
         self._fonts = {}
@@ -199,13 +208,13 @@ class QtText:
 
 
 class _QtLayout:
-    __slots__ = ("eng", "font", "s", "w", "h", "asc", "ell", "dx")
+    __slots__ = ("asc", "dx", "ell", "eng", "font", "h", "s", "w")
 
     def __init__(self, eng, font, s, w, h, asc, ell, dx):
         self.eng, self.font, self.s, self.w, self.h, self.asc, self.ell, self.dx = eng, font, s, w, h, asc, ell, dx
 
     def size(self):
-        return int(math.ceil(self.w)), int(math.ceil(self.h))
+        return math.ceil(self.w), math.ceil(self.h)
 
     def is_ellipsized(self):
         return self.ell
@@ -220,8 +229,11 @@ class _QtLayout:
         if data is None:
             return None, None, None
         import cairo
-        fmt = {cairo.FORMAT_ARGB32: G.QImage.Format_ARGB32_Premultiplied,
-               cairo.FORMAT_RGB24: G.QImage.Format_RGB32}.get(surf.get_format())
+
+        fmt = {
+            cairo.FORMAT_ARGB32: G.QImage.Format_ARGB32_Premultiplied,
+            cairo.FORMAT_RGB24: G.QImage.Format_RGB32,
+        }.get(surf.get_format())
         if fmt is None:
             return None, None, None
         surf.flush()

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import shutil
 import tempfile
 import weakref
@@ -11,7 +13,6 @@ from .ramrec import SparseImage, open_recording
 
 
 class ReplayMemory(MemoryBase):
-
     def __init__(self, rec_dir=None, frames=None, meta=None):
         if frames is not None:
             self.reader = None
@@ -136,8 +137,7 @@ def replay(rec_dir, cfg=None, data_dir=None, on_frame=None, snapshot_every_s=Non
     eng.finish()
     final = eng.snapshot()
     snaps.append((rm.now(), final))
-    res = ReplayResult(engine=eng, records=eng.session(), snapshots=snaps, final_snapshot=final,
-                       frames=frames, mem=rm)
+    res = ReplayResult(engine=eng, records=eng.session(), snapshots=snaps, final_snapshot=final, frames=frames, mem=rm)
     if tmp is not None:
         weakref.finalize(res, shutil.rmtree, tmp, True)
     return res

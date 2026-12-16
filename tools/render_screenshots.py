@@ -8,14 +8,19 @@ sys.path.insert(0, ROOT.as_posix())
 sys.path.insert(0, (ROOT / "tools").as_posix())
 
 import cairo
-
 import render_previews as RP
-from mhfu_meter.ui import fonts
-from mhfu_meter.ui import themes
+
+from mhfu_meter.ui import fonts, themes
 from mhfu_meter.ui.icons import set_sprites
 
-SHOTS = (("damage", "damage"), ("attacks", "attacks"), ("timeline", "timeline"), ("parts", "parts"),
-         ("history", "history"), ("ended", "ended"))
+SHOTS = (
+    ("damage", "damage"),
+    ("attacks", "attacks"),
+    ("timeline", "timeline"),
+    ("parts", "parts"),
+    ("history", "history"),
+    ("ended", "ended"),
+)
 BG = (0.11, 0.115, 0.13)
 
 

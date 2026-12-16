@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import math
 
 import cairo
@@ -6,7 +8,6 @@ _GAP = 1.5
 
 
 class _Ctx:
-
     def __init__(self, cr, rgb):
         self.cr, self.rgb = cr, rgb
 
@@ -57,6 +58,7 @@ def _gs(c):
         c.fill(lambda cr: _poly(cr, [(-2, -2.6), (6.2, -2.6), (8.4, 0), (6.2, 2.6), (-2, 2.6)]))
         c.fill(lambda cr: _rect(cr, -3.4, -3.8, -2.2, 3.8))
         c.fill(lambda cr: _rect(cr, -7.2, -0.8, -3.4, 0.8))
+
     c.along(8, 8, -45, w, 1.2)
 
 
@@ -67,9 +69,11 @@ def _ls(c):
             cr.curve_to(3, -1.5, 7, -1.4, 9.2, -0.2)
             cr.curve_to(6.5, 0.9, 3, 1.2, -2, 0.9)
             cr.close_path()
+
         c.fill(blade)
         c.fill(lambda cr: (cr.arc(-2.7, 0, 1.9, 0, 6.2832), cr.close_path()))
         c.fill(lambda cr: _rect(cr, -8, -0.7, -3.5, 0.7))
+
     c.along(8, 8, -45, w, 1.28)
 
 
@@ -81,12 +85,14 @@ def _sns(c):
         cr.curve_to(9.0, 13.5, 6.5, 15.0, 5.25, 15.6)
         cr.curve_to(4.0, 15.0, 1.5, 13.5, 1.5, 10.5)
         cr.close_path()
+
     c.fill(shield)
 
     def w():
         c.fill(lambda cr: _poly(cr, [(-1, -1.5), (5.0, -1.5), (7.6, 0), (5.0, 1.5), (-1, 1.5)]), gap=True)
         c.fill(lambda cr: _rect(cr, -2.4, -2.8, -1.2, 2.8), gap=True)
         c.fill(lambda cr: _rect(cr, -5.2, -0.7, -2.4, 0.7), gap=True)
+
     c.along(9.4, 6.6, -45, w)
 
 
@@ -95,6 +101,7 @@ def _db(c):
         c.fill(lambda cr: _poly(cr, [(-1.5, -1.1), (6.0, -1.1), (8.0, 0), (6.0, 1.1), (-1.5, 1.1)]))
         c.fill(lambda cr: _rect(cr, -2.8, -2.2, -1.7, 2.2))
         c.fill(lambda cr: _rect(cr, -5.0, -0.7, -2.8, 0.7))
+
     c.along(8.0, 8.0, -45, blade, 1.2)
     c.along(8.0, 8.0, -135, blade, 1.2)
 
@@ -103,6 +110,7 @@ def _hammer(c):
     def w():
         c.fill(lambda cr: _rect(cr, -8, -0.9, 3.8, 0.9))
         c.fill(lambda cr: _rect(cr, 2.6, -4.2, 7.8, 4.2))
+
     c.along(7.4, 8.6, -45, w, 0.95)
 
 
@@ -116,7 +124,9 @@ def _hh(c):
             cr.curve_to(9.2, -3.0, 9.2, 3.0, 7.2, 5.2)
             cr.curve_to(6.2, 3.2, 5.0, 1.6, 2.0, 1.4)
             cr.close_path()
+
         c.fill(bell)
+
     c.along(7.4, 8.6, -45, w, 0.95)
 
 
@@ -128,18 +138,25 @@ def _lance(c):
         cr.line_to(3.7, 15.8)
         cr.line_to(0.4, 12.2)
         cr.close_path()
+
     c.fill(shield)
 
     def w():
-        c.fill(lambda cr: _poly(cr, [(-9, -0.8), (-1, -0.8), (-1, -1.6), (9.6, 0), (-1, 1.6), (-1, 0.8), (-9, 0.8)]), gap=True)
+        c.fill(
+            lambda cr: _poly(cr, [(-9, -0.8), (-1, -0.8), (-1, -1.6), (9.6, 0), (-1, 1.6), (-1, 0.8), (-9, 0.8)]),
+            gap=True,
+        )
+
     c.along(9.2, 6.8, -45, w)
 
 
 def _gl(c):
     def w():
         c.fill(lambda cr: _poly(cr, [(0.5, -1.7), (9.4, 0), (0.5, 1.7)]))
+
         def barrel(cr):
             _rect(cr, -4.6, -2.8, 0.5, 2.8)
+
         c.fill(barrel)
         cr = c.cr
         cr.set_operator(cairo.OPERATOR_CLEAR)
@@ -147,6 +164,7 @@ def _gl(c):
         cr.fill()
         cr.set_operator(cairo.OPERATOR_OVER)
         c.fill(lambda cr: _rect(cr, -8.4, -0.8, -4.6, 0.8))
+
     c.along(8, 8, -45, w, 1.2)
 
 
@@ -172,6 +190,7 @@ def _bow(c):
     def limb(cr):
         cr.move_to(7.6, 0.8)
         cr.curve_to(0.4, 4.0, 0.4, 12.0, 7.6, 15.2)
+
     c.line(limb, 1.9, cairo.LINE_CAP_ROUND)
     c.line(lambda cr: (cr.move_to(7.6, 0.8), cr.line_to(7.6, 15.2)), 0.9)
     c.line(lambda cr: (cr.move_to(3.0, 8.0), cr.line_to(13.4, 8.0)), 1.1)
@@ -181,9 +200,11 @@ def _bow(c):
 
 def _monster(c):
     for dx in (-3.6, 0, 3.6):
+
         def b(cr, dx=dx):
             cr.move_to(8 + dx + 2.2, 2.5)
             cr.curve_to(8 + dx + 0.6, 6, 8 + dx - 0.2, 10, 8 + dx - 1.6, 13.5)
+
         c.line(b, 1.9, cairo.LINE_CAP_ROUND)
 
 
@@ -194,6 +215,7 @@ def _poison(c):
         cr.arc(8, 10.4, 4.6, 0, math.pi)
         cr.curve_to(3.4, 7.4, 6.5, 5, 8, 1.8)
         cr.close_path()
+
     c.fill(b)
 
 
@@ -207,9 +229,23 @@ def _other(c):
     c.fill(lambda cr: _poly(cr, [(8, 4), (12, 8), (8, 12), (4, 8)]))
 
 
-_DRAW = {"_monster": _monster, "_poison": _poison, "_remote": _remote, "_other": _other,
-         "gs": _gs, "ls": _ls, "sns": _sns, "db": _db, "hammer": _hammer, "hh": _hh,
-         "lance": _lance, "gl": _gl, "lbg": _lbg, "hbg": _hbg, "bow": _bow}
+_DRAW = {
+    "_monster": _monster,
+    "_poison": _poison,
+    "_remote": _remote,
+    "_other": _other,
+    "gs": _gs,
+    "ls": _ls,
+    "sns": _sns,
+    "db": _db,
+    "hammer": _hammer,
+    "hh": _hh,
+    "lance": _lance,
+    "gl": _gl,
+    "lbg": _lbg,
+    "hbg": _hbg,
+    "bow": _bow,
+}
 
 
 _SPRITES = {}
@@ -242,8 +278,7 @@ def _tinted(key, rgb):
                 data[o + 1] = int(g * lum + 0.5)
                 data[o + 2] = int(r * lum + 0.5)
                 data[o + 3] = a
-        s = cairo.ImageSurface.create_for_data(data, cairo.FORMAT_ARGB32, src.get_width(),
-                                               src.get_height(), stride)
+        s = cairo.ImageSurface.create_for_data(data, cairo.FORMAT_ARGB32, src.get_width(), src.get_height(), stride)
         if len(_TINTED) > 64:
             _TINTED.clear()
         _TINTED[ck] = s

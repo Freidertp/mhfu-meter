@@ -64,8 +64,19 @@ class Rows(unittest.TestCase):
     def test_rows_carry_name_and_group(self):
         K.TABLE["hammer"][53] = "Overhead Smash"
         try:
-            rows = A.attacks(lg([hit(1, mot=52, dt=1), hit(2, mot=53, dt=2), hit(3, mot=53, dt=3),
-                                 hit(4, mot=37, dt=1), hit(5, mot=38, dt=1)]), "quest", "h0")
+            rows = A.attacks(
+                lg(
+                    [
+                        hit(1, mot=52, dt=1),
+                        hit(2, mot=53, dt=2),
+                        hit(3, mot=53, dt=3),
+                        hit(4, mot=37, dt=1),
+                        hit(5, mot=38, dt=1),
+                    ]
+                ),
+                "quest",
+                "h0",
+            )
         finally:
             del K.TABLE["hammer"][53]
         by = {r["name"]: r for r in rows}
@@ -92,12 +103,14 @@ class Rows(unittest.TestCase):
 class NoJargon(unittest.TestCase):
     def test_views_source(self):
         import re
+
         src = open(__file__.replace("tests/test_attacks.py", "mhfu_meter/ui/views.py")).read()
         self.assertNotIn('"MV ', src)
         self.assertIsNone(re.search(r'"t%d"', src))
 
     def test_no_middle_dot(self):
         import os
+
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         for rel in ("ui/views.py", "ui/uistate.py", "analysis.py", "textui.py", "__main__.py", "demo.py"):
             with open(os.path.join(root, "mhfu_meter", rel), encoding="utf-8") as f:
@@ -107,6 +120,7 @@ class NoJargon(unittest.TestCase):
 
     def test_demo_summary_has_no_dot(self):
         from mhfu_meter.demo import DemoEngine
+
         e = DemoEngine(skip=160)
         e.force_status("quest")
         e.start()

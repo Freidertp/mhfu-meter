@@ -1,9 +1,12 @@
-from . import Theme
+from __future__ import annotations
+
 from ..paint import K, round_rect
+from . import Theme
 
 
 def _panel(p, w, h, opacity):
     import cairo
+
     cr = p.cr
     cr.set_operator(cairo.OPERATOR_SOURCE)
     round_rect(cr, 0, 0, w, h, K.radius)
@@ -29,6 +32,7 @@ def _bar(p, x, y, w, h, frac, color, local, hover, has_bar):
         p.rect(x, by, max(w * frac, 2 if frac > 0 else 0), 2, color, 1.0 if local else 0.75, 0)
     if local:
         p.rect(x, y + 4, 2, h - 10, K.accent, 1.0, 0)
+
 
 def _dur(p, x, y, w, h, frac):
     p.rect(x, y + h - 4, w * frac, 1, K.amber, 0.9, 0)
@@ -58,24 +62,56 @@ def _footer_sep(p, x, y, w):
 
 
 THEME = Theme(
-    name="minimal", label="Minimal",
+    name="minimal",
+    label="Minimal",
     description="Flat near-black, hairlines, thin bars, typographic.",
-    width=360, zoom=1.07,
+    width=360,
+    zoom=1.07,
     font="Adwaita Sans, Noto Sans, Archivo Meter Condensed, Sans",
     font_num="Adwaita Sans, Noto Sans, Archivo Meter Condensed, Sans",
     font_title="Adwaita Sans, Noto Sans, Archivo Meter Condensed, Sans",
-    weight=350, weight_bold=700, weight_title=700, tnum=True,
-    header_upper=False, header_size=8.5, header_alpha=0.75,
+    weight=350,
+    weight_bold=700,
+    weight_title=700,
+    tnum=True,
+    header_upper=False,
+    header_size=8.5,
+    header_alpha=0.75,
     text_shadow=0.55,
-    bg=(0.055, 0.057, 0.06), txt=(0.92, 0.92, 0.91), dim=(0.60, 0.60, 0.58),
-    accent=(0.60, 0.82, 0.72), red=(0.88, 0.45, 0.40), amber=(0.92, 0.70, 0.30),
-    green=(0.52, 0.76, 0.52), cyan=(0.50, 0.78, 0.80),
-    ink=(1, 1, 1), local_edge=(0.60, 0.82, 0.72), local_icon=(0.97, 0.94, 0.86),
+    bg=(0.055, 0.057, 0.06),
+    txt=(0.92, 0.92, 0.91),
+    dim=(0.60, 0.60, 0.58),
+    accent=(0.60, 0.82, 0.72),
+    red=(0.88, 0.45, 0.40),
+    amber=(0.92, 0.70, 0.30),
+    green=(0.52, 0.76, 0.52),
+    cyan=(0.50, 0.78, 0.80),
+    ink=(1, 1, 1),
+    local_edge=(0.60, 0.82, 0.72),
+    local_icon=(0.97, 0.94, 0.86),
     menu_bg=(0.08, 0.082, 0.085),
-    radius=5, sep_alpha=0.12,
-    pad=12, title_h=26, row_h=22, row_gap=2, hp_bar_h=3, icon=12, foot_h=38,
-    bar_radius=0, hover_alpha=0.07, chip_alpha=0.0,
-    row_text_size=11.0, monster_size=13.5, cell_text_size=10.5,
-    draw_panel=_panel, draw_titlebar=_titlebar, draw_bar=_bar, draw_hp_bar=_hp_bar,
-    draw_chip=_chip, draw_dur=_dur, draw_menu=_menu, draw_menu_hover=_menu_hover, draw_footer_sep=_footer_sep,
+    radius=5,
+    sep_alpha=0.12,
+    pad=12,
+    title_h=26,
+    row_h=22,
+    row_gap=2,
+    hp_bar_h=3,
+    icon=12,
+    foot_h=38,
+    bar_radius=0,
+    hover_alpha=0.07,
+    chip_alpha=0.0,
+    row_text_size=11.0,
+    monster_size=13.5,
+    cell_text_size=10.5,
+    draw_panel=_panel,
+    draw_titlebar=_titlebar,
+    draw_bar=_bar,
+    draw_hp_bar=_hp_bar,
+    draw_chip=_chip,
+    draw_dur=_dur,
+    draw_menu=_menu,
+    draw_menu_hover=_menu_hover,
+    draw_footer_sep=_footer_sep,
 )

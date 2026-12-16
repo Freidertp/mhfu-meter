@@ -46,9 +46,13 @@ class Windows(unittest.TestCase):
         self.assertEqual(paths.state_dir(e, "win32"), Path("/u/AppData/Local/mhfu-meter/state"))
         self.assertEqual(paths.cache_dir(e, "win32"), Path("/u/AppData/Local/mhfu-meter/cache"))
         self.assertEqual(paths.pictures_dir(e, "win32"), Path("/u/Pictures/mhfu-meter"))
-        self.assertEqual(paths.ppsspp_ini_candidates(e, "win32"), [
-            Path("/u/Documents/PPSSPP/PSP/SYSTEM/ppsspp.ini"),
-            Path("/u/Documents/PPSSPP/memstick/PSP/SYSTEM/ppsspp.ini")])
+        self.assertEqual(
+            paths.ppsspp_ini_candidates(e, "win32"),
+            [
+                Path("/u/Documents/PPSSPP/PSP/SYSTEM/ppsspp.ini"),
+                Path("/u/Documents/PPSSPP/memstick/PSP/SYSTEM/ppsspp.ini"),
+            ],
+        )
 
     def test_xdg_ignored(self):
         e = dict(self.ENV, XDG_STATE_HOME="/s")

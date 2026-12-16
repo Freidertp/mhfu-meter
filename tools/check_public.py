@@ -12,30 +12,91 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 BLOCKED_WORD_HASHES = {
-    "94e5e5118236a3d0", "aa31804ed7c81be9", "fd1bdb14dd3544c9", "0306015b906e526f", "7b583026d10150a5",
+    "94e5e5118236a3d0",
+    "aa31804ed7c81be9",
+    "fd1bdb14dd3544c9",
+    "0306015b906e526f",
+    "7b583026d10150a5",
     "eda7a59466adce3a",
 }
 
-BLOCKED_PATHS = ("from-monster-session/", "recordings/", "captures/", "previews/", "dist/", "build/", ".backup-",
-                 "SPEC.md", "notes-from-monster-session.md")
+BLOCKED_PATHS = (
+    "from-monster-session/",
+    "recordings/",
+    "captures/",
+    "previews/",
+    "dist/",
+    "build/",
+    ".backup-",
+    "SPEC.md",
+    "notes-from-monster-session.md",
+)
 
 ALLOWED_IPS = {"127.0.0.1", "0.0.0.0", "1.2.3.4", "10.0.0.2", "255.255.255.255"}
 ALLOWED_IP_PREFIXES = ("192.0.2.", "198.51.100.", "203.0.113.")
 
-SPANISH_WORDS = {"para", "que", "con", "los", "las", "una", "por", "del", "cuando", "está", "jugador",
-                 "medidor", "daño", "también", "pero", "como", "esto", "esta", "hay", "puede", "sin",
-                 "según", "solo", "sólo", "ahora", "entre", "sobre", "porque", "aquí"}
+SPANISH_WORDS = {
+    "para",
+    "que",
+    "con",
+    "los",
+    "las",
+    "una",
+    "por",
+    "del",
+    "cuando",
+    "está",
+    "jugador",
+    "medidor",
+    "daño",
+    "también",
+    "pero",
+    "como",
+    "esto",
+    "esta",
+    "hay",
+    "puede",
+    "sin",
+    "según",
+    "solo",
+    "sólo",
+    "ahora",
+    "entre",
+    "sobre",
+    "porque",
+    "aquí",
+}
 SPANISH_OK_FILES = {"tests/test_kitchen.py", "tools/check_public.py"}
 
-TEXT_SUFFIXES = {".py", ".md", ".txt", ".toml", ".yml", ".yaml", ".cfg", ".ini", ".sh", ".service", ".spec", ".css",
-                 ".json", ".html", ".editorconfig", ".gitattributes", ".gitignore", ""}
+TEXT_SUFFIXES = {
+    ".py",
+    ".md",
+    ".txt",
+    ".toml",
+    ".yml",
+    ".yaml",
+    ".cfg",
+    ".ini",
+    ".sh",
+    ".service",
+    ".spec",
+    ".css",
+    ".json",
+    ".html",
+    ".editorconfig",
+    ".gitattributes",
+    ".gitignore",
+    "",
+}
 
 IP_RE = re.compile(r"(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\w.])")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 HOME_RE = re.compile(r"(/home/[a-z_][\w-]*|/Users/[\w-]+|[A-Za-z]:\\\\?Users\\\\?[\w-]+)")
-SECRET_RE = re.compile(r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|gho_[A-Za-z0-9]{20,}|"
-                       r"-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16})")
-APPLE_FONT_RE = re.compile(r"SF ?UI|San Francisco|SFUIDisplay|SFPro", re.I)
+SECRET_RE = re.compile(
+    r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|gho_[A-Za-z0-9]{20,}|"
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16})"
+)
+APPLE_FONT_RE = re.compile(r"SF ?UI|San Francisco|SFUIDisplay|SFPro", re.IGNORECASE)
 WORD_RE = re.compile(r"[^\W\d_]+")
 
 
@@ -53,7 +114,7 @@ def python_comment_findings(path, src):
     try:
         toks = list(tokenize.generate_tokens(io.StringIO(src).readline))
     except (tokenize.TokenError, SyntaxError) as e:
-        return [(0, "cannot tokenize: %s" % e)]
+        return [(0, f"cannot tokenize: {e}")]
     for t in toks:
         if t.type != tokenize.COMMENT:
             continue
@@ -66,12 +127,16 @@ def python_comment_findings(path, src):
     try:
         tree = ast.parse(src)
     except SyntaxError as e:
-        return found + [(e.lineno or 0, "syntax error")]
+        return [*found, (e.lineno or 0, "syntax error")]
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             body = node.body
-            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
-                    and isinstance(body[0].value.value, str):
+            if (
+                body
+                and isinstance(body[0], ast.Expr)
+                and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)
+            ):
                 found.append((body[0].lineno, "docstring"))
     return found
 
@@ -86,8 +151,11 @@ def text_findings(rel, text):
             ip = m.group(0)
             if "version" in line.lower():
                 continue
-            if all(int(g) <= 255 for g in m.groups()) and ip not in ALLOWED_IPS \
-                    and not ip.startswith(ALLOWED_IP_PREFIXES):
+            if (
+                all(int(g) <= 255 for g in m.groups())
+                and ip not in ALLOWED_IPS
+                and not ip.startswith(ALLOWED_IP_PREFIXES)
+            ):
                 found.append((n, "IP address " + ip))
         for m in EMAIL_RE.finditer(line):
             found.append((n, "email " + m.group(0)))
@@ -131,9 +199,11 @@ def check(files):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Check the tracked tree is fit to publish: no comments or docstrings "
-                                             "in Python, no personal names, addresses, paths, secrets, Apple "
-                                             "fonts or Spanish text.")
+    ap = argparse.ArgumentParser(
+        description="Check the tracked tree is fit to publish: no comments or docstrings "
+        "in Python, no personal names, addresses, paths, secrets, Apple "
+        "fonts or Spanish text."
+    )
     ap.add_argument("files", nargs="*", help="files to check (default: every tracked file)")
     ap.add_argument("--list", action="store_true", help="print the files that would be published")
     args = ap.parse_args(argv)

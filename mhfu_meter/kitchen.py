@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import struct
 
 BASE = 0x08000000
@@ -17,22 +19,30 @@ BUFF_HP = 0x6993C
 WHIM_FIRED = 0x69942
 
 CATEGORIES = ("Meat", "Vegetable", "Fish", "Bran", "Fruit", "Milk", "Drink")
-EFFECT_NAMES = {1: "Attack", 2: "Defense", 3: "HP", 4: "Stamina", 5: "Fire res", 6: "Water res",
-                7: "Thunder res", 8: "Dragon res", 9: "Ice res"}
+EFFECT_NAMES = {
+    1: "Attack",
+    2: "Defense",
+    3: "HP",
+    4: "Stamina",
+    5: "Fire res",
+    6: "Water res",
+    7: "Thunder res",
+    8: "Dragon res",
+    9: "Ice res",
+}
 ELEMENTS = (5, 6, 7, 8, 9)
 
 WHIM_NOTE = "Whether a chef triggers is rolled when cooking."
 
 
 class Mem:
-
     def __init__(self, rd):
         self.rd = rd
 
     def raw(self, addr, n):
         b = self.rd(addr, n)
         if b is None or len(b) != n:
-            raise KitchenError("unreadable %#x" % addr)
+            raise KitchenError(f"unreadable {addr:#x}")
         return b
 
     def u8(self, a):
@@ -65,7 +75,7 @@ class Mem:
                 except UnicodeDecodeError:
                     return raw.decode("latin1")
             out += chunk
-        raise KitchenError("unterminated string at %#x" % a)
+        raise KitchenError(f"unterminated string at {a:#x}")
 
 
 def _clean_text(txt):
@@ -148,7 +158,6 @@ def _effects(mem, tier, pair):
 
 
 class Decoder:
-
     def __init__(self):
         self._eboot = {}
         self._lobby = {}
@@ -190,8 +199,15 @@ class Decoder:
                     wname = wname[7:]
                 whims.append({"id": sid, "name": wname, "pct": odds[j] if odds else None})
             readable = odds is not None and all(w["name"] for w in whims)
-            out.append({"slot": i, "name": name or "Chef %d" % (i + 1), "level": level, "on_duty": status == 3,
-                        "whims": whims if readable else None})
+            out.append(
+                {
+                    "slot": i,
+                    "name": name or "Chef %d" % (i + 1),
+                    "level": level,
+                    "on_duty": status == 3,
+                    "whims": whims if readable else None,
+                }
+            )
         return out
 
     def read(self, rd, overlay=None):
@@ -225,8 +241,14 @@ class Decoder:
                 return None
             name = self._msg(mem, LOBBY_MSG, 172 + 16 * tier + iid, self._lobby)
             ingredients.append({"id": iid, "name": name, "cat": cats[iid]})
-        state = {"open": menu_state(rd, LOBBY_OVERLAY), "tier": tier, "chefs": chefs, "ingredients": ingredients,
-                 "combos": self.combos(mem, tier, ingredients), "meal": self.meal(mem, p, k, cats, tier)}
+        state = {
+            "open": menu_state(rd, LOBBY_OVERLAY),
+            "tier": tier,
+            "chefs": chefs,
+            "ingredients": ingredients,
+            "combos": self.combos(mem, tier, ingredients),
+            "meal": self.meal(mem, p, k, cats, tier),
+        }
         state["open"] = bool(state["open"])
         if state["combos"]:
             state["best"] = state["combos"][0]
@@ -242,8 +264,17 @@ class Decoder:
                 if b < a or (a == b and len(by_cat[a]) < 2):
                     continue
                 eff = _effects(mem, tier, pair_index(a, b))
-                out.append({"cats": (a, b), "left": by_cat[a], "right": by_cat[b], "same": a == b,
-                            "effects": eff, "effect": effect_text(sorted(eff, key=_rank)), "negative": is_negative(eff)})
+                out.append(
+                    {
+                        "cats": (a, b),
+                        "left": by_cat[a],
+                        "right": by_cat[b],
+                        "same": a == b,
+                        "effects": eff,
+                        "effect": effect_text(sorted(eff, key=_rank)),
+                        "negative": is_negative(eff),
+                    }
+                )
         out.sort(key=lambda c: sort_key(c["effects"], c["cats"]))
         return out
 
@@ -262,7 +293,7 @@ class Decoder:
         if fired:
             try:
                 whim = self._msg(mem, EBOOT_MSG, 1124 + fired[0], self._eboot)
-                whim = whim[7:] if whim.startswith("Felyne ") else whim
+                whim = whim.removeprefix("Felyne ")
             except KitchenError:
                 whim = None
         return {"ingredients": names, "effect": effect_text(eff), "whim": whim, "ids": [a, b], "tier": t}
@@ -271,7 +302,7 @@ class Decoder:
 def join_names(names, limit=None):
     s = " / ".join(names)
     if limit and len(s) > limit:
-        s = s[:max(1, limit - 3)].rstrip(" /") + "..."
+        s = s[: max(1, limit - 3)].rstrip(" /") + "..."
     return s
 
 
@@ -280,13 +311,13 @@ def combo_names(c, limit=None):
         s = " + ".join(c["left"]) if len(c["left"]) == 2 else join_names(c["left"]) + ", any two"
         return join_names([s], limit) if limit else s
     half = (limit - 5) // 2 if limit else None
-    return "%s  +  %s" % (join_names(c["left"], half), join_names(c["right"], half))
+    return "{}  +  {}".format(join_names(c["left"], half), join_names(c["right"], half))
 
 
 def meal_line(meal):
     if not isinstance(meal, dict) or not meal.get("ingredients"):
         return None
-    s = "Meal: %s, %s" % (" + ".join(meal["ingredients"]), meal.get("effect") or "Nothing")
+    s = "Meal: {}, {}".format(" + ".join(meal["ingredients"]), meal.get("effect") or "Nothing")
     if meal.get("whim"):
         s += ", " + str(meal["whim"])
     return s
@@ -298,12 +329,11 @@ def chef_line(chefs):
 
 def whim_text(chef):
     if not chef.get("whims"):
-        return "%s: hidden" % chef["name"]
-    return "%s: %s" % (chef["name"], ", ".join("%s %d%%" % (w["name"], w["pct"]) for w in chef["whims"]))
+        return "{}: hidden".format(chef["name"])
+    return "{}: {}".format(chef["name"], ", ".join("%s %d%%" % (w["name"], w["pct"]) for w in chef["whims"]))
 
 
 class SnapshotReader:
-
     def __init__(self, path_or_bytes):
         if isinstance(path_or_bytes, (bytes, bytearray)):
             self.d = path_or_bytes
@@ -315,7 +345,7 @@ class SnapshotReader:
         o = (addr & 0x3FFFFFFF) - BASE
         if o < 0 or n <= 0 or o + n > len(self.d):
             return None
-        return bytes(self.d[o:o + n])
+        return bytes(self.d[o : o + n])
 
 
 def pick(c):

@@ -54,8 +54,16 @@ class Fixture(unittest.TestCase):
         st["history_all"] = e.history(30)
         st["history"] = st["history_all"][:8]
         st["session"] = e.session()
-        ctl = U.Controller(e, st, width, 0.85, render_fn=A.render, runner=self.runner,
-                           pref_file=os.path.join(self.tmp, "ui.json"), pictures_dir=os.path.join(self.tmp, "pics"))
+        ctl = U.Controller(
+            e,
+            st,
+            width,
+            0.85,
+            render_fn=A.render,
+            runner=self.runner,
+            pref_file=os.path.join(self.tmp, "ui.json"),
+            pictures_dir=os.path.join(self.tmp, "pics"),
+        )
         return ctl
 
     def layout(self, ctl, width=320):
@@ -68,14 +76,18 @@ class Fixture(unittest.TestCase):
         for r in regs:
             if r[4] == action:
                 return ctl.click((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, button)
-        self.fail("no region for %r in %r" % (action, [r[4] for r in regs]))
+        self.fail(f"no region for {action!r} in {[r[4] for r in regs]!r}")
 
 
 class RenderAll(Fixture):
     def test_every_mode_every_state(self):
         for width in (320, 260):
-            for label, status, skip in (("live", "quest", 160), ("ended", "ended", 160), ("empty", "no_emulator", 0),
-                                        ("village", "village", 0)):
+            for label, status, skip in (
+                ("live", "quest", 160),
+                ("ended", "ended", 160),
+                ("empty", "no_emulator", 0),
+                ("village", "village", 0),
+            ):
                 for mode in U.MODE_IDS:
                     with self.subTest(width=width, state=label, mode=mode):
                         ctl = self.make(status, skip, width)
@@ -101,8 +113,13 @@ class RenderAll(Fixture):
         self.assertEqual(sum(1 for r in recs if "log" not in r), 1)
 
     def test_drilldowns(self):
-        for mode, kind in (("damage", "attacks"), ("parts", "part"), ("taken", "taken"), ("carts", "cart"),
-                           ("ko", "koattacks")):
+        for mode, kind in (
+            ("damage", "attacks"),
+            ("parts", "part"),
+            ("taken", "taken"),
+            ("carts", "cart"),
+            ("ko", "koattacks"),
+        ):
             ctl = self.make("quest", 160)
             ctl.apply(("set_mode", mode))
             st = self.layout(ctl)
@@ -252,10 +269,15 @@ class Prefs(Fixture):
     def test_roundtrip_and_corrupt(self):
         path = os.path.join(self.tmp, "sub", "ui.json")
         self.assertEqual(U.load_prefs(path), {})
-        self.assertTrue(U.save_prefs({"mode": "parts", "segment": "session", "numbers": "short",
-                                      "rank_numbers": True, "locked": True}, path))
-        self.assertEqual(U.load_prefs(path), {"mode": "parts", "segment": "session", "numbers": "short",
-                                              "rank_numbers": True, "locked": True})
+        self.assertTrue(
+            U.save_prefs(
+                {"mode": "parts", "segment": "session", "numbers": "short", "rank_numbers": True, "locked": True}, path
+            )
+        )
+        self.assertEqual(
+            U.load_prefs(path),
+            {"mode": "parts", "segment": "session", "numbers": "short", "rank_numbers": True, "locked": True},
+        )
         self.assertEqual([f for f in os.listdir(os.path.dirname(path)) if f.startswith(".tmp")], [])
         with open(path, "w") as f:
             f.write("{not json")
@@ -279,6 +301,7 @@ class Prefs(Fixture):
 
     def test_settings_defaults(self):
         from mhfu_meter.ui import settings
+
         p = os.path.join(self.tmp, "c.toml")
         with open(p, "w") as f:
             f.write('[ui]\nnumbers = "short"\nrank_numbers = true\n')

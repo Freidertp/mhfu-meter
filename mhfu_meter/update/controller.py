@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 import sys
 import threading
@@ -6,7 +8,7 @@ from pathlib import Path
 
 from .. import version as V
 from . import install as I
-from .github import SUM_ASSET, ASSET, GitHubClient, UpdateError, parse_checksum, parse_release
+from .github import ASSET, SUM_ASSET, GitHubClient, UpdateError, parse_checksum, parse_release
 
 CHECK_EVERY_S = 3 * 3600
 FIRST_CHECK_S = 20.0
@@ -19,7 +21,6 @@ def _log(msg):
 
 
 class Offer:
-
     def __init__(self, current, bad=()):
         self.current = current
         self.bad = set(bad)
@@ -60,13 +61,18 @@ class Offer:
 
 def enabled(cfg_update, platform=None):
     plat = platform or sys.platform
-    return (plat.startswith("win") and getattr(sys, "frozen", False) and V.BUILD is not None
-            and bool(getattr(cfg_update, "enabled", True)))
+    return (
+        plat.startswith("win")
+        and getattr(sys, "frozen", False)
+        and V.BUILD is not None
+        and bool(getattr(cfg_update, "enabled", True))
+    )
 
 
 class Updater:
-    def __init__(self, cfg_update, current=None, install=None, dirs=None, client=None, clock=time.monotonic,
-                 spawn_fn=I.spawn):
+    def __init__(
+        self, cfg_update, current=None, install=None, dirs=None, client=None, clock=time.monotonic, spawn_fn=I.spawn
+    ):
         self.current = V.BUILD if current is None else current
         self.install_dir = Path(install) if install else I.install_dir()
         self.dirs = dirs or I.Dirs()
@@ -125,13 +131,20 @@ class Updater:
         try:
             if not (Path(self.staged_dir[build]) / I.EXE).is_file() or not (Path(self.backup) / I.EXE).is_file():
                 raise ValueError("staged files are gone")
-            plan = {"wait_pid": os.getpid(), "install": str(self.install_dir), "new_dir": str(self.staged_dir[build]),
-                    "new_build": build, "prev_dir": str(self.backup), "prev_build": self.current, "args": list(args)}
+            plan = {
+                "wait_pid": os.getpid(),
+                "install": str(self.install_dir),
+                "new_dir": str(self.staged_dir[build]),
+                "new_build": build,
+                "prev_dir": str(self.backup),
+                "prev_build": self.current,
+                "args": list(args),
+            }
             I.launch_apply(self.dirs, plan, Path(self.backup) / I.EXE, spawn_fn=self.spawn_fn)
-            _log("installing %s; restarting" % V.tag_of(build))
+            _log(f"installing {V.tag_of(build)}; restarting")
             return True
         except (OSError, KeyError, TypeError, ValueError) as e:
-            _log("cannot start the installer: %s" % e)
+            _log(f"cannot start the installer: {e}")
             with self._lock:
                 self.state.install_failed()
             return False
@@ -156,7 +169,7 @@ class Updater:
             return True
         except Exception as e:
             self.error = str(e) if isinstance(e, (UpdateError, I.InstallError)) else type(e).__name__
-            _log("check failed: %s" % self.error)
+            _log(f"check failed: {self.error}")
             with self._lock:
                 self.state.failed = True
             return False
@@ -191,7 +204,7 @@ class Updater:
         self.staged_dir[rel.build] = build_dir
         with self._lock:
             self.state.staged(rel.build)
-        _log("%s downloaded and verified" % rel.tag)
+        _log(f"{rel.tag} downloaded and verified")
 
     def _clean_updates(self, keep):
         for c in self.dirs.updates.iterdir():
@@ -201,6 +214,7 @@ class Updater:
 
 def _sha256(p):
     import hashlib
+
     h = hashlib.sha256()
     with open(p, "rb") as f:
         for b in iter(lambda: f.read(1 << 20), b""):
@@ -221,7 +235,7 @@ def boot(cfg_update=None, args=()):
         I.launch_apply(d, plan, Path(plan["prev_dir"]) / I.EXE)
         return True
     except Exception as e:
-        _log("boot record failed: %r" % (e,))
+        _log(f"boot record failed: {e!r}")
         return False
 
 
@@ -241,12 +255,12 @@ def clean_exit():
 
 
 class DirClient:
-
     def __init__(self, folder):
         self.folder = Path(folder)
 
     def latest(self):
         import json
+
         try:
             return parse_release(json.loads((self.folder / "release.json").read_text("utf-8")))
         except (OSError, ValueError):
@@ -257,6 +271,7 @@ class DirClient:
 
     def download(self, rel, dest, expect_sha):
         import shutil
+
         shutil.copyfile(self.folder / ASSET, dest)
         if os.path.getsize(dest) != rel.zip_size or _sha256(dest) != expect_sha:
             os.unlink(dest)
@@ -265,6 +280,7 @@ class DirClient:
 
 def selftest(folder):
     from types import SimpleNamespace
+
     up = Updater(SimpleNamespace(token=""), client=DirClient(folder))
     if not up.check_once():
         print("selftest: check failed: " + up.error, file=sys.stderr)

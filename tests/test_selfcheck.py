@@ -35,9 +35,17 @@ def drive(samples, **kw):
     fm = FakeMem()
     d = tempfile.mkdtemp()
     lines = []
-    sc = selfcheck.SelfCheck(fm, interval=2.0, log_path=os.path.join(d, "x.log"), data_dir=os.path.join(d, "data"),
-                             out=lines.append, cfg=Config(), time_fn=lambda: clk[0], wall_fn=lambda: 1.9e9 + clk[0])
-    for s in samples + [Sample(t=samples[-1].t + 1, overlay="lobby_task.ovl")]:
+    sc = selfcheck.SelfCheck(
+        fm,
+        interval=2.0,
+        log_path=os.path.join(d, "x.log"),
+        data_dir=os.path.join(d, "data"),
+        out=lines.append,
+        cfg=Config(),
+        time_fn=lambda: clk[0],
+        wall_fn=lambda: 1.9e9 + clk[0],
+    )
+    for s in [*samples, Sample(t=samples[-1].t + 1, overlay="lobby_task.ovl")]:
         SC.to_ram(fm.ram, s)
         clk[0] = s.t
         sc.step()
@@ -53,7 +61,7 @@ class SelfCheckTest(unittest.TestCase):
     def test_clean_run_logs_nothing(self):
         sc, lines, d = drive(self.samples)
         self.assertEqual([l for l in lines if "MISMATCH" in l], [], "\n".join(lines))
-        self.assertTrue(any("done" in l and "0 mismatching" in l or "none" in l for l in lines), lines)
+        self.assertTrue(any(("done" in l and "0 mismatching" in l) or "none" in l for l in lines), lines)
         self.assertTrue(os.path.exists(os.path.join(d, "x.log")))
 
     def test_injected_error_is_logged(self):
@@ -63,11 +71,15 @@ class SelfCheckTest(unittest.TestCase):
             if h.source == "h0" and not h.pre:
                 h.dmg += 7
             orig(q, h)
+
         with mock.patch.object(tracker.Tracker, "_add", staticmethod(bad)):
             sc, lines, d = drive(self.samples)
         bad_lines = [l for l in lines if "MISMATCH" in l]
         self.assertTrue(any("dmg.total" in l for l in bad_lines), lines[-5:])
-        self.assertEqual(len([l for l in bad_lines if "] MISMATCH dmg.total expected" in l]), len(set(l.split("expected=")[1] for l in bad_lines if "MISMATCH dmg.total " in l)))
+        self.assertEqual(
+            len([l for l in bad_lines if "] MISMATCH dmg.total expected" in l]),
+            len({l.split("expected=")[1] for l in bad_lines if "MISMATCH dmg.total " in l}),
+        )
         self.assertIn("dmg.total", open(os.path.join(d, "x.log")).read())
 
 

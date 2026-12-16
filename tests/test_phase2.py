@@ -2,13 +2,14 @@ import json
 import struct
 import unittest
 
-from mhfu_meter import addrs, analysis as A
+from mhfu_meter import addrs
+from mhfu_meter import analysis as A
 from mhfu_meter.config import Config
 from mhfu_meter.engine import Poller
-from mhfu_meter.model import Sample, MonsterS
+from mhfu_meter.model import MonsterS, Sample
 from mhfu_meter.tracker import Tracker, capture_info
-from tests.test_core import hunters, smp, PTR
-from tests.test_poller_ids import FakeMem, MGR, H0, H1
+from tests.test_core import PTR, hunters, smp
+from tests.test_poller_ids import H0, H1, MGR, FakeMem
 
 M = 0x090C7AE0
 M2 = 0x090D0000
@@ -139,18 +140,48 @@ class PollerParse(unittest.TestCase):
         self.assertIsNone(s.monsters[0].limp_r)
 
 
-def pm(hp=1000, owned=1, pend=None, st_pend=None, acc=(0, 0, 0, 0), status=None, flags=0, mode=0, parts=None,
-       broken=0, node=None, **kw):
-    m = MonsterS(ptr=PTR, species=8, hp=hp, max_hp=1000, defmult=0.95, pending=pend or [0] * 8,
-                 hit_flag=2 if pend and any(pend) else 0, acc=list(acc), node=node, status_flags=flags,
-                 owned=owned, st_pend=st_pend or [0] * 5, status=status or {}, part_mode=mode,
-                 parts=parts or [], broken=broken, **kw)
+def pm(
+    hp=1000,
+    owned=1,
+    pend=None,
+    st_pend=None,
+    acc=(0, 0, 0, 0),
+    status=None,
+    flags=0,
+    mode=0,
+    parts=None,
+    broken=0,
+    node=None,
+    **kw,
+):
+    m = MonsterS(
+        ptr=PTR,
+        species=8,
+        hp=hp,
+        max_hp=1000,
+        defmult=0.95,
+        pending=pend or [0] * 8,
+        hit_flag=2 if pend and any(pend) else 0,
+        acc=list(acc),
+        node=node,
+        status_flags=flags,
+        owned=owned,
+        st_pend=st_pend or [0] * 5,
+        status=status or {},
+        part_mode=mode,
+        parts=parts or [],
+        broken=broken,
+        **kw,
+    )
     return m
 
 
 def nd(hunter, ko=0, mot=10):
     from mhfu_meter.model import NodeS
-    return NodeS(owner_ptr=1, owner_class=0, owner_hunter_index=hunter, motion=mot, dtype=1, crit_bits=0, ko=ko, ptr=NODE)
+
+    return NodeS(
+        owner_ptr=1, owner_class=0, owner_hunter_index=hunter, motion=mot, dtype=1, crit_bits=0, ko=ko, ptr=NODE
+    )
 
 
 PEND = [100, 0, 0, 0, 0, 0, 0, 0]
@@ -165,27 +196,39 @@ def run(tr, seq):
 class Attribution(unittest.TestCase):
     def test_kov_and_st_single_hit(self):
         tr = Tracker(Config())
-        log = run(tr, [smp(1, [pm()]),
-                       smp(2, [pm(acc=(100, 0, 0, 0), pend=PEND, st_pend=[0, 0, 7, 0, 12], node=nd(0, ko=12))]),
-                       smp(2.03, [pm(hp=905, acc=(100, 0, 0, 0))])])
+        log = run(
+            tr,
+            [
+                smp(1, [pm()]),
+                smp(2, [pm(acc=(100, 0, 0, 0), pend=PEND, st_pend=[0, 0, 7, 0, 12], node=nd(0, ko=12))]),
+                smp(2.03, [pm(hp=905, acc=(100, 0, 0, 0))]),
+            ],
+        )
         h = log["hits"][0]
         self.assertEqual(h["kov"], 12)
         self.assertEqual(h["st"], {"poison": 7})
 
     def test_kov_zero_when_no_growth_and_pending_apply_not_double_counted(self):
         tr = Tracker(Config())
-        log = run(tr, [smp(1, [pm()]),
-                       smp(2, [pm(acc=(100, 0, 0, 0), pend=PEND, st_pend=[0, 0, 0, 0, 12], node=nd(0, ko=12))]),
-                       smp(2.004, [pm(acc=(100, 0, 0, 0), pend=PEND, st_pend=[0, 0, 0, 0, 12])]),
-                       smp(2.03, [pm(hp=905, acc=(100, 0, 0, 0))]),
-                       smp(3, [pm(hp=905, acc=(200, 0, 0, 0), pend=PEND, node=nd(0))])])
+        log = run(
+            tr,
+            [
+                smp(1, [pm()]),
+                smp(2, [pm(acc=(100, 0, 0, 0), pend=PEND, st_pend=[0, 0, 0, 0, 12], node=nd(0, ko=12))]),
+                smp(2.004, [pm(acc=(100, 0, 0, 0), pend=PEND, st_pend=[0, 0, 0, 0, 12])]),
+                smp(2.03, [pm(hp=905, acc=(100, 0, 0, 0))]),
+                smp(3, [pm(hp=905, acc=(200, 0, 0, 0), pend=PEND, node=nd(0))]),
+            ],
+        )
         self.assertEqual([h.get("kov") for h in log["hits"]], [12, 0])
         self.assertNotIn("st", log["hits"][1])
 
     def test_two_hunters_split_by_node_ko(self):
         tr = Tracker(Config())
-        log = run(tr, [smp(1, [pm()]),
-                       smp(2, [pm(acc=(50, 60, 0, 0), pend=PEND, st_pend=[0, 0, 0, 0, 10], node=nd(1, ko=6))])])
+        log = run(
+            tr,
+            [smp(1, [pm()]), smp(2, [pm(acc=(50, 60, 0, 0), pend=PEND, st_pend=[0, 0, 0, 0, 10], node=nd(1, ko=6))])],
+        )
         kov = {h["src"]: h["kov"] for h in log["hits"]}
         self.assertEqual(kov, {"h0": 0, "h1": 10})
 
@@ -195,8 +238,13 @@ class Attribution(unittest.TestCase):
 
     def test_remote_owned_has_no_kov(self):
         tr = Tracker(Config())
-        log = run(tr, [smp(1, [pm(owned=0)]),
-                       smp(2, [pm(owned=0, acc=(100, 0, 0, 0), pend=PEND, st_pend=[0, 0, 0, 0, 12], node=nd(0, ko=12))])])
+        log = run(
+            tr,
+            [
+                smp(1, [pm(owned=0)]),
+                smp(2, [pm(owned=0, acc=(100, 0, 0, 0), pend=PEND, st_pend=[0, 0, 0, 0, 12], node=nd(0, ko=12))]),
+            ],
+        )
         self.assertTrue(log["hits"])
         for h in log["hits"]:
             self.assertNotIn("kov", h)
@@ -227,28 +275,42 @@ class Events(unittest.TestCase):
         tr = Tracker(Config())
         pend1 = [0, 100, 0, 0, 0, 0, 0, 0]
         ps = parts8(part(1, 50, 0), part(1, 60, 0))
-        log = run(tr, [smp(1, [pm(mode=8, parts=ps)]),
-                       smp(2, [pm(mode=8, parts=ps, acc=(0, 100, 0, 0), pend=pend1)]),
-                       smp(2.03, [pm(hp=905, mode=8, parts=ps, acc=(0, 100, 0, 0))]),
-                       smp(3, [pm(hp=905, mode=8, acc=(0, 100, 0, 0), broken=2,
-                                  parts=parts8(part(1, 50, 0), part(1, 70, 1)))])])
+        log = run(
+            tr,
+            [
+                smp(1, [pm(mode=8, parts=ps)]),
+                smp(2, [pm(mode=8, parts=ps, acc=(0, 100, 0, 0), pend=pend1)]),
+                smp(2.03, [pm(hp=905, mode=8, parts=ps, acc=(0, 100, 0, 0))]),
+                smp(
+                    3, [pm(hp=905, mode=8, acc=(0, 100, 0, 0), broken=2, parts=parts8(part(1, 50, 0), part(1, 70, 1)))]
+                ),
+            ],
+        )
         m = log["monsters"][log["hits"][0]["m"]]
         self.assertEqual([e for e in m["events"] if e[1] == "break"], [[2.0, "break", 1, "h1"]])
         self.assertEqual({e["i"]: e["src"] for e in m["parts"]}[1], "h1")
-        self.assertEqual(A.breaks(log), [{"m": log["hits"][0]["m"], "monster": "Cephadrome", "part": 1, "t": 2.0, "src": "h1"}])
+        self.assertEqual(
+            A.breaks(log), [{"m": log["hits"][0]["m"], "monster": "Cephadrome", "part": 1, "t": 2.0, "src": "h1"}]
+        )
 
     def test_already_broken_at_start_no_event(self):
         tr = Tracker(Config())
-        log = run(tr, [smp(1, [pm(mode=8, broken=1, parts=parts8(part(1, 50, 2)))]),
-                       smp(2, [pm(mode=8, broken=1, parts=parts8(part(1, 40, 2)))])])
+        log = run(
+            tr,
+            [
+                smp(1, [pm(mode=8, broken=1, parts=parts8(part(1, 50, 2)))]),
+                smp(2, [pm(mode=8, broken=1, parts=parts8(part(1, 40, 2)))]),
+            ],
+        )
         m = next(iter(log["monsters"].values()))
         self.assertNotIn("events", m)
         self.assertTrue(m["parts"][0]["broken"] and m["parts"][0]["t"] is None)
 
     def test_flinch_mode(self):
         tr = Tracker(Config())
-        log = run(tr, [smp(1, [pm(mode=1, parts=parts8(part(1, 30, 0)))]),
-                       smp(2, [pm(mode=1, parts=parts8(part(1, 80, 1)))])])
+        log = run(
+            tr, [smp(1, [pm(mode=1, parts=parts8(part(1, 30, 0)))]), smp(2, [pm(mode=1, parts=parts8(part(1, 80, 1)))])]
+        )
         m = next(iter(log["monsters"].values()))
         self.assertEqual([(e["i"], e["count"], e["broken"], e["t"]) for e in m["parts"]], [(-1, 1, False, 1.0)])
         self.assertNotIn("events", m)
@@ -256,12 +318,17 @@ class Events(unittest.TestCase):
     def test_stun_and_poison_events_with_src(self):
         tr = Tracker(Config())
         st = dict(ST)
-        log = run(tr, [smp(1, [pm(status=st)]),
-                       smp(2, [pm(status=st, acc=(100, 0, 0, 0), pend=PEND, st_pend=[0, 0, 5, 0, 9], node=nd(0, ko=9))]),
-                       smp(2.03, [pm(hp=905, status=st, acc=(100, 0, 0, 0))]),
-                       smp(3, [pm(hp=905, status=st, flags=0x14, acc=(100, 0, 0, 0))]),
-                       smp(4, [pm(hp=905, status=st, flags=0x04, acc=(100, 0, 0, 0))]),
-                       smp(5, [pm(hp=905, status=st, flags=0x14, acc=(100, 0, 0, 0))])])
+        log = run(
+            tr,
+            [
+                smp(1, [pm(status=st)]),
+                smp(2, [pm(status=st, acc=(100, 0, 0, 0), pend=PEND, st_pend=[0, 0, 5, 0, 9], node=nd(0, ko=9))]),
+                smp(2.03, [pm(hp=905, status=st, acc=(100, 0, 0, 0))]),
+                smp(3, [pm(hp=905, status=st, flags=0x14, acc=(100, 0, 0, 0))]),
+                smp(4, [pm(hp=905, status=st, flags=0x04, acc=(100, 0, 0, 0))]),
+                smp(5, [pm(hp=905, status=st, flags=0x14, acc=(100, 0, 0, 0))]),
+            ],
+        )
         m = next(iter(log["monsters"].values()))
         ev = [(e[0], e[1], e[3]) for e in m["events"]]
         self.assertEqual(ev, [(2.0, "poison", "h0"), (2.0, "stun", "h0"), (4.0, "stun", None)])
@@ -312,26 +379,56 @@ class Capture(unittest.TestCase):
 
 
 def mlog(**mon):
-    base = {"name": "Rathalos", "species": 1, "large": True, "max_hp": 1000, "first_t": 1.0, "death_t": None,
-            "rage": [], "hp": []}
+    base = {
+        "name": "Rathalos",
+        "species": 1,
+        "large": True,
+        "max_hp": 1000,
+        "first_t": 1.0,
+        "death_t": None,
+        "rage": [],
+        "hp": [],
+    }
     base.update(mon)
     return {"v": 1, "hits": [], "monsters": {"A#1": base}, "hunters": {}, "taken": [], "faints": []}
 
 
 def hit(src, dmg=100, part=1, **kw):
-    d = {"t": 1.0, "src": src, "m": "A#1", "part": part, "raw": dmg, "dmg": dmg, "mot": 10, "dt": 1, "crit": 0,
-         "ko": 4, "pre": False, "syn": False, "est": False, "sec": 0, "hpb": 900}
+    d = {
+        "t": 1.0,
+        "src": src,
+        "m": "A#1",
+        "part": part,
+        "raw": dmg,
+        "dmg": dmg,
+        "mot": 10,
+        "dt": 1,
+        "crit": 0,
+        "ko": 4,
+        "pre": False,
+        "syn": False,
+        "est": False,
+        "sec": 0,
+        "hpb": 900,
+    }
     d.update(kw)
     return d
 
 
-LAB = {"h0": {"label": "Hunter", "local": True, "kind": "player", "weapon": None},
-       "h1": {"label": "Mel", "local": False, "kind": "player", "weapon": None}}
+LAB = {
+    "h0": {"label": "Hunter", "local": True, "kind": "player", "weapon": None},
+    "h1": {"label": "Mel", "local": False, "kind": "player", "weapon": None},
+}
 
 
 class AnalysisP2(unittest.TestCase):
     def test_statuses(self):
-        log = mlog(status={"ko": {"acc": 5, "thr": 80, "count": 2, "active": True}, "poison": {"acc": 0, "thr": 0, "count": 0, "active": False}})
+        log = mlog(
+            status={
+                "ko": {"acc": 5, "thr": 80, "count": 2, "active": True},
+                "poison": {"acc": 0, "thr": 0, "count": 0, "active": False},
+            }
+        )
         log["hits"] = [hit("h0", kov=9, st={"poison": 3}), hit("h0", st={"poison": 2, "s1": 1}), hit("h1")]
         r = A.statuses(log, "quest", LAB)
         self.assertEqual(r["monster"]["ko"], {"name": "Stun", "acc": 5, "thr": 80, "count": 2, "active": True})
@@ -351,8 +448,12 @@ class AnalysisP2(unittest.TestCase):
         self.assertEqual(A.parts(log, "quest")[0].keys() & {"broken", "dur"}, set())
 
     def test_parts_extended(self):
-        log = mlog(parts=[{"i": 1, "dur": 10, "max": 60, "count": 2, "broken": True, "t": 5.0, "src": "h0"},
-                          {"i": -1, "dur": 1, "max": 1, "count": 0, "broken": False, "t": None, "src": None}])
+        log = mlog(
+            parts=[
+                {"i": 1, "dur": 10, "max": 60, "count": 2, "broken": True, "t": 5.0, "src": "h0"},
+                {"i": -1, "dur": 1, "max": 1, "count": 0, "broken": False, "t": None, "src": None},
+            ]
+        )
         log["hits"] = [hit("h0", part=1), hit("h0", part=-1, dmg=5)]
         rows = {r["part"]: r for r in A.parts(log, "quest")}
         self.assertEqual((rows[1]["broken"], rows[1]["count"], rows[1]["dur"], rows[1]["max"]), (True, 2, 10, 60))
@@ -366,12 +467,21 @@ class AnalysisP2(unittest.TestCase):
         self.assertEqual(t, {"h0": 20, "h1": 3})
 
     def test_breaks_fallback_and_summary(self):
-        log = mlog(parts=[{"i": 2, "dur": 10, "max": 60, "count": 1, "broken": True, "t": 65.0, "src": "h1"}],
-                   events=[[70.0, "stun", None, "h0"]])
+        log = mlog(
+            parts=[{"i": 2, "dur": 10, "max": 60, "count": 1, "broken": True, "t": 65.0, "src": "h1"}],
+            events=[[70.0, "stun", None, "h0"]],
+        )
         log["hits"] = [hit("h0")]
         self.assertEqual(A.breaks(log)[0]["part"], 2)
-        txt = A.summary_text({"log": log, "sources": [{"id": "h0", "label": "Hunter", "local": True, "kind": "player"},
-                                                       {"id": "h1", "label": "Mel", "kind": "player"}]})
+        txt = A.summary_text(
+            {
+                "log": log,
+                "sources": [
+                    {"id": "h0", "label": "Hunter", "local": True, "kind": "player"},
+                    {"id": "h1", "label": "Mel", "kind": "player"},
+                ],
+            }
+        )
         self.assertIn("Breaks: Rathalos part 2 @ 1:05 (Mel)", txt)
         self.assertIn("Stuns: 1", txt)
         self.assertEqual(A.STATUS_NAMES["ko"], "Stun")

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import configparser
 import hashlib
 import json
@@ -19,9 +21,19 @@ ICON_FILE_INDEX = 5355
 CELL = 12
 EXPECTED_CELLS_SHA256 = "c89248f8969de6033e494d45252df7c0e2bed293a5455d774413e117d045c005"
 
-ICON_CELLS = {"gs": (0, 194), "sns": (12, 194), "lbg": (24, 194), "hammer": (36, 194),
-              "lance": (48, 194), "ls": (208, 226), "hh": (220, 226), "hbg": (232, 226),
-              "gl": (244, 226), "bow": (208, 242), "db": (220, 242)}
+ICON_CELLS = {
+    "gs": (0, 194),
+    "sns": (12, 194),
+    "lbg": (24, 194),
+    "hammer": (36, 194),
+    "lance": (48, 194),
+    "ls": (208, 226),
+    "hh": (220, 226),
+    "hbg": (232, 226),
+    "gl": (244, 226),
+    "bow": (208, 242),
+    "db": (220, 242),
+}
 
 PPSSPP_INI = "~/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"
 CONFIG_PATH = str(paths.config_file())
@@ -35,7 +47,8 @@ _DEC = bytes.fromhex(
     "bb8e9d7277f227c97f9eaa6a2f6cf948e7a00956b8bd2041cd9580d7230c42e5"
     "ae8b7dbc5439bf650188e07bb616184bcc225ab5ebfcf89b4ee6a8be67739794"
     "0062b4d221251182db9302847cd3b0a391a7f755707a08758a5379fb9f46f583"
-    "d80ee9ed12d1dff0372a44199a31cfa1afe33b1a4c78c260ee986b0d99eac5ac")
+    "d80ee9ed12d1dff0372a44199a31cfa1afe33b1a4c78c260ee986b0d99eac5ac"
+)
 
 
 class IconError(Exception):
@@ -61,7 +74,7 @@ def config_iso_path(cfg_path=None):
 
 
 def ppsspp_recent_iso(ini_path=None):
-    for ini in ([ini_path] if ini_path else paths.ppsspp_ini_candidates()):
+    for ini in [ini_path] if ini_path else paths.ppsspp_ini_candidates():
         try:
             cp = configparser.ConfigParser(strict=False, interpolation=None)
             cp.optionxform = str
@@ -103,7 +116,7 @@ def _find_in_dir(f, lba, size, name):
         if o + 34 > len(d):
             break
         ext, sz = struct.unpack_from("<I", d, o + 2)[0], struct.unpack_from("<I", d, o + 10)[0]
-        nm = d[o + 33:o + 33 + d[o + 32]].decode("ascii", "replace").split(";")[0].upper()
+        nm = d[o + 33 : o + 33 + d[o + 32]].decode("ascii", "replace").split(";")[0].upper()
         if nm == want:
             return ext, sz
         o += ln
@@ -144,7 +157,7 @@ def decrypt(buf: bytes, lba: int) -> bytes:
     b = bytes(buf).translate(_DEC)
     n = len(b) // 4
     words = array("I")
-    words.frombytes(b[:n * 4])
+    words.frombytes(b[: n * 4])
     if sys.byteorder != "little":
         words.byteswap()
     k0 = (lba >> 16) or 0x2345
@@ -155,7 +168,7 @@ def decrypt(buf: bytes, lba: int) -> bytes:
         words[i] ^= ((k0 << 16) + k1) & 0xFFFFFFFF
     if sys.byteorder != "little":
         words.byteswap()
-    return words.tobytes() + b[n * 4:]
+    return words.tobytes() + b[n * 4 :]
 
 
 def read_toc(f, base):
@@ -190,7 +203,7 @@ def unswizzle(data: bytes, width_bytes: int, height: int):
         band, bx = divmod(b, bw)
         base = b * 128
         for r in range(8):
-            rows[band * 8 + r][bx * 16:bx * 16 + 16] = data[base + r * 16:base + r * 16 + 16]
+            rows[band * 8 + r][bx * 16 : bx * 16 + 16] = data[base + r * 16 : base + r * 16 + 16]
     return rows[:height]
 
 
@@ -203,7 +216,7 @@ def parse_tmh_first(buf: bytes):
     size, _, _, has_clut, pbs, _, fmt, w, h = struct.unpack_from("<IIIIIIIHH", buf, o)
     if (w, h, fmt) != (256, 256, 5) or not has_clut:
         raise IconError(f"unexpected icon atlas layout {w}x{h} fmt {fmt}")
-    rows = unswizzle(buf[o + 0x20:o + 0x10 + pbs], w, h)
+    rows = unswizzle(buf[o + 0x20 : o + 0x10 + pbs], w, h)
     c = o + 0x10 + pbs
     cbs, _, cfmt, cnt = struct.unpack_from("<IIII", buf, c)
     if cfmt != 3 or cnt != 256:
@@ -223,7 +236,7 @@ def crop_cells(rows, pal, cells=None):
         x, y = cells[k]
         idx = bytearray()
         for r in range(CELL):
-            idx += rows[y + r][x:x + CELL]
+            idx += rows[y + r][x : x + CELL]
         if sum(1 for i in idx if pal[i][3]) < 20:
             raise IconError(f"icon cell {k!r} looks empty")
         out[k] = bytes(idx)
@@ -235,11 +248,12 @@ def _argb_surface(pixels, w, h):
     stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_ARGB32, w)
     data = bytearray(stride * h)
     n = 0
-    for (r, g, b, a) in pixels:
+    for r, g, b, a in pixels:
         y, x = divmod(n, w)
         n += 1
-        struct.pack_into("=I", data, y * stride + x * 4,
-                         (a << 24) | ((r * a // 255) << 16) | ((g * a // 255) << 8) | (b * a // 255))
+        struct.pack_into(
+            "=I", data, y * stride + x * 4, (a << 24) | ((r * a // 255) << 16) | ((g * a // 255) << 8) | (b * a // 255)
+        )
     return cairo.ImageSurface.create_for_data(data, cairo.FORMAT_ARGB32, w, h, stride)
 
 
@@ -272,9 +286,14 @@ def _extract_one(iso_path, cache_dir):
         surf.write_to_png(str(tmp))
         os.replace(tmp, cache_dir / (k + ".png"))
     st = os.stat(iso_path)
-    man = {"version": MANIFEST_VERSION, "source": iso_path, "iso_size": st.st_size,
-           "iso_mtime": int(st.st_mtime), "cells_sha256": digest,
-           "cells": {k: list(v) for k, v in ICON_CELLS.items()}}
+    man = {
+        "version": MANIFEST_VERSION,
+        "source": iso_path,
+        "iso_size": st.st_size,
+        "iso_mtime": int(st.st_mtime),
+        "cells_sha256": digest,
+        "cells": {k: list(v) for k, v in ICON_CELLS.items()},
+    }
     _atomic_write(cache_dir / "manifest.json", json.dumps(man, indent=1).encode())
 
 

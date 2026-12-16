@@ -11,7 +11,7 @@ from mhfu_meter.model import Sample
 from mhfu_meter.store import Store
 from mhfu_meter.tracker import Tracker
 from tests.capture_adapter import samples
-from tests.test_core import hunters, mon, smp, PTR, VT
+from tests.test_core import PTR, VT, hunters, mon, smp
 
 PEND = [100, 0, 0, 0, 0, 0, 0, 0]
 ENR = 0x20
@@ -32,11 +32,16 @@ def mk(hp=1000, flags=0, **kw):
 class Hits(unittest.TestCase):
     def two_hits(self):
         tr = Tracker(Config())
-        feed(tr, [smp(1, [mon()]),
-                  smp(2, [mon(acc=(100, 0, 0, 0), pend=PEND, section=4)]),
-                  smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0), section=4)]),
-                  smp(3, [mon(hp=905, acc=(200, 0, 0, 0), pend=PEND, section=4)]),
-                  smp(3.03, [mon(hp=810, acc=(200, 0, 0, 0), section=4)])])
+        feed(
+            tr,
+            [
+                smp(1, [mon()]),
+                smp(2, [mon(acc=(100, 0, 0, 0), pend=PEND, section=4)]),
+                smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0), section=4)]),
+                smp(3, [mon(hp=905, acc=(200, 0, 0, 0), pend=PEND, section=4)]),
+                smp(3.03, [mon(hp=810, acc=(200, 0, 0, 0), section=4)]),
+            ],
+        )
         return tr
 
     def test_hits_carry_sec_hpb(self):
@@ -61,8 +66,7 @@ class Hits(unittest.TestCase):
 
     def test_cache_reflects_rounding_mutation(self):
         tr = Tracker(Config())
-        feed(tr, [smp(1, [mon()]),
-                  smp(2, [mon(acc=(100, 0, 0, 0), pend=PEND)])])
+        feed(tr, [smp(1, [mon()]), smp(2, [mon(acc=(100, 0, 0, 0), pend=PEND)])])
         self.assertEqual(tr.snapshot()["log"]["hits"][0]["dmg"], 95)
         feed(tr, [smp(2.03, [mon(hp=904, acc=(100, 0, 0, 0))])])
         snap2 = tr.snapshot()
@@ -83,8 +87,8 @@ class Hits(unittest.TestCase):
 
     def test_snapshot_speed_3000_hits(self):
         tr = Tracker(Config())
-        hp = 10 ** 6
-        mm = lambda **k: mon(hp=hp, max_hp=10 ** 6, **k)
+        hp = 10**6
+        mm = lambda **k: mon(hp=hp, max_hp=10**6, **k)
         tr.feed(smp(1, [mm()]))
         acc, t = 0, 2.0
         for i in range(3000):
@@ -212,7 +216,7 @@ class Taken(unittest.TestCase):
         self.assertEqual(tr.q.faints[0]["index"], 0)
 
     def test_faint_log_capped_at_8(self):
-        hps = [100] + list(range(99, 80, -1)) + [0]
+        hps = [100, *list(range(99, 80, -1)), 0]
         tr = self.run_seq(hps)
         f = tr.snapshot()["log"]["faints"][0]
         self.assertEqual(len(f["log"]), 8)
@@ -244,16 +248,30 @@ class Drawn(unittest.TestCase):
 
     def test_none_when_never_read(self):
         tr = Tracker(Config())
-        feed(tr, [smp(1, [mon()]), smp(2, [mon(acc=(100, 0, 0, 0), pend=PEND)]),
-                  smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0))]), smp(3, [mon(hp=905, acc=(100, 0, 0, 0))])])
+        feed(
+            tr,
+            [
+                smp(1, [mon()]),
+                smp(2, [mon(acc=(100, 0, 0, 0), pend=PEND)]),
+                smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0))]),
+                smp(3, [mon(hp=905, acc=(100, 0, 0, 0))]),
+            ],
+        )
         self.assertIsNone(tr.snapshot()["log"]["hunters"]["0"]["drawn_s"])
 
 
 class Records(unittest.TestCase):
     def test_record_log_json_and_store(self):
         tr = Tracker(Config())
-        feed(tr, [smp(1, [mon()]), smp(2, [mon(acc=(100, 0, 0, 0), pend=PEND)]),
-                  smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0))]), smp(10, [mon(hp=905)], overlay="")])
+        feed(
+            tr,
+            [
+                smp(1, [mon()]),
+                smp(2, [mon(acc=(100, 0, 0, 0), pend=PEND)]),
+                smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0))]),
+                smp(10, [mon(hp=905)], overlay=""),
+            ],
+        )
         rec = tr.pop_finished()[0]
         self.assertEqual(rec["log"]["hits"][0]["dmg"], 95)
         d = tempfile.mkdtemp()

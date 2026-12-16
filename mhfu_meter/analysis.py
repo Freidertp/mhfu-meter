@@ -1,16 +1,20 @@
+from __future__ import annotations
 
 try:
     from .weapons import WEAPON_NAMES
 except Exception:
     WEAPON_NAMES = {}
-from .attacks import attack_name, is_known
 from . import ammo as _ammo
+from .attacks import attack_name, is_known
 
-STATUS_NAMES = {"poison": "Poison", "ko": "Stun", "s1": "Tranq", "s2": "Sleep",
-                "s4": "Paralysis"}
+STATUS_NAMES = {"poison": "Poison", "ko": "Stun", "s1": "Tranq", "s2": "Sleep", "s4": "Paralysis"}
 PHASE_LABELS = ("100-50%", "50-20%", "<20%")
-_NONPLAYER = {"poison": ("poison", "Poison"), "monster": ("monster", "Monsters"),
-              "other": ("other", "Other"), "remote": ("remote", "Others")}
+_NONPLAYER = {
+    "poison": ("poison", "Poison"),
+    "monster": ("monster", "Monsters"),
+    "other": ("other", "Other"),
+    "remote": ("remote", "Others"),
+}
 
 
 def outcome_word(rec) -> tuple:
@@ -138,9 +142,17 @@ def _convert_old(rec):
         nm = str(m.get("name") or "Monster")
         e = mons.get(nm)
         if e is None:
-            mons[nm] = {"name": nm, "species": m.get("species"), "large": bool(m.get("large")),
-                        "max_hp": _num(m.get("max_hp")), "first_t": None, "death_t": None,
-                        "dead": bool(m.get("dead")), "rage": [], "hp": []}
+            mons[nm] = {
+                "name": nm,
+                "species": m.get("species"),
+                "large": bool(m.get("large")),
+                "max_hp": _num(m.get("max_hp")),
+                "first_t": None,
+                "death_t": None,
+                "dead": bool(m.get("dead")),
+                "rage": [],
+                "hp": [],
+            }
         else:
             e["max_hp"] += _num(m.get("max_hp"))
             e["dead"] = e["dead"] and bool(m.get("dead"))
@@ -150,8 +162,13 @@ def _convert_old(rec):
         if isinstance(s, dict):
             i = _hidx(s.get("id"))
             if i is not None:
-                hunters[str(i)] = {"weapon": s.get("weapon"), "name": s.get("name"),
-                                   "local": bool(s.get("local")), "hp_max": None, "drawn_s": None}
+                hunters[str(i)] = {
+                    "weapon": s.get("weapon"),
+                    "name": s.get("name"),
+                    "local": bool(s.get("local")),
+                    "hp_max": None,
+                    "drawn_s": None,
+                }
     for h in _list(rec.get("hits")):
         if not isinstance(h, dict):
             continue
@@ -171,15 +188,28 @@ def _convert_old(rec):
                     m["first_t"] = t
                 m["last_t"] = t
         src = h.get("source")
-        out["hits"].append({"t": t, "src": src if isinstance(src, str) else "other", "m": name,
-                            "part": h.get("part"), "raw": _num(h.get("raw")), "dmg": dmg,
-                            "mot": int(_num(h.get("motion"))), "dt": int(_num(h.get("dtype"))),
-                            "crit": int(_num(h.get("crit"))), "ko": _num(h.get("ko")), "pre": pre,
-                            "syn": bool(h.get("synced")), "est": bool(h.get("est")), "sec": 0, "hpb": hpb})
+        out["hits"].append(
+            {
+                "t": t,
+                "src": src if isinstance(src, str) else "other",
+                "m": name,
+                "part": h.get("part"),
+                "raw": _num(h.get("raw")),
+                "dmg": dmg,
+                "mot": int(_num(h.get("motion"))),
+                "dt": int(_num(h.get("dtype"))),
+                "crit": int(_num(h.get("crit"))),
+                "ko": _num(h.get("ko")),
+                "pre": pre,
+                "syn": bool(h.get("synced")),
+                "est": bool(h.get("est")),
+                "sec": 0,
+                "hpb": hpb,
+            }
+        )
         i = _hidx(src)
         if i is not None and str(i) not in hunters:
-            hunters[str(i)] = {"weapon": h.get("weapon"), "name": None, "local": False,
-                               "hp_max": None, "drawn_s": None}
+            hunters[str(i)] = {"weapon": h.get("weapon"), "name": None, "local": False, "hp_max": None, "drawn_s": None}
     for m in mons.values():
         if m["dead"] and m.get("last_t") is not None:
             m["death_t"] = m["last_t"]
@@ -205,17 +235,27 @@ def labels_of(obj) -> dict:
         if not w:
             i = _hidx(sid)
             w = _dict(hunters.get(str(i))).get("weapon") if i is not None else None
-        out[sid] = {"label": "Felyne" if s.get("label") == "Comrade" else s.get("label") or _lab({}, sid)[1], "local": bool(s.get("local")),
-                    "kind": s.get("kind") or _lab({}, sid)[0], "weapon": w or None, "name": s.get("name")}
+        out[sid] = {
+            "label": "Felyne" if s.get("label") == "Comrade" else s.get("label") or _lab({}, sid)[1],
+            "local": bool(s.get("local")),
+            "kind": s.get("kind") or _lab({}, sid)[0],
+            "weapon": w or None,
+            "name": s.get("name"),
+        }
     for k, hv in hunters.items():
         if not str(k).isdigit() or not isinstance(hv, dict):
             continue
-        sid = "h%s" % int(k)
+        sid = f"h{int(k)}"
         if sid in out:
             continue
         fel = bool(hv.get("felyne"))
-        out[sid] = {"label": (hv.get("name") or "Felyne") if fel else hv.get("name") or "P%d" % (int(k) + 1), "local": bool(hv.get("local")),
-                    "kind": "comrade" if fel else "player", "weapon": hv.get("weapon") or None, "name": hv.get("name")}
+        out[sid] = {
+            "label": (hv.get("name") or "Felyne") if fel else hv.get("name") or "P%d" % (int(k) + 1),
+            "local": bool(hv.get("local")),
+            "kind": "comrade" if fel else "player",
+            "weapon": hv.get("weapon") or None,
+            "name": hv.get("name"),
+        }
     return out
 
 
@@ -242,7 +282,7 @@ def segments(log) -> list:
         out.append({"id": "m:" + k, "label": nm})
         for ph in (0, 1, 2):
             if ph in has[k]:
-                out.append({"id": "p:%s:%d" % (k, ph), "label": "%s %s" % (nm, PHASE_LABELS[ph])})
+                out.append({"id": "p:%s:%d" % (k, ph), "label": f"{nm} {PHASE_LABELS[ph]}"})
     return out
 
 
@@ -326,8 +366,19 @@ def _agg(hits):
         src = h.get("src")
         a = agg.get(src)
         if a is None:
-            a = agg[src] = {"damage": 0, "live": 0, "hits": 0, "max": 0, "min": None, "ad": 0, "an": 0,
-                            "crits": 0, "negs": 0, "ko": 0, "est": 0}
+            a = agg[src] = {
+                "damage": 0,
+                "live": 0,
+                "hits": 0,
+                "max": 0,
+                "min": None,
+                "ad": 0,
+                "an": 0,
+                "crits": 0,
+                "negs": 0,
+                "ko": 0,
+                "est": 0,
+            }
         d = _num(h.get("dmg"))
         a["damage"] += d
         if not h.get("pre"):
@@ -368,26 +419,45 @@ def damage_table(log, seg_id, labels) -> dict:
             continue
         k, label, local, weapon = _lab(labels, src)
         n = a["hits"]
-        rows.append({"id": src, "label": label, "local": local, "kind": k, "weapon": weapon,
-                     "damage": _rnd(a["damage"]), "pct": _pct(a["damage"], total),
-                     "dps": round(a["live"] / max(combat, 1.0), 2) if combat > 0 else 0.0,
-                     "hits": n, "max_hit": _rnd(a["max"]), "min_hit": _rnd(a["min"] or 0),
-                     "avg_hit": round(a["ad"] / a["an"], 1) if a["an"] else 0.0,
-                     "crit_pct": _pct(a["crits"], n), "neg_pct": _pct(a["negs"], n),
-                     "ko": _rnd(a["ko"]), "est": a["est"] > 0})
+        rows.append(
+            {
+                "id": src,
+                "label": label,
+                "local": local,
+                "kind": k,
+                "weapon": weapon,
+                "damage": _rnd(a["damage"]),
+                "pct": _pct(a["damage"], total),
+                "dps": round(a["live"] / max(combat, 1.0), 2) if combat > 0 else 0.0,
+                "hits": n,
+                "max_hit": _rnd(a["max"]),
+                "min_hit": _rnd(a["min"] or 0),
+                "avg_hit": round(a["ad"] / a["an"], 1) if a["an"] else 0.0,
+                "crit_pct": _pct(a["crits"], n),
+                "neg_pct": _pct(a["negs"], n),
+                "ko": _rnd(a["ko"]),
+                "est": a["est"] > 0,
+            }
+        )
     rows.sort(key=lambda r: -r["damage"])
     for i, r in enumerate(rows):
         r["rank"] = i + 1
     live = sum(a["live"] for a in agg.values())
-    return {"rows": rows,
-            "total": {"damage": _rnd(total), "dps": round(live / max(combat, 1.0), 2) if combat > 0 else 0.0,
-                      "hits": sum(a["hits"] for a in agg.values())},
-            "combat_s": round(combat, 1)}
+    return {
+        "rows": rows,
+        "total": {
+            "damage": _rnd(total),
+            "dps": round(live / max(combat, 1.0), 2) if combat > 0 else 0.0,
+            "hits": sum(a["hits"] for a in agg.values()),
+        },
+        "combat_s": round(combat, 1),
+    }
 
 
 def _gunner_ammo(log, hits, src, weapon) -> bool:
-    return weapon in ("hbg", "lbg") and any(h.get("src") == src and h.get("ammo") is not None and not h.get("pre")
-                                            for h in hits)
+    return weapon in ("hbg", "lbg") and any(
+        h.get("src") == src and h.get("ammo") is not None and not h.get("pre") for h in hits
+    )
 
 
 def seg_shots(log, seg_id, hits=None) -> list:
@@ -420,8 +490,21 @@ def _attacks_by_ammo(log, seg_id, src, hits, weapon) -> list:
             continue
         g = groups.get(a)
         if g is None:
-            g = groups[a] = {"ammo": a, "hits": 0, "damage": 0, "min": None, "max": 0, "crits": 0, "negs": 0,
-                             "ko": 0, "est": False, "st": {}, "asleep": 0, "para": 0, "shots": 0}
+            g = groups[a] = {
+                "ammo": a,
+                "hits": 0,
+                "damage": 0,
+                "min": None,
+                "max": 0,
+                "crits": 0,
+                "negs": 0,
+                "ko": 0,
+                "est": False,
+                "st": {},
+                "asleep": 0,
+                "para": 0,
+                "shots": 0,
+            }
         g["hits"] += 1
         g["damage"] += d
         g["min"] = d if g["min"] is None else min(g["min"], d)
@@ -445,8 +528,21 @@ def _attacks_by_ammo(log, seg_id, src, hits, weapon) -> list:
         a = x["ammo"]
         g = groups.get(a)
         if g is None:
-            g = groups[a] = {"ammo": a, "hits": 0, "damage": 0, "min": None, "max": 0, "crits": 0, "negs": 0,
-                             "ko": 0, "est": False, "st": {}, "asleep": 0, "para": 0, "shots": 0}
+            g = groups[a] = {
+                "ammo": a,
+                "hits": 0,
+                "damage": 0,
+                "min": None,
+                "max": 0,
+                "crits": 0,
+                "negs": 0,
+                "ko": 0,
+                "est": False,
+                "st": {},
+                "asleep": 0,
+                "para": 0,
+                "shots": 0,
+            }
         g["shots"] += 1
         for k, v in _dict(x.get("st")).items():
             g["st"][k] = g["st"].get(k, 0) + _num(v)
@@ -454,14 +550,33 @@ def _attacks_by_ammo(log, seg_id, src, hits, weapon) -> list:
     for g in groups.values():
         n = g["hits"]
         a = g["ammo"]
-        rows.append({"key": "a:%d" % a, "ammo": a, "name": _ammo.name(a), "short": _ammo.short(a), "mot": None,
-                     "mots": [], "dt": None, "known": True, "weapon": weapon, "hits": n,
-                     "damage": _rnd(g["damage"]), "pct": _pct(g["damage"], total),
-                     "min": _rnd(g["min"] or 0), "max": _rnd(g["max"]),
-                     "avg": round(g["damage"] / n, 1) if n else None,
-                     "crit_pct": _pct(g["crits"], n), "neg_pct": _pct(g["negs"], n), "ko": _rnd(g["ko"]),
-                     "est": g["est"], "status": {k: _rnd(v) for k, v in g["st"].items() if v},
-                     "asleep_hits": g["asleep"], "para_hits": g["para"], "shots": g["shots"] + n})
+        rows.append(
+            {
+                "key": "a:%d" % a,
+                "ammo": a,
+                "name": _ammo.name(a),
+                "short": _ammo.short(a),
+                "mot": None,
+                "mots": [],
+                "dt": None,
+                "known": True,
+                "weapon": weapon,
+                "hits": n,
+                "damage": _rnd(g["damage"]),
+                "pct": _pct(g["damage"], total),
+                "min": _rnd(g["min"] or 0),
+                "max": _rnd(g["max"]),
+                "avg": round(g["damage"] / n, 1) if n else None,
+                "crit_pct": _pct(g["crits"], n),
+                "neg_pct": _pct(g["negs"], n),
+                "ko": _rnd(g["ko"]),
+                "est": g["est"],
+                "status": {k: _rnd(v) for k, v in g["st"].items() if v},
+                "asleep_hits": g["asleep"],
+                "para_hits": g["para"],
+                "shots": g["shots"] + n,
+            }
+        )
     rows.extend(_attacks_plain(other, weapon, total))
     rows.sort(key=lambda r: -r["damage"])
     return rows
@@ -506,9 +621,21 @@ def _attacks_plain(hits, weapon, total, felyne=False) -> list:
             key = "n:" + name if known else "u:%d" % mot
         g = groups.get(key)
         if g is None:
-            g = groups[key] = {"key": key, "mots": {}, "dt": dt, "name": name, "known": known, "hits": 0,
-                               "damage": 0, "min": None, "max": 0, "crits": 0, "negs": 0, "ko": 0,
-                               "est": key == "sync"}
+            g = groups[key] = {
+                "key": key,
+                "mots": {},
+                "dt": dt,
+                "name": name,
+                "known": known,
+                "hits": 0,
+                "damage": 0,
+                "min": None,
+                "max": 0,
+                "crits": 0,
+                "negs": 0,
+                "ko": 0,
+                "est": key == "sync",
+            }
         if mot is not None:
             g["mots"][mot] = g["mots"].get(mot, 0) + 1
         g["damage"] += d
@@ -534,12 +661,28 @@ def _attacks_plain(hits, weapon, total, felyne=False) -> list:
         mots = g["mots"]
         top = max(mots, key=lambda m: (mots[m], -m)) if mots else None
         name = g["name"] or {"pre": "Before meter started", "sync": "Estimated (partner's console)"}[g["key"]]
-        rows.append({"key": g["key"], "mot": top, "mots": sorted(mots), "dt": g["dt"], "name": name,
-                     "known": g["known"], "weapon": weapon, "hits": n, "damage": _rnd(g["damage"]),
-                     "pct": _pct(g["damage"], total), "min": _rnd(g["min"] or 0), "max": _rnd(g["max"]),
-                     "avg": round(g["damage"] / n, 1) if n else 0.0, "crit_pct": _pct(g["crits"], n),
-                     "neg_pct": _pct(g["negs"], n), "ko": _rnd(g["ko"]), "est": g["est"],
-                     "dot": bool(g.get("dot"))})
+        rows.append(
+            {
+                "key": g["key"],
+                "mot": top,
+                "mots": sorted(mots),
+                "dt": g["dt"],
+                "name": name,
+                "known": g["known"],
+                "weapon": weapon,
+                "hits": n,
+                "damage": _rnd(g["damage"]),
+                "pct": _pct(g["damage"], total),
+                "min": _rnd(g["min"] or 0),
+                "max": _rnd(g["max"]),
+                "avg": round(g["damage"] / n, 1) if n else 0.0,
+                "crit_pct": _pct(g["crits"], n),
+                "neg_pct": _pct(g["negs"], n),
+                "ko": _rnd(g["ko"]),
+                "est": g["est"],
+                "dot": bool(g.get("dot")),
+            }
+        )
     rows.sort(key=lambda r: -r["damage"])
     return rows
 
@@ -571,11 +714,19 @@ def parts(log, seg_id, src=None) -> list:
             continue
         sp = m.get("species")
         part = h.get("part")
-        key = "%s:%s" % (sp, part)
+        key = f"{sp}:{part}"
         g = groups.get(key)
         if g is None:
-            g = groups[key] = {"key": key, "species": sp, "monster": species_name.get(sp, "Monster"),
-                               "part": part, "damage": 0, "hits": 0, "ad": 0, "an": 0}
+            g = groups[key] = {
+                "key": key,
+                "species": sp,
+                "monster": species_name.get(sp, "Monster"),
+                "part": part,
+                "damage": 0,
+                "hits": 0,
+                "ad": 0,
+                "an": 0,
+            }
         d = _num(h.get("dmg"))
         g["damage"] += d
         total += d
@@ -584,9 +735,20 @@ def parts(log, seg_id, src=None) -> list:
             if not h.get("syn"):
                 g["ad"] += d
                 g["an"] += 1
-    rows = [{"key": g["key"], "species": g["species"], "monster": g["monster"], "part": g["part"],
-             "damage": _rnd(g["damage"]), "pct": _pct(g["damage"], total), "hits": g["hits"],
-             "avg": round(g["ad"] / g["an"], 1) if g["an"] else 0.0} for g in groups.values() if g["damage"] > 0]
+    rows = [
+        {
+            "key": g["key"],
+            "species": g["species"],
+            "monster": g["monster"],
+            "part": g["part"],
+            "damage": _rnd(g["damage"]),
+            "pct": _pct(g["damage"], total),
+            "hits": g["hits"],
+            "avg": round(g["ad"] / g["an"], 1) if g["an"] else 0.0,
+        }
+        for g in groups.values()
+        if g["damage"] > 0
+    ]
     for r in rows:
         e = _part_entry(mons, r["species"], r["part"])
         if e is not None:
@@ -629,9 +791,13 @@ def _seg_monster(log, seg_id):
     return None, None
 
 
-STATUS_BAR_SLOTS = (("ko", "Stun", "STUNNED", "stun"), ("s1", "Tranq", "TRANQUILIZED", "s1"),
-                    ("s2", "Sleep", "ASLEEP", "s2"), ("poison", "Poison", "POISONED", "poison"),
-                    ("s4", "Paralysis", "PARALYZED", "s4"))
+STATUS_BAR_SLOTS = (
+    ("ko", "Stun", "STUNNED", "stun"),
+    ("s1", "Tranq", "TRANQUILIZED", "s1"),
+    ("s2", "Sleep", "ASLEEP", "s2"),
+    ("poison", "Poison", "POISONED", "poison"),
+    ("s4", "Paralysis", "PARALYZED", "s4"),
+)
 
 
 def status_bars(mon_log, now_t, window=4.0) -> list:
@@ -659,8 +825,17 @@ def status_bars(mon_log, now_t, window=4.0) -> list:
             acc = min(acc, thr)
         if acc <= 0 and not trig:
             continue
-        out.append({"slot": slot, "name": name, "word": word, "acc": acc, "thr": thr,
-                    "frac": 1.0 if trig else max(0.0, min(1.0, acc / thr)), "triggered": trig})
+        out.append(
+            {
+                "slot": slot,
+                "name": name,
+                "word": word,
+                "acc": acc,
+                "thr": thr,
+                "frac": 1.0 if trig else max(0.0, min(1.0, acc / thr)),
+                "triggered": trig,
+            }
+        )
     return out
 
 
@@ -672,9 +847,13 @@ def statuses(log, seg_id, labels) -> dict:
         if isinstance(v, dict):
             acc, thr = _num(v.get("acc")), _num(v.get("thr"))
             tranq = slot == "s1"
-            mon[slot] = {"name": STATUS_NAMES.get(slot, str(slot)), "acc": min(acc, thr) if tranq and thr > 0 else acc,
-                         "thr": thr, "count": int(_num(v.get("count"))),
-                         "active": bool(v.get("active"))}
+            mon[slot] = {
+                "name": STATUS_NAMES.get(slot, str(slot)),
+                "acc": min(acc, thr) if tranq and thr > 0 else acc,
+                "thr": thr,
+                "count": int(_num(v.get("count"))),
+                "active": bool(v.get("active")),
+            }
     agg = {}
     for h in seg_hits(log, seg_id):
         if h.get("pre"):
@@ -703,10 +882,22 @@ def breaks(log) -> list:
                 seen.add((k, e[2]))
                 out.append({"m": k, "monster": m.get("name") or "Monster", "part": e[2], "t": e[0], "src": e[3]})
         for p in _list(m.get("parts")):
-            if isinstance(p, dict) and p.get("broken") and isinstance(p.get("i"), int) and p["i"] >= 0 \
-                    and (k, p["i"]) not in seen:
-                out.append({"m": k, "monster": m.get("name") or "Monster", "part": p["i"], "t": p.get("t"),
-                            "src": p.get("src")})
+            if (
+                isinstance(p, dict)
+                and p.get("broken")
+                and isinstance(p.get("i"), int)
+                and p["i"] >= 0
+                and (k, p["i"]) not in seen
+            ):
+                out.append(
+                    {
+                        "m": k,
+                        "monster": m.get("name") or "Monster",
+                        "part": p["i"],
+                        "t": p.get("t"),
+                        "src": p.get("src"),
+                    }
+                )
     out.sort(key=lambda r: (r["t"] is None, _num(r["t"])))
     return out
 
@@ -737,8 +928,17 @@ def _taken_rows(log, seg_id, labels):
         if r is None:
             sid = "h%d" % i
             _, label, local, _w = _lab(labels, sid)
-            r = rows[i] = {"id": sid, "label": label, "local": local, "taken": 0, "dtps": 0.0, "hits": 0,
-                           "max_hit": 0, "heal": 0, "faints": 0}
+            r = rows[i] = {
+                "id": sid,
+                "label": label,
+                "local": local,
+                "taken": 0,
+                "dtps": 0.0,
+                "hits": 0,
+                "max_hit": 0,
+                "heal": 0,
+                "faints": 0,
+            }
         return r
 
     for k in _dict(log.get("hunters")):
@@ -796,8 +996,18 @@ def carts(log, labels) -> list:
         i = f.get("index")
         sid = "h%d" % i if isinstance(i, int) else None
         _, label, local, _w = _lab(labels, sid) if sid else (None, "?", False, None)
-        out.append({"t": _num(f.get("t")), "index": i, "id": sid, "label": label, "local": local,
-                    "m": f.get("m"), "monster": names.get(f.get("m")), "log": _list(f.get("log"))})
+        out.append(
+            {
+                "t": _num(f.get("t")),
+                "index": i,
+                "id": sid,
+                "label": label,
+                "local": local,
+                "m": f.get("m"),
+                "monster": names.get(f.get("m")),
+                "log": _list(f.get("log")),
+            }
+        )
     return out
 
 
@@ -819,9 +1029,13 @@ def rage_stats(log, key) -> dict:
         durs.append(max(0.0, _num(b) - a))
     span = max(0.0, end - start)
     up = sum(durs)
-    return {"uptime_pct": round(min(100.0, 100.0 * up / span), 1) if span > 0 else 0.0, "count": len(durs),
-            "durations": [round(d, 1) for d in durs], "mean_s": round(up / len(durs), 1) if durs else 0.0,
-            "enraged_now": now}
+    return {
+        "uptime_pct": round(min(100.0, 100.0 * up / span), 1) if span > 0 else 0.0,
+        "count": len(durs),
+        "durations": [round(d, 1) for d in durs],
+        "mean_s": round(up / len(durs), 1) if durs else 0.0,
+        "enraged_now": now,
+    }
 
 
 def first_hit(log, key=None):
@@ -873,10 +1087,18 @@ def activity(log, seg_id, labels) -> list:
                 act += min(5.0, t - ts[j - 1])
         _, label, local, _w = _lab(labels, s)
         drawn = _dict(hunters.get(str(_hidx(s)))).get("drawn_s")
-        rows.append({"id": s, "label": label, "local": local, "active_s": round(act, 1),
-                     "active_pct": round(min(100.0, 100.0 * act / combat), 1) if combat > 0 else 0.0,
-                     "drawn_pct": (round(min(100.0, 100.0 * _num(drawn) / combat), 1) if combat > 0 else 0.0)
-                     if drawn is not None else None})
+        rows.append(
+            {
+                "id": s,
+                "label": label,
+                "local": local,
+                "active_s": round(act, 1),
+                "active_pct": round(min(100.0, 100.0 * act / combat), 1) if combat > 0 else 0.0,
+                "drawn_pct": (round(min(100.0, 100.0 * _num(drawn) / combat), 1) if combat > 0 else 0.0)
+                if drawn is not None
+                else None,
+            }
+        )
     return rows
 
 
@@ -934,9 +1156,15 @@ def timeline(log, key, labels) -> dict:
         if isinstance(iv, (list, tuple)) and iv:
             b = iv[1] if len(iv) > 1 and iv[1] is not None else t1
             rage.append([_num(iv[0]), _num(b)])
-    return {"t0": t0, "t1": t1, "hp": hp, "rage": rage,
-            "faints": [_num(f.get("t")) for f in _list(log.get("faints")) if isinstance(f, dict)],
-            "death_t": death, "cum": cum}
+    return {
+        "t0": t0,
+        "t1": t1,
+        "hp": hp,
+        "rage": rage,
+        "faints": [_num(f.get("t")) for f in _list(log.get("faints")) if isinstance(f, dict)],
+        "death_t": death,
+        "cum": cum,
+    }
 
 
 def compare(log, seg_id, a, b, labels) -> list:
@@ -952,10 +1180,18 @@ def compare(log, seg_id, a, b, labels) -> list:
 
     def vals(s):
         x = agg.get(s, z)
-        return [x["damage"], round(x["live"] / max(combat, 1.0), 2) if combat > 0 else 0.0, x["hits"],
-                round(x["ad"] / x["an"], 1) if x["an"] else 0.0, x["max"], _pct(x["crits"], x["hits"]),
-                x["ko"], _dict(tk.get(s)).get("taken", 0), _dict(tk.get(s)).get("faints", 0),
-                _dict(act.get(s)).get("active_pct", 0.0)]
+        return [
+            x["damage"],
+            round(x["live"] / max(combat, 1.0), 2) if combat > 0 else 0.0,
+            x["hits"],
+            round(x["ad"] / x["an"], 1) if x["an"] else 0.0,
+            x["max"],
+            _pct(x["crits"], x["hits"]),
+            x["ko"],
+            _dict(tk.get(s)).get("taken", 0),
+            _dict(tk.get(s)).get("faints", 0),
+            _dict(act.get(s)).get("active_pct", 0.0),
+        ]
 
     va, vb = vals(a), vals(b)
     names = ("Damage", "DPS", "Hits", "Avg hit", "Max hit", "Crit %", "Stun", "Taken", "Carts", "Active %")
@@ -991,8 +1227,15 @@ def session_table(records, labels_fn=labels_of) -> dict:
             ident = _dict(labels.get(src)).get("name") or label
             p = people.get(ident)
             if p is None:
-                p = people[ident] = {"label": ident, "local": False, "damage": 0, "live": 0, "combat": 0.0,
-                                     "quests": 0, "carts": 0}
+                p = people[ident] = {
+                    "label": ident,
+                    "local": False,
+                    "damage": 0,
+                    "live": 0,
+                    "combat": 0.0,
+                    "quests": 0,
+                    "carts": 0,
+                }
             p["local"] = p["local"] or local
             p["damage"] += a["damage"]
             p["live"] += a["live"]
@@ -1004,10 +1247,17 @@ def session_table(records, labels_fn=labels_of) -> dict:
             total += a["damage"]
     rows = []
     for p in people.values():
-        rows.append({"label": p["label"], "local": p["local"], "damage": _rnd(p["damage"]),
-                     "pct": _pct(p["damage"], total),
-                     "dps": round(p["live"] / max(p["combat"], 1.0), 2) if p["combat"] > 0 else 0.0,
-                     "quests": p["quests"], "carts": p["carts"]})
+        rows.append(
+            {
+                "label": p["label"],
+                "local": p["local"],
+                "damage": _rnd(p["damage"]),
+                "pct": _pct(p["damage"], total),
+                "dps": round(p["live"] / max(p["combat"], 1.0), 2) if p["combat"] > 0 else 0.0,
+                "quests": p["quests"],
+                "carts": p["carts"],
+            }
+        )
     rows.sort(key=lambda r: -r["damage"])
     return {"rows": rows, "quests": n, "total": _rnd(total)}
 
@@ -1037,15 +1287,26 @@ def species_runs(history, species) -> list:
     out = []
     for r in runs:
         me = _my(r.get("players")) or {}
-        out.append({"id": r.get("id"), "started": r.get("started"), "duration_s": _num(r.get("duration_s")),
-                    "outcome": r.get("outcome"), "my_dps": _num(me.get("dps")), "my_pct": _num(me.get("pct")),
-                    "carts": int(_num(r.get("carts")))})
+        out.append(
+            {
+                "id": r.get("id"),
+                "started": r.get("started"),
+                "duration_s": _num(r.get("duration_s")),
+                "outcome": r.get("outcome"),
+                "my_dps": _num(me.get("dps")),
+                "my_pct": _num(me.get("pct")),
+                "carts": int(_num(r.get("carts"))),
+            }
+        )
     return out
 
 
 def best_delta(elapsed_s, history, species):
-    clears = [_num(r.get("duration_s")) for r in _runs_for(history, species)
-              if r.get("outcome") == "clear" and _num(r.get("duration_s")) > 0]
+    clears = [
+        _num(r.get("duration_s"))
+        for r in _runs_for(history, species)
+        if r.get("outcome") == "clear" and _num(r.get("duration_s")) > 0
+    ]
     if not clears:
         return None
     best = min(clears)
@@ -1062,15 +1323,15 @@ def fmt_num(n, style="full") -> str:
     neg = v < 0
     v = abs(v)
     if style != "short":
-        s = "{:,}".format(int(round(v)))
+        s = f"{round(v):,}"
     elif v < 999.5:
-        s = str(int(round(v)))
+        s = str(round(v))
     elif v < 999500:
         k = v / 1000.0
-        s = "%dk" % round(k) if k >= 9.95 else ("%.1fk" % k).replace(".0k", "k")
+        s = "%dk" % round(k) if k >= 9.95 else (f"{k:.1f}k").replace(".0k", "k")
     else:
         m = v / 1e6
-        s = "%dM" % round(m) if m >= 9.95 else ("%.1fM" % m).replace(".0M", "M")
+        s = "%dM" % round(m) if m >= 9.95 else (f"{m:.1f}M").replace(".0M", "M")
     return "-" + s if neg and s != "0" else s
 
 
@@ -1087,7 +1348,7 @@ def _wname(w):
 
 def _who(r):
     w = _wname(r.get("weapon"))
-    return "%s [%s]" % (r["label"], w) if w else str(r["label"])
+    return "{} [{}]".format(r["label"], w) if w else str(r["label"])
 
 
 def summary_text(obj, seg_id="quest", mode="damage") -> str:
@@ -1121,10 +1382,10 @@ def _summary(obj, seg_id, mode):
     if dur is None:
         dur = seg_window(log, "quest")[1]
     nc = int(_num(obj.get("carts") if "carts" in obj else q.get("carts")))
-    head = "MHFU %s" % title
+    head = f"MHFU {title}"
     if outcome:
         head += " (%s)" % ("captured" if (obj.get("captured") or q.get("captured")) and outcome == "clear" else outcome)
-    head += " %s" % _mmss(dur)
+    head += f" {_mmss(dur)}"
     if nc:
         head += ", %d cart%s" % (nc, "" if nc == 1 else "s")
     lines = [head]
@@ -1132,8 +1393,9 @@ def _summary(obj, seg_id, mode):
     if qt is None and seg_id == "quest" and obj.get("search_s") is not None:
         qt = {"search_s": _num(obj.get("search_s")), "fight_s": _num(obj.get("combat_s"))}
     if qt:
-        lines.append("Search %s, fight %s" % (_mmss(qt["search_s"]), _mmss(qt["fight_s"])))
+        lines.append("Search {}, fight {}".format(_mmss(qt["search_s"]), _mmss(qt["fight_s"])))
     from .kitchen import meal_line
+
     ml = meal_line(obj.get("meal"))
     if ml:
         lines.append(ml)
@@ -1155,31 +1417,55 @@ def _summary(obj, seg_id, mode):
             lines.append("%d. %s part %s %s (%.1f%%)" % (i, r["monster"], r["part"], fmt_num(r["damage"]), r["pct"]))
     elif mode.startswith("attacks:"):
         src = mode[8:]
-        lines.append("%s attacks" % _lab(labels, src)[1])
+        lines.append(f"{_lab(labels, src)[1]} attacks")
         for i, r in enumerate(attacks(log, seg_id, src)[:10], 1):
             t = "~" if r["est"] else ""
-            lines.append("%d. %s, %d hits, %s%s (%.1f%%) avg %s%s" % (
-                i, r["name"], r["hits"], t, fmt_num(r["damage"]), r["pct"], t, fmt_num(r["avg"])))
+            lines.append(
+                "%d. %s, %d hits, %s%s (%.1f%%) avg %s%s"
+                % (i, r["name"], r["hits"], t, fmt_num(r["damage"]), r["pct"], t, fmt_num(r["avg"]))
+            )
     else:
         tbl = damage_table(log, seg_id, labels)
         rows = tbl["rows"]
         if rows:
             for r in rows:
                 t = "~" if r["est"] else ""
-                lines.append("%d. %s %s%s (%.1f%%) %s%.1f DPS" % (
-                    r["rank"], _who(r), t, fmt_num(r["damage"]), r["pct"], t, r["dps"]))
+                lines.append(
+                    "%d. %s %s%s (%.1f%%) %s%.1f DPS"
+                    % (r["rank"], _who(r), t, fmt_num(r["damage"]), r["pct"], t, r["dps"])
+                )
         else:
-            for i, p in enumerate(sorted([p for p in _list(obj.get("players")) if isinstance(p, dict)],
-                                         key=lambda p: -_num(p.get("damage"))), 1):
-                lines.append("%d. %s %s (%.1f%%) %.1f DPS" % (
-                    i, _who({"label": p.get("name") or p.get("label") or "?", "weapon": p.get("weapon")}),
-                    fmt_num(p.get("damage")), _num(p.get("pct")), _num(p.get("dps"))))
+            for i, p in enumerate(
+                sorted(
+                    [p for p in _list(obj.get("players")) if isinstance(p, dict)], key=lambda p: -_num(p.get("damage"))
+                ),
+                1,
+            ):
+                lines.append(
+                    "%d. %s %s (%.1f%%) %.1f DPS"
+                    % (
+                        i,
+                        _who({"label": p.get("name") or p.get("label") or "?", "weapon": p.get("weapon")}),
+                        fmt_num(p.get("damage")),
+                        _num(p.get("pct")),
+                        _num(p.get("dps")),
+                    )
+                )
     try:
         bl = breaks(log)
         if bl:
-            lines.append("Breaks: " + ", ".join(
-                "%s part %s%s%s" % (b["monster"], b["part"], " @ " + _mmss(b["t"]) if b["t"] is not None else "",
-                                    " (%s)" % _lab(labels, b["src"])[1] if b["src"] else "") for b in bl))
+            lines.append(
+                "Breaks: "
+                + ", ".join(
+                    "{} part {}{}{}".format(
+                        b["monster"],
+                        b["part"],
+                        " @ " + _mmss(b["t"]) if b["t"] is not None else "",
+                        " ({})".format(_lab(labels, b["src"])[1]) if b["src"] else "",
+                    )
+                    for b in bl
+                )
+            )
         sl = stuns(log)
         if sl:
             lines.append("Stuns: %d" % len(sl))

@@ -54,8 +54,7 @@ def build(slot_names=("Hunter", "Partner"), swap_slots=False):
 class PollerIds(unittest.TestCase):
     def test_weapon_and_name(self):
         hs = Poller(mem=build())._read_hunters()
-        self.assertEqual([(h.index, h.weapon, h.name) for h in hs],
-                         [(0, "hbg", "Hunter"), (1, "hammer", "Partner")])
+        self.assertEqual([(h.index, h.weapon, h.name) for h in hs], [(0, "hbg", "Hunter"), (1, "hammer", "Partner")])
 
     def test_name_found_by_equipment_when_slots_differ(self):
         hs = Poller(mem=build(swap_slots=True))._read_hunters()

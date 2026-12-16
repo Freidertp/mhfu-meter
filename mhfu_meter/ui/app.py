@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 from ctypes import CDLL
+
 try:
     CDLL("libgtk4-layer-shell.so")
     _PRELOADED = True
@@ -28,23 +31,59 @@ from gi.repository import Gdk, GLib, Gtk
 
 from .. import analysis as A
 from .. import kitchen
-from . import settings as settings_mod
-from . import position as pos_mod
-from . import uistate
-from . import tooltip
-from . import views
-from .icons import set_sprites
 from . import paint as paint_mod
+from . import position as pos_mod
+from . import settings as settings_mod
 from . import themes as themes_mod
-from .paint import (ACCENT, AMBER, BG, DIM, FONT, GREEN, ICON_W, OUTCOME_COLORS, PAD, RED, SRC_COLORS,
-                    TITLE_H, TXT, K, Painter, fmt_int, fmt_time, fnum, hp_color, lerp, round_rect, src_color)
+from . import tooltip, uistate, views
 from .core import MeterCore
+from .frame import (
+    DRILL_MODE,
+    GAME_CLASS,
+    HISTORY_FETCH,
+    HISTORY_TTL_S,
+    MAX_SOURCE_ROWS,
+    REFRESH_MS,
+    STATUS_TEXT,
+    VIEW_TITLES,
+    VIEWS,
+    _bars,
+    _body,
+    _hypr_json,
+    _idle_view,
+    _status_line,
+    game_monitor_name,
+    render,
+    sanitize,
+    use_state_theme,
+)
+from .icons import set_sprites
+from .paint import (
+    ACCENT,
+    AMBER,
+    BG,
+    DIM,
+    FONT,
+    GREEN,
+    ICON_W,
+    OUTCOME_COLORS,
+    PAD,
+    RED,
+    SRC_COLORS,
+    TITLE_H,
+    TXT,
+    K,
+    Painter,
+    fmt_int,
+    fmt_time,
+    fnum,
+    hp_color,
+    lerp,
+    round_rect,
+    src_color,
+)
 from .uistate import HISTORY_ROWS, MODE_IDS, Controller
 from .views import _my_player
-
-from .frame import (DRILL_MODE, GAME_CLASS, HISTORY_FETCH, HISTORY_TTL_S, MAX_SOURCE_ROWS,
-                    REFRESH_MS, STATUS_TEXT, VIEW_TITLES, VIEWS, _bars, _body, _hypr_json, _idle_view,
-                    _status_line, game_monitor_name, render, sanitize, use_state_theme)
 
 
 def find_gdk_monitor(name):
@@ -159,12 +198,13 @@ class Overlay:
                     self.tip_popup.set_monitor(self.mon)
                 self.tip_popup.show(tip, ox + self.pointer[0], oy + self.pointer[1], st)
         else:
-            st["pointer"] = (self.pointer[0] / self.cfg.scale, self.pointer[1] / self.cfg.scale) if self.pointer else None
+            st["pointer"] = (
+                (self.pointer[0] / self.cfg.scale, self.pointer[1] / self.cfg.scale) if self.pointer else None
+            )
             self.area.queue_draw()
 
     def _win_size(self):
-        return (int(self.cfg.width * self.cfg.scale),
-                int(self.height * self.cfg.scale + 0.999))
+        return (int(self.cfg.width * self.cfg.scale), int(self.height * self.cfg.scale + 0.999))
 
     def _bounds(self):
         if self.mon is None:
@@ -172,7 +212,7 @@ class Overlay:
         g = self.mon.get_geometry()
         if g.width <= 0 or g.height <= 0:
             return None
-        return (g.width, g.height) + self._win_size()
+        return (g.width, g.height, *self._win_size())
 
     def _mon_key(self):
         return (self.mon.get_connector() if self.mon is not None else None) or ""
@@ -354,8 +394,7 @@ class Overlay:
 def _load_css():
     prov = Gtk.CssProvider()
     prov.load_from_path(str(Path(__file__).with_name("style.css")))
-    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
-                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
 
 def _setup_icons(cfg):
@@ -365,6 +404,7 @@ def _setup_icons(cfg):
             set_sprites({}, style)
             return
         from .. import isoicons
+
         if isoicons.ensure_cache():
             set_sprites(isoicons.load_sprites(), style)
     except Exception as e:
@@ -401,6 +441,7 @@ def main(argv=None):
     ap.add_argument("--skip", type=float, default=0.0, help="start N demo seconds into the cycle")
     args = ap.parse_args(argv)
     from ..demo import DemoEngine
+
     cfg = settings_mod.load(theme=args.theme)
     if args.monitor:
         cfg.monitor = args.monitor
@@ -410,8 +451,9 @@ def main(argv=None):
     eng.force_status(args.status)
     eng.start()
     try:
-        return run_overlay(eng, view=args.view, compact=args.compact, seconds=args.seconds, cfg=cfg,
-                           app_id="org.mhfu.meter.demo")
+        return run_overlay(
+            eng, view=args.view, compact=args.compact, seconds=args.seconds, cfg=cfg, app_id="org.mhfu.meter.demo"
+        )
     finally:
         eng.stop()
 

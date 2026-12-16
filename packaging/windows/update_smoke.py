@@ -30,7 +30,7 @@ def state():
 
 def dump():
     log = local() / "state" / "meter.log"
-    print("--- update.json: %s" % json.dumps(state()), flush=True)
+    print(f"--- update.json: {json.dumps(state())}", flush=True)
     if log.is_file():
         print("--- meter.log\n" + log.read_text("utf-8", "replace"), flush=True)
 
@@ -48,11 +48,21 @@ def make_release(work, name, build_src, tag, tweak):
     zp = rel / ASSET
     shutil.make_archive(str(zp)[:-4], "zip", str(rel / "build"), "mhfu-meter")
     sha = hashlib.sha256(zp.read_bytes()).hexdigest()
-    (rel / (ASSET + ".sha256")).write_text("%s  %s" % (sha, ASSET), "ascii")
-    (rel / "release.json").write_text(json.dumps({
-        "tag_name": tag, "draft": False, "prerelease": False,
-        "assets": [{"name": ASSET, "id": 1, "size": zp.stat().st_size, "state": "uploaded"},
-                   {"name": ASSET + ".sha256", "id": 2, "size": 90, "state": "uploaded"}]}), "utf-8")
+    (rel / (ASSET + ".sha256")).write_text(f"{sha}  {ASSET}", "ascii")
+    (rel / "release.json").write_text(
+        json.dumps(
+            {
+                "tag_name": tag,
+                "draft": False,
+                "prerelease": False,
+                "assets": [
+                    {"name": ASSET, "id": 1, "size": zp.stat().st_size, "state": "uploaded"},
+                    {"name": ASSET + ".sha256", "id": 2, "size": 90, "state": "uploaded"},
+                ],
+            }
+        ),
+        "utf-8",
+    )
     return rel
 
 
@@ -81,17 +91,24 @@ def main():
     exe = inst / "mhfu-meter.exe"
     apply_json = local() / "updates" / "apply.json"
 
-    rel_a = make_release(work, "relA", dist, "v999999",
-                         lambda b: (b / "_internal" / "update-marker.txt").write_text("v999999"))
+    rel_a = make_release(
+        work, "relA", dist, "v999999", lambda b: (b / "_internal" / "update-marker.txt").write_text("v999999")
+    )
     selftest(exe, rel_a)
-    wait_for(lambda: not apply_json.exists() and state().get("installed", {}).get("build") == 999999
-             and state().get("boot", {}).get("healthy"), "v999999 installed and healthy")
+    wait_for(
+        lambda: (
+            not apply_json.exists()
+            and state().get("installed", {}).get("build") == 999999
+            and state().get("boot", {}).get("healthy")
+        ),
+        "v999999 installed and healthy",
+    )
     if not (inst / "_internal" / "update-marker.txt").is_file():
         fail("the new build was not swapped in")
     backups = [p.name for p in (local() / "versions").iterdir()]
     if len(backups) != 1 or not (local() / "versions" / backups[0] / "mhfu-meter.exe").is_file():
-        fail("no backup of the previous build: %r" % backups)
-    print("update OK: installed v999999, backup %s" % backups[0], flush=True)
+        fail(f"no backup of the previous build: {backups!r}")
+    print(f"update OK: installed v999999, backup {backups[0]}", flush=True)
     kill_all()
 
     whoami = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "whoami.exe"
@@ -105,7 +122,7 @@ def main():
     text = (local() / "state" / "meter.log").read_text("utf-8", "replace")
     for want in ("installed v999999", "rolled back to v"):
         if want not in text:
-            fail("the helper did not log %r to meter.log" % want)
+            fail(f"the helper did not log {want!r} to meter.log")
     dump()
     kill_all()
     log = local() / "state" / "meter.log"

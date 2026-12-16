@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import importlib
 import pkgutil
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from typing import Callable, Optional
+from typing import Optional
 
 from .. import fonts as _fonts
 
@@ -22,12 +25,12 @@ class Theme:
     zoom: float = 1.0
 
     font: str = "Inter, Noto Sans, Archivo Meter Condensed, DejaVu Sans, Liberation Sans, Sans"
-    font_num: Optional[str] = None
-    font_title: Optional[str] = None
+    font_num: str | None = None
+    font_title: str | None = None
     font_scale: float = 1.0
     weight: int = 400
     weight_bold: int = 700
-    weight_title: Optional[int] = None
+    weight_title: int | None = None
     tnum: bool = True
     text_condense: float = 1.0
     header_upper: bool = False
@@ -41,7 +44,7 @@ class Theme:
     shadow_color: RGB = (0.0, 0.0, 0.0)
 
     bg: RGB = (0.05, 0.06, 0.08)
-    bg2: Optional[RGB] = None
+    bg2: RGB | None = None
     txt: RGB = (0.93, 0.94, 0.96)
     dim: RGB = (0.58, 0.62, 0.68)
     accent: RGB = (0.40, 0.72, 1.0)
@@ -51,20 +54,27 @@ class Theme:
     cyan: RGB = (0.35, 0.85, 0.85)
     ink: RGB = (1.0, 1.0, 1.0)
     local_edge: RGB = (1.0, 1.0, 1.0)
-    local_icon: Optional[RGB] = None
-    src_colors: dict = field(default_factory=lambda: {
-        "h0": (0.29, 0.64, 1.0), "h1": (1.0, 0.62, 0.26), "h2": (0.37, 0.83, 0.55),
-        "h3": (0.70, 0.55, 1.0), "poison": (0.78, 0.40, 0.84), "monster": (0.85, 0.36, 0.33),
-        "remote": (0.80, 0.72, 0.45), "other": (0.55, 0.60, 0.66),
-    })
+    local_icon: RGB | None = None
+    src_colors: dict = field(
+        default_factory=lambda: {
+            "h0": (0.29, 0.64, 1.0),
+            "h1": (1.0, 0.62, 0.26),
+            "h2": (0.37, 0.83, 0.55),
+            "h3": (0.70, 0.55, 1.0),
+            "poison": (0.78, 0.40, 0.84),
+            "monster": (0.85, 0.36, 0.33),
+            "remote": (0.80, 0.72, 0.45),
+            "other": (0.55, 0.60, 0.66),
+        }
+    )
     menu_bg: RGB = (0.09, 0.10, 0.13)
     menu_border_alpha: float = 0.22
-    tip_bg: Optional[RGB] = None
+    tip_bg: RGB | None = None
     tip_alpha: float = 0.96
-    tip_border: Optional[RGB] = None
+    tip_border: RGB | None = None
     tip_border_alpha: float = 1.0
-    tip_title: Optional[RGB] = None
-    border: Optional[RGB] = None
+    tip_title: RGB | None = None
+    border: RGB | None = None
     border_alpha: float = 0.0
     border_w: float = 1.0
     radius: float = 8.0
@@ -97,23 +107,23 @@ class Theme:
 
     rank_inline: bool = False
     force_ranks: bool = False
-    merge_cells: Optional[Callable] = None
+    merge_cells: Callable | None = None
 
-    draw_hp_block: Optional[Callable] = None
-    draw_menu_glyph: Optional[Callable] = None
-    draw_panel: Optional[Callable] = None
-    draw_titlebar: Optional[Callable] = None
-    draw_bar: Optional[Callable] = None
-    draw_hp_bar: Optional[Callable] = None
-    draw_chip: Optional[Callable] = None
-    draw_menu: Optional[Callable] = None
-    draw_menu_hover: Optional[Callable] = None
-    draw_footer_sep: Optional[Callable] = None
-    draw_dur: Optional[Callable] = None
+    draw_hp_block: Callable | None = None
+    draw_menu_glyph: Callable | None = None
+    draw_panel: Callable | None = None
+    draw_titlebar: Callable | None = None
+    draw_bar: Callable | None = None
+    draw_hp_bar: Callable | None = None
+    draw_chip: Callable | None = None
+    draw_menu: Callable | None = None
+    draw_menu_hover: Callable | None = None
+    draw_footer_sep: Callable | None = None
+    draw_dur: Callable | None = None
 
     @property
     def layout_width(self):
-        return int(round(self.width / self.zoom))
+        return round(self.width / self.zoom)
 
     @property
     def col_scale(self):
@@ -125,19 +135,29 @@ class Theme:
 
     @property
     def outcome_colors(self):
-        return {"clear": self.green, "fail": self.red, "ended": self.dim, "abandoned": self.dim,
-                "partial": self.dim}
+        return {"clear": self.green, "fail": self.red, "ended": self.dim, "abandoned": self.dim, "partial": self.dim}
 
     @property
     def status_colors(self):
-        return {"poison": self.src_colors["poison"], "ko": self.amber, "s1": (0.95, 0.85, 0.35),
-                "s2": (0.50, 0.70, 1.0), "s4": (0.75, 0.60, 0.50)}
+        return {
+            "poison": self.src_colors["poison"],
+            "ko": self.amber,
+            "s1": (0.95, 0.85, 0.35),
+            "s2": (0.50, 0.70, 1.0),
+            "s4": (0.75, 0.60, 0.50),
+        }
 
     @property
     def event_colors(self):
         s = self.status_colors
-        return {"break": self.cyan, "stun": self.amber, "poison": s["poison"],
-                "s1": s["s1"], "s2": s["s2"], "s4": s["s4"]}
+        return {
+            "break": self.cyan,
+            "stun": self.amber,
+            "poison": s["poison"],
+            "s1": s["s1"],
+            "s2": s["s2"],
+            "s4": s["s4"],
+        }
 
     def variant(self, **kw):
         return replace(self, **kw)
@@ -154,6 +174,7 @@ def _discover():
             m = importlib.import_module(f"{__name__}.{mod.name}")
         except Exception as e:
             import sys
+
             print(f"mhfu-meter: theme module {mod.name} failed to load ({e!r})", file=sys.stderr)
             continue
         t = getattr(m, "THEME", None)

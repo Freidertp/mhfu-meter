@@ -1,5 +1,6 @@
-from dataclasses import dataclass, field, asdict
-from typing import Optional
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
 
 
 @dataclass
@@ -10,12 +11,12 @@ class HunterS:
     hp: int
     state: int
     section: int = 0
-    weapon: Optional[str] = None
-    name: Optional[str] = None
-    drawn: Optional[int] = None
-    max_hp: Optional[int] = None
-    hit_by: Optional[int] = None
-    ammo: Optional[int] = None
+    weapon: str | None = None
+    name: str | None = None
+    drawn: int | None = None
+    max_hp: int | None = None
+    hit_by: int | None = None
+    ammo: int | None = None
 
 
 @dataclass
@@ -40,7 +41,7 @@ class MonsterS:
     pending: list = field(default_factory=lambda: [0] * 8)
     hit_flag: int = 0
     acc: list = field(default_factory=lambda: [0] * 4)
-    node: Optional[NodeS] = None
+    node: NodeS | None = None
     status_flags: int = 0
     rage: int = 0
     flags: int = 0
@@ -51,9 +52,9 @@ class MonsterS:
     part_mode: int = 0
     parts: list = field(default_factory=list)
     broken: int = 0
-    limp_r: Optional[float] = None
+    limp_r: float | None = None
     cap_byte: int = 0
-    target: Optional[int] = None
+    target: int | None = None
 
 
 @dataclass
@@ -74,7 +75,7 @@ class Sample:
         return asdict(self)
 
     @staticmethod
-    def from_dict(d: dict) -> "Sample":
+    def from_dict(d: dict) -> Sample:
         mons = []
         for m in d.get("monsters", []):
             m = dict(m)
@@ -82,9 +83,17 @@ class Sample:
             m["node"] = NodeS(**n) if n else None
             mons.append(MonsterS(**m))
         return Sample(
-            t=d["t"], overlay=d.get("overlay", ""), timer=d.get("timer", 0),
-            reward=d.get("reward", 0), quest_state=d.get("quest_state", 0), penalty=d.get("penalty", 0), local=d.get("local", 0), wall=d.get("wall", 0.0),
-            hunters=[HunterS(**h) for h in d.get("hunters", [])], monsters=mons)
+            t=d["t"],
+            overlay=d.get("overlay", ""),
+            timer=d.get("timer", 0),
+            reward=d.get("reward", 0),
+            quest_state=d.get("quest_state", 0),
+            penalty=d.get("penalty", 0),
+            local=d.get("local", 0),
+            wall=d.get("wall", 0.0),
+            hunters=[HunterS(**h) for h in d.get("hunters", [])],
+            monsters=mons,
+        )
 
     def key(self) -> dict:
         d = self.to_dict()

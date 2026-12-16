@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .. import kitchen
 from .paint import K, lerp
 
@@ -31,8 +33,10 @@ def stacked(c):
 def effect_w(p, c, size):
     if stacked(c):
         e = kitchen.ordered_effects(c)
-        return max(p.measure(kitchen.one_effect(e[0]), size, True),
-                   p.measure(kitchen.one_effect(e[1]), size - 2, True)) + 2
+        return (
+            max(p.measure(kitchen.one_effect(e[0]), size, True), p.measure(kitchen.one_effect(e[1]), size - 2, True))
+            + 2
+        )
     return p.measure(c["effect"], size, True) + 2
 
 
@@ -42,8 +46,17 @@ def effect_cell(p, xr, y, h, c, size, alpha=1.0):
         return
     e = kitchen.ordered_effects(c)
     p.text(kitchen.one_effect(e[0]), xr, y + 1, h * 0.55, size, True, type_color(e[0][0]), alpha, align="r")
-    p.text(kitchen.one_effect(e[1]), xr, y + h * 0.5, h * 0.45, size - 2, True, type_color(e[1][0]),
-           alpha * 0.85, align="r")
+    p.text(
+        kitchen.one_effect(e[1]),
+        xr,
+        y + h * 0.5,
+        h * 0.45,
+        size - 2,
+        True,
+        type_color(e[1][0]),
+        alpha * 0.85,
+        align="r",
+    )
 
 
 def _cut(p, s, size, bold, maxw):
@@ -231,7 +244,7 @@ def avoid_lines(bad):
 
     count = {}
     for c in bad:
-        for side in ("l" if c["same"] else "lr"):
+        for side in "l" if c["same"] else "lr":
             count[rep(c, side)] = count.get(rep(c, side), 0) + 1
     out, used = [], set()
     for key, n in sorted(count.items(), key=lambda kv: -kv[1]):
@@ -243,12 +256,12 @@ def avoid_lines(bad):
         others = [(rep(c, "r"), names(c, "r")) if rep(c, "l") == key else (rep(c, "l"), names(c, "l")) for c in group]
         full = next(names(c, "l") if rep(c, "l") == key else names(c, "r") for c in group)
         used.update(id(c) for c in group)
-        alts = [n for n in full[1:]] + [n for o in others for n in o[1][1:]]
-        out.append(("%s with %s" % (key, ", ".join(o[0] for o in others)), _avoid_tip(group, alts)))
+        alts = list(full[1:]) + [n for o in others for n in o[1][1:]]
+        out.append(("{} with {}".format(key, ", ".join(o[0] for o in others)), _avoid_tip(group, alts)))
     for c in bad:
         if id(c) not in used:
             l, _a, r, _b = kitchen.pick(c)
-            out.append(("%s + %s" % (l, r), kitchen.options_tip(c)))
+            out.append((f"{l} + {r}", kitchen.options_tip(c)))
     return out
 
 
@@ -277,8 +290,15 @@ def view_c(p, st, k, y):
         c1 = max(c1, p.measure(l, size) + tag_w(p, lm))
     c1 = min(c1 + 14, (xr - x0 - ew) * 0.5)
     chefs = duty(k)
-    p.text(_cut(p, "   ".join("%s Lv%d" % (c["name"], c["level"]) for c in chefs), 11, True, xr - x0),
-           x0, y, 20, 11, True, K.txt)
+    p.text(
+        _cut(p, "   ".join("%s Lv%d" % (c["name"], c["level"]) for c in chefs), 11, True, xr - x0),
+        x0,
+        y,
+        20,
+        11,
+        True,
+        K.txt,
+    )
     y += 21
     p.label("Ingredients", x0, y, 13)
     p.label("Effect", xr, y, 13, w=80, align="r")

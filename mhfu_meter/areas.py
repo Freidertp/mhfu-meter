@@ -1,4 +1,16 @@
-_SNOWY_MOUNTAINS = {92: "Area 4", 93: "Area 5", 94: "Area 3", 95: "Area 2", 96: "Area 7", 97: "Area 8", 98: "Camp", 99: "Area 1", 100: "Area 6"}
+from __future__ import annotations
+
+_SNOWY_MOUNTAINS = {
+    92: "Area 4",
+    93: "Area 5",
+    94: "Area 3",
+    95: "Area 2",
+    96: "Area 7",
+    97: "Area 8",
+    98: "Camp",
+    99: "Area 1",
+    100: "Area 6",
+}
 _FOREST_AND_HILLS = {26: "Area 6"}
 _JUNGLE = {1: "Camp", 2: "Area 1", 4: "Area 3", 19: "Area 9"}
 

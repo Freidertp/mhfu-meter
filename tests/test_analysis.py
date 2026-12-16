@@ -4,26 +4,71 @@ import unittest
 from mhfu_meter import analysis as A
 
 
-def hit(t, src="h0", m="A#1", dmg=100, mot=52, dt=1, crit=0, ko=0, pre=False, syn=False, est=False,
-        part=1, sec=0, hpb=None, raw=None):
-    return {"t": t, "src": src, "m": m, "part": part, "raw": dmg if raw is None else raw, "dmg": dmg,
-            "mot": mot, "dt": dt, "crit": crit, "ko": ko, "pre": pre, "syn": syn, "est": est, "sec": sec,
-            "hpb": hpb}
+def hit(
+    t,
+    src="h0",
+    m="A#1",
+    dmg=100,
+    mot=52,
+    dt=1,
+    crit=0,
+    ko=0,
+    pre=False,
+    syn=False,
+    est=False,
+    part=1,
+    sec=0,
+    hpb=None,
+    raw=None,
+):
+    return {
+        "t": t,
+        "src": src,
+        "m": m,
+        "part": part,
+        "raw": dmg if raw is None else raw,
+        "dmg": dmg,
+        "mot": mot,
+        "dt": dt,
+        "crit": crit,
+        "ko": ko,
+        "pre": pre,
+        "syn": syn,
+        "est": est,
+        "sec": sec,
+        "hpb": hpb,
+    }
 
 
 def mon(name="Rathalos", species=1, max_hp=1000, large=True, first_t=None, death_t=None, rage=None, hp=None):
-    return {"name": name, "species": species, "large": large, "max_hp": max_hp, "first_t": first_t,
-            "death_t": death_t, "rage": rage or [], "hp": hp or []}
+    return {
+        "name": name,
+        "species": species,
+        "large": large,
+        "max_hp": max_hp,
+        "first_t": first_t,
+        "death_t": death_t,
+        "rage": rage or [],
+        "hp": hp or [],
+    }
 
 
 def mk(hits=(), monsters=None, hunters=None, taken=(), faints=()):
-    return {"v": 1, "hits": list(hits), "monsters": monsters if monsters is not None else {"A#1": mon()},
-            "hunters": hunters or {}, "taken": list(taken), "faints": list(faints)}
+    return {
+        "v": 1,
+        "hits": list(hits),
+        "monsters": monsters if monsters is not None else {"A#1": mon()},
+        "hunters": hunters or {},
+        "taken": list(taken),
+        "faints": list(faints),
+    }
 
 
-LAB = {"h0": {"label": "Hunter", "local": True, "kind": "player", "weapon": "hammer"},
-       "h1": {"label": "Mel", "local": False, "kind": "player", "weapon": "lbg"},
-       "poison": {"label": "Poison", "local": False, "kind": "poison", "weapon": None}}
+LAB = {
+    "h0": {"label": "Hunter", "local": True, "kind": "player", "weapon": "hammer"},
+    "h1": {"label": "Mel", "local": False, "kind": "player", "weapon": "lbg"},
+    "poison": {"label": "Poison", "local": False, "kind": "poison", "weapon": None},
+}
 
 
 class Fmt(unittest.TestCase):
@@ -72,8 +117,14 @@ class Segments(unittest.TestCase):
 
     def test_phases_and_names(self):
         ms = {"A#1": mon("Rat", max_hp=1000), "B#1": mon("Rat", max_hp=1000), "C#1": mon("Kelbi", large=False)}
-        hs = [hit(1, hpb=1000), hit(2, hpb=500), hit(3, hpb=499), hit(4, hpb=199), hit(5, hpb=199, m="B#1"),
-              hit(6, m="C#1", hpb=10)]
+        hs = [
+            hit(1, hpb=1000),
+            hit(2, hpb=500),
+            hit(3, hpb=499),
+            hit(4, hpb=199),
+            hit(5, hpb=199, m="B#1"),
+            hit(6, m="C#1", hpb=10),
+        ]
         s = A.segments(mk(hs, ms))
         ids = [x["id"] for x in s]
         self.assertEqual(ids, ["quest", "m:A#1", "p:A#1:0", "p:A#1:1", "p:A#1:2", "m:B#1", "p:B#1:2"])
@@ -97,8 +148,11 @@ class Segments(unittest.TestCase):
         self.assertEqual(len(A.seg_hits(lg, "p:a:b:0")), 1)
 
     def test_window_quest(self):
-        lg = mk([hit(0, pre=True), hit(5), hit(9)], {"A#1": mon(death_t=12)},
-                taken=[{"t": 20, "h": 0, "kind": "hit", "d": -5}])
+        lg = mk(
+            [hit(0, pre=True), hit(5), hit(9)],
+            {"A#1": mon(death_t=12)},
+            taken=[{"t": 20, "h": 0, "kind": "hit", "d": -5}],
+        )
         self.assertEqual(A.seg_window(lg, "quest"), (5.0, 12.0))
         lg["monsters"]["A#1"]["death_t"] = None
         self.assertEqual(A.seg_window(lg, "quest"), (5.0, 20.0))
@@ -115,22 +169,31 @@ class Segments(unittest.TestCase):
 
 
 def sample():
-    hs = [hit(0, "h0", dmg=50, pre=True, hpb=1000),
-          hit(10, "h0", dmg=100, crit=1, ko=5, hpb=1000, sec=2),
-          hit(12, "h0", dmg=60, crit=-1, hpb=900, sec=2, mot=52),
-          hit(14, "h0", dmg=30, syn=True, mot=0, dt=0, hpb=800, est=True),
-          hit(20, "h1", dmg=200, mot=70, dt=2, ko=10, hpb=700, part=2, sec=3),
-          hit(30, "poison", dmg=10, mot=0, dt=0, hpb=500, m="A#1")]
-    return mk(hs, {"A#1": mon(max_hp=1000, first_t=10, death_t=30)},
-              hunters={"0": {"weapon": "hammer", "name": "Hunter", "local": True, "drawn_s": 10.0},
-                       "1": {"weapon": "lbg", "name": None, "local": False, "drawn_s": None},
-                       "2": {"weapon": None, "name": None, "local": False, "drawn_s": None}},
-              taken=[{"t": 15, "h": 0, "kind": "hit", "d": -30, "m": "A#1"},
-                     {"t": 16, "h": 0, "kind": "hit", "d": -50, "m": None},
-                     {"t": 17, "h": 0, "kind": "heal", "d": 40, "m": None},
-                     {"t": 25, "h": 1, "kind": "hit", "d": -20, "m": "A#1"},
-                     {"t": 50, "h": 1, "kind": "hit", "d": -99, "m": "A#1"}],
-              faints=[{"t": 18, "index": 0, "m": "A#1", "log": [1]}])
+    hs = [
+        hit(0, "h0", dmg=50, pre=True, hpb=1000),
+        hit(10, "h0", dmg=100, crit=1, ko=5, hpb=1000, sec=2),
+        hit(12, "h0", dmg=60, crit=-1, hpb=900, sec=2, mot=52),
+        hit(14, "h0", dmg=30, syn=True, mot=0, dt=0, hpb=800, est=True),
+        hit(20, "h1", dmg=200, mot=70, dt=2, ko=10, hpb=700, part=2, sec=3),
+        hit(30, "poison", dmg=10, mot=0, dt=0, hpb=500, m="A#1"),
+    ]
+    return mk(
+        hs,
+        {"A#1": mon(max_hp=1000, first_t=10, death_t=30)},
+        hunters={
+            "0": {"weapon": "hammer", "name": "Hunter", "local": True, "drawn_s": 10.0},
+            "1": {"weapon": "lbg", "name": None, "local": False, "drawn_s": None},
+            "2": {"weapon": None, "name": None, "local": False, "drawn_s": None},
+        },
+        taken=[
+            {"t": 15, "h": 0, "kind": "hit", "d": -30, "m": "A#1"},
+            {"t": 16, "h": 0, "kind": "hit", "d": -50, "m": None},
+            {"t": 17, "h": 0, "kind": "heal", "d": 40, "m": None},
+            {"t": 25, "h": 1, "kind": "hit", "d": -20, "m": "A#1"},
+            {"t": 50, "h": 1, "kind": "hit", "d": -99, "m": "A#1"},
+        ],
+        faints=[{"t": 18, "index": 0, "m": "A#1", "log": [1]}],
+    )
 
 
 class Tables(unittest.TestCase):
@@ -211,8 +274,13 @@ class Tables(unittest.TestCase):
 
     def test_parts(self):
         ms = {"A#1": mon("Rat", species=1), "B#1": mon("Rat", species=1), "C#1": mon("Cepha", species=8)}
-        hs = [hit(1, part=3, dmg=100), hit(2, "h1", m="B#1", part=3, dmg=50), hit(3, m="C#1", part=3, dmg=25),
-              hit(4, part=4, dmg=25, pre=True), hit(5, m="zzz", dmg=999)]
+        hs = [
+            hit(1, part=3, dmg=100),
+            hit(2, "h1", m="B#1", part=3, dmg=50),
+            hit(3, m="C#1", part=3, dmg=25),
+            hit(4, part=4, dmg=25, pre=True),
+            hit(5, m="zzz", dmg=999),
+        ]
         rows = A.parts(mk(hs, ms), "quest")
         by = {r["key"]: r for r in rows}
         self.assertEqual(set(by), {"1:3", "8:3", "1:4"})
@@ -325,8 +393,18 @@ class Timeline(unittest.TestCase):
 
     def test_timeline(self):
         m = mon(max_hp=200, first_t=1, death_t=9, rage=[[2, 4], [6, None]], hp=[[1, 200], [5, 100], [9, 0]])
-        lg = mk([hit(1, dmg=50), hit(2, "h1", dmg=30), hit(3, dmg=0), hit(5, dmg=20), hit(6, "poison", dmg=5),
-                 hit(7, m="other", dmg=77)], {"A#1": m}, faints=[{"t": 4, "index": 0}])
+        lg = mk(
+            [
+                hit(1, dmg=50),
+                hit(2, "h1", dmg=30),
+                hit(3, dmg=0),
+                hit(5, dmg=20),
+                hit(6, "poison", dmg=5),
+                hit(7, m="other", dmg=77),
+            ],
+            {"A#1": m},
+            faints=[{"t": 4, "index": 0}],
+        )
         tl = A.timeline(lg, "A#1", LAB)
         self.assertEqual(tl["hp"], [[1, 100.0], [5, 50.0], [9, 0.0]])
         self.assertEqual(tl["rage"], [[2, 4], [6, 9]])
@@ -359,15 +437,21 @@ class Compare(unittest.TestCase):
 
 def rec(name, dmg, carts=0, label="You", local=True):
     hs = [hit(10, "h0", dmg=dmg), hit(30, "h0", dmg=0), hit(40, "h1", dmg=dmg // 2)]
-    return {"log": mk(hs, {"A#1": mon(death_t=50)}, faints=[{"t": 20, "index": 0}] * carts),
-            "sources": [{"id": "h0", "kind": "player", "label": label, "local": local, "name": name},
-                        {"id": "h1", "kind": "player", "label": "P2", "local": False, "name": None},
-                        {"id": "poison", "kind": "poison", "label": "Poison", "local": False}]}
+    return {
+        "log": mk(hs, {"A#1": mon(death_t=50)}, faints=[{"t": 20, "index": 0}] * carts),
+        "sources": [
+            {"id": "h0", "kind": "player", "label": label, "local": local, "name": name},
+            {"id": "h1", "kind": "player", "label": "P2", "local": False, "name": None},
+            {"id": "poison", "kind": "poison", "label": "Poison", "local": False},
+        ],
+    }
 
 
 class Session(unittest.TestCase):
     def test_table(self):
-        t = A.session_table([rec("Hunter", 400, 1), rec("Hunter", 200), rec(None, 100, label="Bob", local=False), None, 5])
+        t = A.session_table(
+            [rec("Hunter", 400, 1), rec("Hunter", 200), rec(None, 100, label="Bob", local=False), None, 5]
+        )
         self.assertEqual(t["quests"], 3)
         rows = {r["label"]: r for r in t["rows"]}
         self.assertEqual(rows["Hunter"]["damage"], 600)
@@ -388,11 +472,19 @@ class Session(unittest.TestCase):
 
 def hist(i, dur, outcome="clear", sp=(1,), players=None, started=None):
     if players is None:
-        players = [{"label": "P2", "local": False, "dps": 9, "pct": 50, "damage": 1},
-                   {"label": "Me", "local": True, "dps": 5.5, "pct": 40.0, "damage": 1}]
-    return {"id": i, "started": started or "2026-01-%02dT00:00:00" % i, "duration_s": dur, "outcome": outcome,
-            "target_species": list(sp), "carts": 1,
-            "players": players}
+        players = [
+            {"label": "P2", "local": False, "dps": 9, "pct": 50, "damage": 1},
+            {"label": "Me", "local": True, "dps": 5.5, "pct": 40.0, "damage": 1},
+        ]
+    return {
+        "id": i,
+        "started": started or "2026-01-%02dT00:00:00" % i,
+        "duration_s": dur,
+        "outcome": outcome,
+        "target_species": list(sp),
+        "carts": 1,
+        "players": players,
+    }
 
 
 class History(unittest.TestCase):
@@ -424,23 +516,99 @@ class History(unittest.TestCase):
 
 def old_record():
     return {
-        "id": "x", "outcome": "clear", "duration_s": 754.0, "carts": 1, "targets": ["Rathalos"],
-        "sources": [{"id": "h0", "kind": "player", "label": "Hunter", "local": True, "weapon": "hammer",
-                     "name": "Hunter", "damage": 100},
-                    {"id": "h1", "kind": "player", "label": "P2", "local": False, "weapon": None, "name": None}],
-        "monsters": [{"key": "k1", "species": 1, "name": "Rathalos", "large": True, "max_hp": 1000, "dead": True},
-                     {"key": "k2", "species": 2, "name": "Kelbi", "large": False, "max_hp": 50, "dead": False}],
+        "id": "x",
+        "outcome": "clear",
+        "duration_s": 754.0,
+        "carts": 1,
+        "targets": ["Rathalos"],
+        "sources": [
+            {
+                "id": "h0",
+                "kind": "player",
+                "label": "Hunter",
+                "local": True,
+                "weapon": "hammer",
+                "name": "Hunter",
+                "damage": 100,
+            },
+            {"id": "h1", "kind": "player", "label": "P2", "local": False, "weapon": None, "name": None},
+        ],
+        "monsters": [
+            {"key": "k1", "species": 1, "name": "Rathalos", "large": True, "max_hp": 1000, "dead": True},
+            {"key": "k2", "species": 2, "name": "Kelbi", "large": False, "max_hp": 50, "dead": False},
+        ],
         "faints": [{"t": 33.0, "index": 1}],
         "hits": [
-            {"t": 0.0, "source": "h0", "label": "Hunter", "monster": "Rathalos", "part": 1, "raw": 100, "dmg": 100,
-             "motion": 0, "dtype": 0, "crit": 0, "ko": 0, "synced": False, "est": False, "weapon": "hammer", "pre": True},
-            {"t": 10.0, "source": "h0", "label": "Hunter", "monster": "Rathalos", "part": 2, "raw": 300, "dmg": 300,
-             "motion": 52, "dtype": 1, "crit": 1, "ko": 4, "synced": False, "est": False, "weapon": "hammer", "pre": False},
-            {"t": 20.0, "source": "h1", "label": "P2", "monster": "Rathalos", "part": 2, "raw": 600, "dmg": 600,
-             "motion": 7, "dtype": 1, "crit": 0, "ko": 0, "synced": True, "est": True, "weapon": None, "pre": False},
-            {"t": 21.0, "source": "poison", "label": "Poison", "monster": "", "part": 0, "raw": 1, "dmg": 1,
-             "motion": 0, "dtype": 0, "crit": 0, "ko": 0, "synced": False, "est": False, "weapon": None, "pre": False},
-        ]}
+            {
+                "t": 0.0,
+                "source": "h0",
+                "label": "Hunter",
+                "monster": "Rathalos",
+                "part": 1,
+                "raw": 100,
+                "dmg": 100,
+                "motion": 0,
+                "dtype": 0,
+                "crit": 0,
+                "ko": 0,
+                "synced": False,
+                "est": False,
+                "weapon": "hammer",
+                "pre": True,
+            },
+            {
+                "t": 10.0,
+                "source": "h0",
+                "label": "Hunter",
+                "monster": "Rathalos",
+                "part": 2,
+                "raw": 300,
+                "dmg": 300,
+                "motion": 52,
+                "dtype": 1,
+                "crit": 1,
+                "ko": 4,
+                "synced": False,
+                "est": False,
+                "weapon": "hammer",
+                "pre": False,
+            },
+            {
+                "t": 20.0,
+                "source": "h1",
+                "label": "P2",
+                "monster": "Rathalos",
+                "part": 2,
+                "raw": 600,
+                "dmg": 600,
+                "motion": 7,
+                "dtype": 1,
+                "crit": 0,
+                "ko": 0,
+                "synced": True,
+                "est": True,
+                "weapon": None,
+                "pre": False,
+            },
+            {
+                "t": 21.0,
+                "source": "poison",
+                "label": "Poison",
+                "monster": "",
+                "part": 0,
+                "raw": 1,
+                "dmg": 1,
+                "motion": 0,
+                "dtype": 0,
+                "crit": 0,
+                "ko": 0,
+                "synced": False,
+                "est": False,
+                "weapon": None,
+                "pre": False,
+            },
+        ],
+    }
 
 
 class OldRecord(unittest.TestCase):
@@ -449,7 +617,9 @@ class OldRecord(unittest.TestCase):
         lg = A.log_of(r)
         self.assertEqual(len(lg["hits"]), 4)
         h = lg["hits"][1]
-        self.assertEqual((h["src"], h["m"], h["mot"], h["dt"], h["syn"], h["pre"]), ("h0", "Rathalos", 52, 1, False, False))
+        self.assertEqual(
+            (h["src"], h["m"], h["mot"], h["dt"], h["syn"], h["pre"]), ("h0", "Rathalos", 52, 1, False, False)
+        )
         self.assertEqual(lg["hits"][2]["syn"], True)
         self.assertIsNone(lg["hits"][3]["m"])
         self.assertEqual(lg["hits"][1]["hpb"], 900)
@@ -482,14 +652,18 @@ class OldRecord(unittest.TestCase):
         self.assertEqual(A.log_of({"hits": "bad", "monsters": 3, "faints": None})["hits"], [])
 
     def test_dup_names_merge(self):
-        r = {"monsters": [{"name": "Rat", "max_hp": 100, "large": True}, {"name": "Rat", "max_hp": 100, "large": True}],
-             "hits": [{"t": 1, "source": "h0", "monster": "Rat", "dmg": 150}]}
+        r = {
+            "monsters": [{"name": "Rat", "max_hp": 100, "large": True}, {"name": "Rat", "max_hp": 100, "large": True}],
+            "hits": [{"t": 1, "source": "h0", "monster": "Rat", "dmg": 150}],
+        }
         lg = A.log_of(r)
         self.assertEqual(lg["monsters"]["Rat"]["max_hp"], 200)
 
     def test_labels(self):
         lb = A.labels_of(old_record())
-        self.assertEqual(lb["h0"], {"label": "Hunter", "local": True, "kind": "player", "weapon": "hammer", "name": "Hunter"})
+        self.assertEqual(
+            lb["h0"], {"label": "Hunter", "local": True, "kind": "player", "weapon": "hammer", "name": "Hunter"}
+        )
         self.assertEqual(A.labels_of(None), {})
         lg = mk([], hunters={"0": {"name": "A", "local": True, "weapon": "gs"}, "3": {"name": None}})
         lb = A.labels_of({"sources": [{"id": "h1", "label": "Mel", "kind": "player"}, {"id": 5}, "x"], "log": lg})
@@ -507,12 +681,16 @@ class OldRecord(unittest.TestCase):
 class Summary(unittest.TestCase):
     def snap(self):
         lg = sample()
-        return {"quest": {"elapsed_s": 754, "carts": 1, "outcome": "clear"},
-                "monsters": [{"name": "Rathalos", "large": True}],
-                "sources": [{"id": "h0", "kind": "player", "label": "Hunter", "local": True, "weapon": "hammer"},
-                            {"id": "h1", "kind": "player", "label": "Mel", "local": False, "weapon": "lbg"},
-                            {"id": "poison", "kind": "poison", "label": "Poison"}],
-                "log": lg}
+        return {
+            "quest": {"elapsed_s": 754, "carts": 1, "outcome": "clear"},
+            "monsters": [{"name": "Rathalos", "large": True}],
+            "sources": [
+                {"id": "h0", "kind": "player", "label": "Hunter", "local": True, "weapon": "hammer"},
+                {"id": "h1", "kind": "player", "label": "Mel", "local": False, "weapon": "lbg"},
+                {"id": "poison", "kind": "poison", "label": "Poison"},
+            ],
+            "log": lg,
+        }
 
     def test_damage(self):
         s = A.summary_text(self.snap())
@@ -540,8 +718,14 @@ class Summary(unittest.TestCase):
         self.assertIn("P2", s)
 
     def test_players_fallback_and_junk(self):
-        s = A.summary_text({"outcome": "fail", "duration_s": 3700, "targets": ["A", "B"],
-                            "players": [{"label": "X", "damage": 1500, "pct": 100, "dps": 2.5, "weapon": "gs"}]})
+        s = A.summary_text(
+            {
+                "outcome": "fail",
+                "duration_s": 3700,
+                "targets": ["A", "B"],
+                "players": [{"label": "X", "damage": 1500, "pct": 100, "dps": 2.5, "weapon": "gs"}],
+            }
+        )
         self.assertIn("A, B (fail) 1:01:40", s)
         self.assertIn("1. X [Great Sword] 1,500 (100.0%) 2.5 DPS", s)
         for bad in (None, {}, 5, {"log": 3}):
@@ -551,12 +735,26 @@ class Summary(unittest.TestCase):
 
 class Bench(unittest.TestCase):
     def test_fast(self):
-        hs = [hit(i * 0.1, "h%d" % (i % 4), dmg=10 + i % 50, mot=i % 30, dt=i % 3, hpb=3000 - i, sec=i % 7,
-                  part=i % 12, ko=i % 3) for i in range(3000)]
-        lg = mk(hs, {"A#1": mon(max_hp=3000, first_t=0, death_t=299, rage=[[1, 5]],
-                                hp=[[i, 3000 - i] for i in range(300)])},
-                hunters={str(i): {} for i in range(4)},
-                taken=[{"t": i, "h": i % 4, "kind": "hit", "d": -3, "m": "A#1"} for i in range(300)])
+        hs = [
+            hit(
+                i * 0.1,
+                "h%d" % (i % 4),
+                dmg=10 + i % 50,
+                mot=i % 30,
+                dt=i % 3,
+                hpb=3000 - i,
+                sec=i % 7,
+                part=i % 12,
+                ko=i % 3,
+            )
+            for i in range(3000)
+        ]
+        lg = mk(
+            hs,
+            {"A#1": mon(max_hp=3000, first_t=0, death_t=299, rage=[[1, 5]], hp=[[i, 3000 - i] for i in range(300)])},
+            hunters={str(i): {} for i in range(4)},
+            taken=[{"t": i, "h": i % 4, "kind": "hit", "d": -3, "m": "A#1"} for i in range(300)],
+        )
         lb = {"h%d" % i: {"label": "P%d" % i} for i in range(4)}
         t = time.perf_counter()
         for _ in range(3):

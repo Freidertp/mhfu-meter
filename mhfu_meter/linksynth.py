@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import random
 from dataclasses import dataclass, field
 
@@ -105,8 +107,16 @@ def _view(plan, me, hits):
             if owner != me and seen_rnd.random() >= plan.node_seen:
                 applied.append((th + dt, dmg, owner))
                 continue
-            node = NodeS(owner_ptr=hptrs[hh], owner_class=0, owner_hunter_index=hh, motion=motion, dtype=dtype,
-                         crit_bits=0, ko=0, ptr=0x09E20000 + 0x40 * (node_n % 64))
+            node = NodeS(
+                owner_ptr=hptrs[hh],
+                owner_class=0,
+                owner_hunter_index=hh,
+                motion=motion,
+                dtype=dtype,
+                crit_bits=0,
+                ko=0,
+                ptr=0x09E20000 + 0x40 * (node_n % 64),
+            )
             if owner == me:
                 pending[h % 8] += raw
                 acc[hh] += raw
@@ -130,12 +140,47 @@ def _view(plan, me, hits):
         hunters = []
         for i in range(2):
             gi = 1 - i if (me == "B" and plan.swap_b_index) else i
-            hunters.append(HunterS(index=i, ptr=hptrs[i], vtable=addrs.HUNTER_VTABLE, hp=100, state=0, section=92,
-                                   weapon=plan.weapons[gi], name=plan.names[gi], drawn=1, max_hp=100))
-        mon = MonsterS(ptr=mptr, species=plan.species, hp=hp_view, max_hp=plan.max_hp, defmult=plan.defmult,
-                       pending=pending, hit_flag=flag, acc=list(acc), node=node, owned=own, section=92)
-        out.append(Sample(t=t0 + tq, overlay=QUEST, timer=timer, reward=2700, local=local, hunters=hunters,
-                          monsters=[mon], quest_state=1, penalty=900, wall=wall0 + tq))
+            hunters.append(
+                HunterS(
+                    index=i,
+                    ptr=hptrs[i],
+                    vtable=addrs.HUNTER_VTABLE,
+                    hp=100,
+                    state=0,
+                    section=92,
+                    weapon=plan.weapons[gi],
+                    name=plan.names[gi],
+                    drawn=1,
+                    max_hp=100,
+                )
+            )
+        mon = MonsterS(
+            ptr=mptr,
+            species=plan.species,
+            hp=hp_view,
+            max_hp=plan.max_hp,
+            defmult=plan.defmult,
+            pending=pending,
+            hit_flag=flag,
+            acc=list(acc),
+            node=node,
+            owned=own,
+            section=92,
+        )
+        out.append(
+            Sample(
+                t=t0 + tq,
+                overlay=QUEST,
+                timer=timer,
+                reward=2700,
+                local=local,
+                hunters=hunters,
+                monsters=[mon],
+                quest_state=1,
+                penalty=900,
+                wall=wall0 + tq,
+            )
+        )
     for k in range(n_lobby):
         tq = plan.duration + k * dt
         out.append(Sample(t=t0 + tq, overlay=LOBBY, wall=wall0 + tq))

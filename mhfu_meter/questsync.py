@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import copy
 import re
 
@@ -31,8 +33,12 @@ def quest_key(rec):
         return None
     mons = []
     for m in rec.get("monsters") or []:
-        if isinstance(m, dict) and m.get("large") and _num(m.get("species")) is not None \
-                and _num(m.get("max_hp")) is not None:
+        if (
+            isinstance(m, dict)
+            and m.get("large")
+            and _num(m.get("species")) is not None
+            and _num(m.get("max_hp")) is not None
+        ):
             mons.append([int(m["species"]), int(m["max_hp"])])
     names = []
     for p in rec.get("players") or []:
@@ -47,10 +53,15 @@ def clean_key(k):
     if not isinstance(k, dict):
         return None
     try:
-        rec = {"span": k.get("span"),
-               "monsters": [{"large": True, "species": m[0], "max_hp": m[1]} for m in (k.get("mons") or [])[:8]
-                            if isinstance(m, list) and len(m) == 2],
-               "players": [{"name": n} for n in (k.get("names") or [])[:8] if isinstance(n, str)]}
+        rec = {
+            "span": k.get("span"),
+            "monsters": [
+                {"large": True, "species": m[0], "max_hp": m[1]}
+                for m in (k.get("mons") or [])[:8]
+                if isinstance(m, list) and len(m) == 2
+            ],
+            "players": [{"name": n} for n in (k.get("names") or [])[:8] if isinstance(n, str)],
+        }
     except (TypeError, AttributeError):
         return None
     return quest_key(rec)

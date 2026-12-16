@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import random
 import threading
 import time
@@ -30,8 +32,12 @@ _IMPACT = ("hammer", "hh")
 _WEAPONS = {"h0": "hammer", "h1": "lbg"}
 _CAPTURE = {8: (20.0, 50.0), 11: (20.0, 30.0), 1: (20.0, 30.0), 14: (20.0, 30.0)}
 _NAMES = {"h0": "Hunter", "h1": "Partner"}
-_SOURCES = {"h0": ("player", "Hunter", True), "h1": ("player", "Partner", False),
-            "poison": ("poison", "Poison", False), "monster": ("monster", "Monster", False)}
+_SOURCES = {
+    "h0": ("player", "Hunter", True),
+    "h1": ("player", "Partner", False),
+    "poison": ("poison", "Poison", False),
+    "monster": ("monster", "Monster", False),
+}
 
 
 def _gen_quest(n):
@@ -82,10 +88,26 @@ def _gen_quest(n):
         syn = n % 3 == 1 and src == "h1" and t < 25.0
         if syn:
             motion, dtype, crit, ko = 0, 0, 0, 0
-        hits.append({"t": round(t, 1), "source": src, "syn": syn, "sec": 1 + int(t // 40) % 6,
-                     "ps": rnd.randint(2, 8) if src in ("h0", "h1") and rnd.random() < 0.3 else 0, "label": _SOURCES[src][1], "weapon": _WEAPONS.get(src),
-                     "monster": pools[pi][0], "part": part, "raw": raw, "dmg": dmg,
-                     "motion": motion, "dtype": dtype, "crit": crit, "ko": ko, "_pi": pi})
+        hits.append(
+            {
+                "t": round(t, 1),
+                "source": src,
+                "syn": syn,
+                "sec": 1 + int(t // 40) % 6,
+                "ps": rnd.randint(2, 8) if src in ("h0", "h1") and rnd.random() < 0.3 else 0,
+                "label": _SOURCES[src][1],
+                "weapon": _WEAPONS.get(src),
+                "monster": pools[pi][0],
+                "part": part,
+                "raw": raw,
+                "dmg": dmg,
+                "motion": motion,
+                "dtype": dtype,
+                "crit": crit,
+                "ko": ko,
+                "_pi": pi,
+            }
+        )
         left -= dmg
         if left <= 0:
             pools[pi].append(t)
@@ -93,13 +115,39 @@ def _gen_quest(n):
             if pi < len(pools):
                 left = pools[pi][2]
     if pre:
-        hits.insert(0, {"t": 0.0, "source": "h1", "syn": False, "sec": 0, "ps": 0, "label": "Partner",
-                        "weapon": None, "monster": pools[0][0], "part": 3, "raw": 0, "dmg": pre, "motion": 0,
-                        "dtype": 0, "crit": 0, "ko": 0, "_pi": 0, "pre": True})
+        hits.insert(
+            0,
+            {
+                "t": 0.0,
+                "source": "h1",
+                "syn": False,
+                "sec": 0,
+                "ps": 0,
+                "label": "Partner",
+                "weapon": None,
+                "monster": pools[0][0],
+                "part": 3,
+                "raw": 0,
+                "dmg": pre,
+                "motion": 0,
+                "dtype": 0,
+                "crit": 0,
+                "ko": 0,
+                "_pi": 0,
+                "pre": True,
+            },
+        )
     for h in hits:
         h["weapon"] = {"h0": wp[0], "h1": wp[1]}.get(h["source"])
-    q = {"n": n, "pools": pools, "hits": hits, "faint_t": faint_t, "weapons": {"h0": wp[0], "h1": wp[1]},
-         "duration": t, "enraged": [(30.0, 52.0), (60.0, 80.0)]}
+    q = {
+        "n": n,
+        "pools": pools,
+        "hits": hits,
+        "faint_t": faint_t,
+        "weapons": {"h0": wp[0], "h1": wp[1]},
+        "duration": t,
+        "enraged": [(30.0, 52.0), (60.0, 80.0)],
+    }
     _gen_taken(q, random.Random(2000 + n))
     return q
 
@@ -116,21 +164,54 @@ def _gen_taken(q, rnd):
             pi = min(len(pools) - 1, sum(1 for p in pools if len(p) > 3 and p[3] < t))
             d = -rnd.choice([18, 22, 26, 35, 42, 55])
             hp = max(5, hp + d)
-            evs.append({"t": round(t, 1), "h": h, "kind": "hit", "d": d, "hp": hp, "sec": 1 + int(t // 40) % 6,
-                        "m": None, "_pi": pi, "src": "infer"})
+            evs.append(
+                {
+                    "t": round(t, 1),
+                    "h": h,
+                    "kind": "hit",
+                    "d": d,
+                    "hp": hp,
+                    "sec": 1 + int(t // 40) % 6,
+                    "m": None,
+                    "_pi": pi,
+                    "src": "infer",
+                }
+            )
             if hp < 60 and rnd.random() < 0.7:
                 gain = min(100 - hp, rnd.choice([20, 30]))
                 hp += gain
-                evs.append({"t": round(t + 3.0, 1), "h": h, "kind": "heal", "d": gain, "hp": hp, "sec": 0,
-                            "m": None, "_pi": pi, "src": "infer"})
+                evs.append(
+                    {
+                        "t": round(t + 3.0, 1),
+                        "h": h,
+                        "kind": "heal",
+                        "d": gain,
+                        "hp": hp,
+                        "sec": 0,
+                        "m": None,
+                        "_pi": pi,
+                        "src": "infer",
+                    }
+                )
             t += 7 + rnd.random() * 9
         if h == 1:
             hp = max(30, min(hp, 70))
             pi = min(len(pools) - 1, sum(1 for p in pools if len(p) > 3 and p[3] < ft))
             for dt_, d in ((-6.0, -(hp - 12)), (-2.1, -25), (0.0, -40)):
                 hp = max(0, hp + d)
-                evs.append({"t": round(ft + dt_, 1), "h": 1, "kind": "hit", "d": d, "hp": hp, "sec": 3,
-                            "m": None, "_pi": pi, "src": "infer"})
+                evs.append(
+                    {
+                        "t": round(ft + dt_, 1),
+                        "h": 1,
+                        "kind": "hit",
+                        "d": d,
+                        "hp": hp,
+                        "sec": 3,
+                        "m": None,
+                        "_pi": pi,
+                        "src": "infer",
+                    }
+                )
     evs.sort(key=lambda e: e["t"])
     q["taken"] = evs
     fe = [e for e in evs if e["h"] == 1 and e["t"] <= ft]
@@ -138,15 +219,29 @@ def _gen_taken(q, rnd):
 
 
 def _mkey(i):
-    return f"{0x090c7ae0 + i * 0x4000:08x}#{i + 1}"
+    return f"{0x090C7AE0 + i * 0x4000:08x}#{i + 1}"
 
 
 def _log_hit(h, pools):
     pi = h["_pi"]
     src = h["source"]
-    out = {"t": h["t"], "src": src, "m": _mkey(pi), "part": h["part"], "raw": h["raw"], "dmg": h["dmg"],
-           "mot": h["motion"], "dt": h["dtype"], "crit": h["crit"], "ko": h["ko"], "pre": bool(h.get("pre")),
-           "syn": h["syn"], "est": h["syn"], "sec": h["sec"], "hpb": h["hpb"]}
+    out = {
+        "t": h["t"],
+        "src": src,
+        "m": _mkey(pi),
+        "part": h["part"],
+        "raw": h["raw"],
+        "dmg": h["dmg"],
+        "mot": h["motion"],
+        "dt": h["dtype"],
+        "crit": h["crit"],
+        "ko": h["ko"],
+        "pre": bool(h.get("pre")),
+        "syn": h["syn"],
+        "est": h["syn"],
+        "sec": h["sec"],
+        "hpb": h["hpb"],
+    }
     if h.get("ps") and not h.get("pre"):
         out["st"] = {"s1": h["ps"]}
         out["kov"] = h["ko"]
@@ -178,9 +273,13 @@ def _prep(q):
     ev = []
     pool0 = pools[0]
     mid = (pool0[3] if len(pool0) > 3 else t_end) * 0.5
-    for t, kind, detail, src in ((mid * 0.5, "break", 1, "h0"), (mid, "stun", None, "h0"),
-                                 (mid * 1.4, "break", 3, "h1"), (mid * 1.7, "stun", None, "h1"),
-                                 (mid * 0.8, "poison", None, "h1")):
+    for t, kind, detail, src in (
+        (mid * 0.5, "break", 1, "h0"),
+        (mid, "stun", None, "h0"),
+        (mid * 1.4, "break", 3, "h1"),
+        (mid * 1.7, "stun", None, "h1"),
+        (mid * 0.8, "poison", None, "h1"),
+    ):
         ev.append([round(t, 1), kind, detail, src])
     ev.sort()
     q["events"] = ev
@@ -236,15 +335,31 @@ class DemoEngine:
         out = []
         for n in range(self._done() - 1, -1, -1):
             q = self._quest(n)
-            out.append({"id": self._qid(n), "n": n, "t_end": q["duration"] + 2.0, "outcome": "clear",
-                        "when": self._wall0 + timedelta(minutes=n), "old": False})
+            out.append(
+                {
+                    "id": self._qid(n),
+                    "n": n,
+                    "t_end": q["duration"] + 2.0,
+                    "outcome": "clear",
+                    "when": self._wall0 + timedelta(minutes=n),
+                    "old": False,
+                }
+            )
         for k in range(3, -1, -1):
             n, outcome = self._PAST[k]
             rnd = random.Random(k)
             when = self._wall0 - timedelta(hours=3 * (k + 1), minutes=rnd.randint(0, 50))
             q = self._quest(n)
-            out.append({"id": when.strftime("%Y%m%d-%H%M%S"), "n": n, "outcome": outcome, "when": when,
-                        "t_end": q["duration"] * (0.55 if outcome == "fail" else 1.0) + 2.0, "old": k == 2})
+            out.append(
+                {
+                    "id": when.strftime("%Y%m%d-%H%M%S"),
+                    "n": n,
+                    "outcome": outcome,
+                    "when": when,
+                    "t_end": q["duration"] * (0.55 if outcome == "fail" else 1.0) + 2.0,
+                    "old": k == 2,
+                }
+            )
         return out
 
     def history(self, limit=20):
@@ -257,8 +372,11 @@ class DemoEngine:
         raise KeyError(quest_id)
 
     def session(self):
-        return [self._record(e) for e in reversed(self._catalog()) if not e["old"] and e["id"] == self._qid(e["n"])
-                and e["when"] >= self._wall0]
+        return [
+            self._record(e)
+            for e in reversed(self._catalog())
+            if not e["old"] and e["id"] == self._qid(e["n"]) and e["when"] >= self._wall0
+        ]
 
     def _quest(self, n):
         if n not in self._cache:
@@ -285,8 +403,16 @@ class DemoEngine:
 
     @staticmethod
     def _empty(status):
-        return {"status": status, "quest": None, "monsters": [], "sources": [],
-                "totals": {"damage": 0, "dps": 0.0, "combat_s": 0.0}, "hits": [], "compare": None, "log": None}
+        return {
+            "status": status,
+            "quest": None,
+            "monsters": [],
+            "sources": [],
+            "totals": {"damage": 0, "dps": 0.0, "combat_s": 0.0},
+            "hits": [],
+            "compare": None,
+            "log": None,
+        }
 
     def _log(self, q, t, outcome_dead):
         pools = q["pools"]
@@ -304,12 +430,21 @@ class DemoEngine:
             pts = [pt for pt in q["curves"][i] if pt[0] <= t]
             hp_now = pts[-1][1] if pts else p[2]
             if not dead and (not pts or pts[-1][0] < t):
-                pts = pts + [[round(t, 1), hp_now]]
+                pts = [*pts, [round(t, 1), hp_now]]
             cap, limp = _CAPTURE.get(p[1], (20.0, 30.0))
-            m = {"name": p[0], "species": p[1], "large": True, "max_hp": p[2],
-                 "first_t": mine[0]["t"] if mine else None, "death_t": p[3] if dead else None,
-                 "rage": rage, "hp": pts, "capture_pct": cap, "limp_pct": limp,
-                 "capturable": (not dead) and 100.0 * hp_now / p[2] <= cap}
+            m = {
+                "name": p[0],
+                "species": p[1],
+                "large": True,
+                "max_hp": p[2],
+                "first_t": mine[0]["t"] if mine else None,
+                "death_t": p[3] if dead else None,
+                "rage": rage,
+                "hp": pts,
+                "capture_pct": cap,
+                "limp_pct": limp,
+                "capturable": (not dead) and 100.0 * hp_now / p[2] <= cap,
+            }
             if i == active or dead:
                 stuns = [e[0] for e in q["events"] if e[1] == "stun"]
                 prev = max([x for x in stuns if x <= t] or [0.0])
@@ -318,25 +453,57 @@ class DemoEngine:
                 pf = 0.9 * ((t + 8.0) % 25.0) / 25.0
                 qf = (t % 60) / 60.0
                 m["status"] = {
-                    "poison": {"acc": int(70 * qf), "thr": 100, "count": 1 if t > q["events"][-1][0] else 0, "active": False},
-                    "ko": {"acc": int(80 * kf), "thr": 80, "count": len(stuns) - len([x for x in stuns if x > t]),
-                           "active": False},
+                    "poison": {
+                        "acc": int(70 * qf),
+                        "thr": 100,
+                        "count": 1 if t > q["events"][-1][0] else 0,
+                        "active": False,
+                    },
+                    "ko": {
+                        "acc": int(80 * kf),
+                        "thr": 80,
+                        "count": len(stuns) - len([x for x in stuns if x > t]),
+                        "active": False,
+                    },
                     "s1": {"acc": int(60 * pf), "thr": 60, "count": 0, "active": False},
-                    "s2": {"acc": 0, "thr": 0, "count": 0, "active": False}}
+                    "s2": {"acc": 0, "thr": 0, "count": 0, "active": False},
+                }
                 brk = [e for e in q["events"] if e[1] == "break" and e[0] <= t]
-                m["parts"] = [{"i": 1, "dur": 40, "max": 120, "count": 1 if any(e[2] == 1 for e in brk) else 0,
-                               "broken": any(e[2] == 1 for e in brk), "t": next((e[0] for e in brk if e[2] == 1), None), "src": "h0"},
-                              {"i": 3, "dur": 90, "max": 100, "count": 2 if any(e[2] == 3 for e in brk) else 0,
-                               "broken": any(e[2] == 3 for e in brk), "t": next((e[0] for e in brk if e[2] == 3), None), "src": "h1"},
-                              {"i": 5, "dur": 70, "max": 100, "count": 0, "broken": False, "t": None, "src": None}]
+                m["parts"] = [
+                    {
+                        "i": 1,
+                        "dur": 40,
+                        "max": 120,
+                        "count": 1 if any(e[2] == 1 for e in brk) else 0,
+                        "broken": any(e[2] == 1 for e in brk),
+                        "t": next((e[0] for e in brk if e[2] == 1), None),
+                        "src": "h0",
+                    },
+                    {
+                        "i": 3,
+                        "dur": 90,
+                        "max": 100,
+                        "count": 2 if any(e[2] == 3 for e in brk) else 0,
+                        "broken": any(e[2] == 3 for e in brk),
+                        "t": next((e[0] for e in brk if e[2] == 3), None),
+                        "src": "h1",
+                    },
+                    {"i": 5, "dur": 70, "max": 100, "count": 0, "broken": False, "t": None, "src": None},
+                ]
                 m["events"] = [e for e in q["events"] if e[0] <= t]
             mons[_mkey(i)] = m
         first = hits[0]["t"] if hits else 0.0
         drawn = lambda f: round(max(0.0, min(t, q["duration"]) - first) * f, 1) if hits else 0.0
-        hunters = {"0": {"weapon": q["weapons"]["h0"], "name": "Hunter", "local": True, "hp_max": 100,
-                         "drawn_s": drawn(0.72)},
-                   "1": {"weapon": q["weapons"]["h1"], "name": "Partner", "local": False, "hp_max": 100,
-                         "drawn_s": drawn(0.55) if q["n"] % 3 != 2 else None}}
+        hunters = {
+            "0": {"weapon": q["weapons"]["h0"], "name": "Hunter", "local": True, "hp_max": 100, "drawn_s": drawn(0.72)},
+            "1": {
+                "weapon": q["weapons"]["h1"],
+                "name": "Partner",
+                "local": False,
+                "hp_max": 100,
+                "drawn_s": drawn(0.55) if q["n"] % 3 != 2 else None,
+            },
+        }
         taken = []
         for e in q["taken"]:
             if e["t"] <= t:
@@ -346,7 +513,9 @@ class DemoEngine:
         faints = []
         if t >= q["faint_t"]:
             fl = [{k: v for k, v in e.items() if k != "_pi"} | {"m": _mkey(e["_pi"])} for e in q["faint_log"]]
-            faints.append({"t": round(q["faint_t"], 1), "index": 1, "m": _mkey(active if not outcome_dead else 0), "log": fl})
+            faints.append(
+                {"t": round(q["faint_t"], 1), "index": 1, "m": _mkey(active if not outcome_dead else 0), "log": fl}
+            )
         return {"v": 1, "hits": hits, "monsters": mons, "hunters": hunters, "taken": taken, "faints": faints}
 
     def _quest_snapshot(self, n, t, ended):
@@ -374,12 +543,24 @@ class DemoEngine:
         sources = []
         for sid, s in sorted(stats.items(), key=lambda kv: -kv[1]["damage"]):
             kind, label, local = _SOURCES[sid]
-            sources.append({"id": sid, "kind": kind, "label": label, "local": local,
-                            "damage": s["damage"], "pct": round(100.0 * s["damage"] / total, 1),
-                            "dps": round(s["live"] / combat, 1) if combat else 0.0, "hits": s["hits"],
-                            "max_hit": s["max_hit"], "avg_hit": round(s["live"] / s["hits"], 1) if s["hits"] else 0.0,
-                            "crits": s["crits"], "est_damage": s["est"],
-                            "weapon": q["weapons"].get(sid), "name": _NAMES.get(sid)})
+            sources.append(
+                {
+                    "id": sid,
+                    "kind": kind,
+                    "label": label,
+                    "local": local,
+                    "damage": s["damage"],
+                    "pct": round(100.0 * s["damage"] / total, 1),
+                    "dps": round(s["live"] / combat, 1) if combat else 0.0,
+                    "hits": s["hits"],
+                    "max_hit": s["max_hit"],
+                    "avg_hit": round(s["live"] / s["hits"], 1) if s["hits"] else 0.0,
+                    "crits": s["crits"],
+                    "est_damage": s["est"],
+                    "weapon": q["weapons"].get(sid),
+                    "name": _NAMES.get(sid),
+                }
+            )
         monsters = []
         enraged = any(a <= t < b for a, b in q["enraged"])
         left = next((int(b - t) + 1 for a, b in q["enraged"] if a <= t < b), None)
@@ -389,38 +570,86 @@ class DemoEngine:
             hp = p[2] - dmg_by_pool.get(i, 0)
             pct = round(100.0 * hp / p[2], 1)
             cap, limp = _CAPTURE.get(p[1], (20.0, 30.0))
-            monsters.append({"key": _mkey(i), "species": p[1],
-                             "name": p[0], "large": True, "hp": hp, "max_hp": p[2], "pct": pct,
-                             "enraged": enraged and i == active and not ended,
-                             "rage_s": left if enraged and i == active and not ended else None,
-                             "poisoned": poisoned and i == active and not ended, "dead": hp <= 0,
-                             "capture_pct": cap, "limp_pct": limp, "capturable": hp > 0 and pct <= cap,
-                             "area": ("Area 7", "Area 8", "Camp")[int(t / 20) % 3] if hp > 0 and i == active and not ended else None,
-                             "target": (int(t / 7) % 2) if hp > 0 and i == active and not ended else None,
-                             "target_label": (("Hunter", "Partner")[int(t / 7) % 2]
-                                              if hp > 0 and i == active and not ended else None)})
+            monsters.append(
+                {
+                    "key": _mkey(i),
+                    "species": p[1],
+                    "name": p[0],
+                    "large": True,
+                    "hp": hp,
+                    "max_hp": p[2],
+                    "pct": pct,
+                    "enraged": enraged and i == active and not ended,
+                    "rage_s": left if enraged and i == active and not ended else None,
+                    "poisoned": poisoned and i == active and not ended,
+                    "dead": hp <= 0,
+                    "capture_pct": cap,
+                    "limp_pct": limp,
+                    "capturable": hp > 0 and pct <= cap,
+                    "area": ("Area 7", "Area 8", "Camp")[int(t / 20) % 3]
+                    if hp > 0 and i == active and not ended
+                    else None,
+                    "target": (int(t / 7) % 2) if hp > 0 and i == active and not ended else None,
+                    "target_label": (
+                        ("Hunter", "Partner")[int(t / 7) % 2] if hp > 0 and i == active and not ended else None
+                    ),
+                }
+            )
         carts = 1 if t >= q["faint_t"] else 0
         outcome = "clear" if ended else None
-        quest = {"id": self._qid(n), "elapsed_s": round(min(t, q["duration"] + 2.0), 1),
-                 "timer_left_s": round(3000 - t, 1), "carts": carts, "outcome": outcome,
-                 "players": 2, "owned": n % 3 != 1}
+        quest = {
+            "id": self._qid(n),
+            "elapsed_s": round(min(t, q["duration"] + 2.0), 1),
+            "timer_left_s": round(3000 - t, 1),
+            "carts": carts,
+            "outcome": outcome,
+            "players": 2,
+            "owned": n % 3 != 1,
+        }
         compare = {"best_time_s": 402.0 if n == 0 else 255.0, "last_time_s": 455.0, "runs": 3 + n}
-        return {"status": "ended" if ended else "quest", "quest": quest, "monsters": monsters,
-                "sources": sources,
-                "totals": {"damage": total, "dps": round(sum(s["live"] for s in stats.values()) / combat, 1) if combat else 0.0,
-                           "combat_s": round(combat, 1)},
-                "hits": [{k: v for k, v in h.items() if k not in ("_pi", "ps")} for h in live_hits[-50:]],
-                "compare": compare, "log": self._log(q, t, ended),
-                "link": {"configured": True, "state": "on", "peer": "Partner", "merged": True,
-                         "label": "Link: Partner", "error": None, "rtt_ms": 40}}
+        return {
+            "status": "ended" if ended else "quest",
+            "quest": quest,
+            "monsters": monsters,
+            "sources": sources,
+            "totals": {
+                "damage": total,
+                "dps": round(sum(s["live"] for s in stats.values()) / combat, 1) if combat else 0.0,
+                "combat_s": round(combat, 1),
+            },
+            "hits": [{k: v for k, v in h.items() if k not in ("_pi", "ps")} for h in live_hits[-50:]],
+            "compare": compare,
+            "log": self._log(q, t, ended),
+            "link": {
+                "configured": True,
+                "state": "on",
+                "peer": "Partner",
+                "merged": True,
+                "label": "Link: Partner",
+                "error": None,
+                "rtt_ms": 40,
+            },
+        }
 
     def _qid(self, n):
         return (self._wall0 + timedelta(minutes=n)).strftime("%Y%m%d-%H%M%S")
 
     def _summary(self, e):
         rec = self._record(e)
-        return {k: rec[k] for k in ("id", "started", "duration_s", "outcome", "carts", "targets", "target_species",
-                                    "players", "total_damage")}
+        return {
+            k: rec[k]
+            for k in (
+                "id",
+                "started",
+                "duration_s",
+                "outcome",
+                "carts",
+                "targets",
+                "target_species",
+                "players",
+                "total_damage",
+            )
+        }
 
     def _record(self, e):
         key = (e["id"], e["old"])
@@ -431,21 +660,57 @@ class DemoEngine:
         if e["outcome"] == "fail":
             for m in snap["monsters"]:
                 m["dead"] = False
-        players = [{"label": s["label"], "name": s.get("name"), "local": s["local"], "damage": s["damage"],
-                    "pct": s["pct"], "dps": s["dps"], "hits": s["hits"], "max_hit": s["max_hit"],
-                    "weapon": s.get("weapon")} for s in snap["sources"] if s["kind"] == "player"]
-        rec = {"id": e["id"], "started": e["when"].isoformat(timespec="seconds"),
-               "duration_s": round(e["t_end"] - 2.0, 1), "outcome": e["outcome"], "carts": snap["quest"]["carts"],
-               "targets": [p[0] for p in q["pools"]], "target_species": [p[1] for p in q["pools"]],
-               "players": players, "total_damage": snap["totals"]["damage"],
-               "sources": snap["sources"], "monsters": snap["monsters"],
-               "hits": [{"t": h["t"], "source": h["source"], "label": h["label"], "weapon": h["weapon"],
-                         "monster": h["monster"], "part": h["part"], "raw": h["raw"], "dmg": h["dmg"],
-                         "motion": h["motion"], "dtype": h["dtype"], "crit": h["crit"], "ko": h["ko"],
-                         "pre": bool(h.get("pre")), "synced": h["syn"], "est": h["syn"]}
-                        for h in q["hits"] if h["t"] <= e["t_end"]],
-               "faints": [{"t": f["t"], "index": f["index"]} for f in snap["log"]["faints"]],
-               "log": snap["log"]}
+        players = [
+            {
+                "label": s["label"],
+                "name": s.get("name"),
+                "local": s["local"],
+                "damage": s["damage"],
+                "pct": s["pct"],
+                "dps": s["dps"],
+                "hits": s["hits"],
+                "max_hit": s["max_hit"],
+                "weapon": s.get("weapon"),
+            }
+            for s in snap["sources"]
+            if s["kind"] == "player"
+        ]
+        rec = {
+            "id": e["id"],
+            "started": e["when"].isoformat(timespec="seconds"),
+            "duration_s": round(e["t_end"] - 2.0, 1),
+            "outcome": e["outcome"],
+            "carts": snap["quest"]["carts"],
+            "targets": [p[0] for p in q["pools"]],
+            "target_species": [p[1] for p in q["pools"]],
+            "players": players,
+            "total_damage": snap["totals"]["damage"],
+            "sources": snap["sources"],
+            "monsters": snap["monsters"],
+            "hits": [
+                {
+                    "t": h["t"],
+                    "source": h["source"],
+                    "label": h["label"],
+                    "weapon": h["weapon"],
+                    "monster": h["monster"],
+                    "part": h["part"],
+                    "raw": h["raw"],
+                    "dmg": h["dmg"],
+                    "motion": h["motion"],
+                    "dtype": h["dtype"],
+                    "crit": h["crit"],
+                    "ko": h["ko"],
+                    "pre": bool(h.get("pre")),
+                    "synced": h["syn"],
+                    "est": h["syn"],
+                }
+                for h in q["hits"]
+                if h["t"] <= e["t_end"]
+            ],
+            "faints": [{"t": f["t"], "index": f["index"]} for f in snap["log"]["faints"]],
+            "log": snap["log"],
+        }
         if e["old"]:
             rec.pop("log")
             rec["target_species"] = rec["target_species"]

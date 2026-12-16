@@ -53,7 +53,7 @@ class ClipboardRunner(unittest.TestCase):
         self.run = qt_app.clipboard_runner(self.texts.append, self.images.append)
 
     def test_text(self):
-        self.run(["wl-copy"], "héllo".encode("utf-8"))
+        self.run(["wl-copy"], "héllo".encode())
         self.assertEqual(self.texts, ["héllo"])
         self.run(["wl-copy", "--type", "text/plain"], b"abc")
         self.assertEqual(self.texts[-1], "abc")
@@ -116,7 +116,9 @@ class PreparePlatform(unittest.TestCase):
 
     def test_offscreen_and_xcb_kept(self):
         self.assertEqual(self.prep({"QT_QPA_PLATFORM": "offscreen", "DISPLAY": ":0"})["QT_QPA_PLATFORM"], "offscreen")
-        self.assertEqual(self.prep({"QT_QPA_PLATFORM": "xcb;wayland", "DISPLAY": ":0"})["QT_QPA_PLATFORM"], "xcb;wayland")
+        self.assertEqual(
+            self.prep({"QT_QPA_PLATFORM": "xcb;wayland", "DISPLAY": ":0"})["QT_QPA_PLATFORM"], "xcb;wayland"
+        )
 
     def test_no_display_untouched(self):
         self.assertEqual(self.prep({"QT_QPA_PLATFORM": "wayland;xcb"}), {"QT_QPA_PLATFORM": "wayland;xcb"})
@@ -157,7 +159,7 @@ class FakeUser32:
         return 0
 
     def SetWindowPos(self, *a):
-        self.calls.append(("pos",) + a)
+        self.calls.append(("pos", *a))
         return self.pos_ret
 
 
@@ -178,13 +180,14 @@ class WinOverlay(unittest.TestCase):
 
     def test_exstyle_helper_masks_to_32_bits(self):
         self.assertEqual(win_overlay.exstyle_with_noactivate(-1), 0xFFFFFFFF)
-        self.assertEqual(win_overlay.exstyle_with_noactivate(0),
-                         win_overlay.WS_EX_NOACTIVATE | win_overlay.WS_EX_TOOLWINDOW)
+        self.assertEqual(
+            win_overlay.exstyle_with_noactivate(0), win_overlay.WS_EX_NOACTIVATE | win_overlay.WS_EX_TOOLWINDOW
+        )
 
     def test_topmost_calls_setwindowpos(self):
         u = FakeUser32()
         self.assertTrue(win_overlay.topmost(77, user32=u))
-        (_, hwnd, after, x, y, cx, cy, flags), = [c for c in u.calls if c[0] == "pos"]
+        ((_, hwnd, after, x, y, cx, cy, flags),) = [c for c in u.calls if c[0] == "pos"]
         self.assertEqual((hwnd, after), (77, win_overlay.HWND_TOPMOST))
         self.assertEqual((x, y, cx, cy), (0, 0, 0, 0))
         self.assertTrue(flags & win_overlay.SWP_NOACTIVATE)
@@ -314,8 +317,14 @@ class HostCase(unittest.TestCase):
         return QtCore.QPoint(int(x * s), int(y * s))
 
     def move_to(self, w, pt):
-        ev = QtGui.QMouseEvent(QtCore.QEvent.MouseMove, QtCore.QPointF(pt), QtCore.QPointF(w.mapToGlobal(pt)),
-                               Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+        ev = QtGui.QMouseEvent(
+            QtCore.QEvent.MouseMove,
+            QtCore.QPointF(pt),
+            QtCore.QPointF(w.mapToGlobal(pt)),
+            Qt.NoButton,
+            Qt.NoButton,
+            Qt.NoModifier,
+        )
         QtWidgets.QApplication.sendEvent(w, ev)
         APP.processEvents()
 
@@ -372,8 +381,9 @@ class Window(HostCase):
         img = w.grab().toImage()
         self.assertEqual((img.width(), img.height()), (w.width(), w.height()))
         self.assertTrue(img.hasAlphaChannel())
-        opaque = sum(1 for y in range(0, img.height(), 3) for x in range(0, img.width(), 3)
-                     if img.pixelColor(x, y).alpha() > 0)
+        opaque = sum(
+            1 for y in range(0, img.height(), 3) for x in range(0, img.width(), 3) if img.pixelColor(x, y).alpha() > 0
+        )
         self.assertGreater(opaque, 100)
 
     def test_visible_without_vis(self):
@@ -528,9 +538,16 @@ class Input(HostCase):
         w = self.make()
 
         def wheel(delta):
-            ev = QtGui.QWheelEvent(QtCore.QPointF(50, 50), QtCore.QPointF(w.mapToGlobal(QtCore.QPoint(50, 50))),
-                                   QtCore.QPoint(0, 0), QtCore.QPoint(0, delta), Qt.NoButton, Qt.NoModifier,
-                                   Qt.NoScrollPhase, False)
+            ev = QtGui.QWheelEvent(
+                QtCore.QPointF(50, 50),
+                QtCore.QPointF(w.mapToGlobal(QtCore.QPoint(50, 50))),
+                QtCore.QPoint(0, 0),
+                QtCore.QPoint(0, delta),
+                Qt.NoButton,
+                Qt.NoModifier,
+                Qt.NoScrollPhase,
+                False,
+            )
             QtWidgets.QApplication.sendEvent(w, ev)
 
         with mock.patch.object(w.core, "scroll", return_value=False) as sc:
@@ -542,11 +559,18 @@ class Input(HostCase):
         w = self.make("village")
         w.state["view"] = "history"
         w.state["history_all"] = [{"id": str(i), "targets": ["x"], "players": []} for i in range(40)]
-        w.state["history"] = w.state["history_all"][:uistate.HISTORY_ROWS]
+        w.state["history"] = w.state["history_all"][: uistate.HISTORY_ROWS]
         off = w.state.get("hist_off", 0)
-        ev = QtGui.QWheelEvent(QtCore.QPointF(50, 50), QtCore.QPointF(w.mapToGlobal(QtCore.QPoint(50, 50))),
-                               QtCore.QPoint(0, 0), QtCore.QPoint(0, -120), Qt.NoButton, Qt.NoModifier,
-                               Qt.NoScrollPhase, False)
+        ev = QtGui.QWheelEvent(
+            QtCore.QPointF(50, 50),
+            QtCore.QPointF(w.mapToGlobal(QtCore.QPoint(50, 50))),
+            QtCore.QPoint(0, 0),
+            QtCore.QPoint(0, -120),
+            Qt.NoButton,
+            Qt.NoModifier,
+            Qt.NoScrollPhase,
+            False,
+        )
         with mock.patch.object(w, "_relayout") as rel:
             QtWidgets.QApplication.sendEvent(w, ev)
         self.assertGreater(w.state["hist_off"], off)

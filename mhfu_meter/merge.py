@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import bisect
 import statistics
 from collections import Counter, deque
@@ -39,7 +41,6 @@ def _pend_growth(new, old):
 
 
 class Aligner:
-
     def __init__(self):
         self.ql = deque(maxlen=Q_WINDOW)
         self.qp = deque(maxlen=Q_WINDOW)
@@ -76,8 +77,24 @@ def _iqr(v):
 
 
 class _VMon:
-    __slots__ = ("vacc", "la", "lp", "lpend", "ppend", "lown", "pown", "lhp", "php", "src", "deficit", "def_until",
-                 "hp", "peer_ptr", "div_since", "bad")
+    __slots__ = (
+        "bad",
+        "def_until",
+        "deficit",
+        "div_since",
+        "hp",
+        "la",
+        "lhp",
+        "lown",
+        "lp",
+        "lpend",
+        "peer_ptr",
+        "php",
+        "pown",
+        "ppend",
+        "src",
+        "vacc",
+    )
 
     def __init__(self, acc):
         self.vacc = list(acc)
@@ -94,7 +111,6 @@ class _VMon:
 
 
 class LinkMerger:
-
     def __init__(self, cfg, log=None):
         self.tracker = Tracker(cfg)
         self.log = log or (lambda m: None)
@@ -115,8 +131,17 @@ class LinkMerger:
 
     @staticmethod
     def _new_stats():
-        return {"samples": 0, "with_peer": 0, "peer_src": 0, "local_src": 0, "est_risk": 0, "acq_sync": 0,
-                "reasons": Counter(), "failed": None, "peer_names": set()}
+        return {
+            "samples": 0,
+            "with_peer": 0,
+            "peer_src": 0,
+            "local_src": 0,
+            "est_risk": 0,
+            "acq_sync": 0,
+            "reasons": Counter(),
+            "failed": None,
+            "peer_names": set(),
+        }
 
     def _quest_check(self):
         q = self.tracker.q
@@ -132,7 +157,7 @@ class LinkMerger:
         self.stats["reasons"][reason] += 1
         if reason not in self._logged and self.stats["reasons"][reason] > quiet:
             self._logged.add(reason)
-            self.log("merge: %s" % reason)
+            self.log(f"merge: {reason}")
 
     def set_connected(self, up, peer_name=None):
         self.connected = up
@@ -255,7 +280,9 @@ class LinkMerger:
         p = self._peer_at(s.t) if self.connected else None
         hmap = None
         if p is not None and s.wall and p.wall and abs(s.wall - p.wall) > WALL_TOL_S:
-            self._note("the partner's stream is from another time (clocks %.0f s apart); not merged" % (s.wall - p.wall))
+            self._note(
+                "the partner's stream is from another time (clocks %.0f s apart); not merged" % (s.wall - p.wall)
+            )
             p = None
         if p is not None:
             hmap = self._hunter_map(s, p)
@@ -269,9 +296,12 @@ class LinkMerger:
                         st["peer_names"].add(h.name)
         elif self.connected and any(m.owned == 0 for m in s.monsters if is_large(m.species)):
             st["est_risk"] += 1
-            self._note("no aligned data from the partner (link slow, or not in the same quest yet)"
-                       if self.al.offset is not None else "waiting for the quest timer to align the streams",
-                       quiet=250)
+            self._note(
+                "no aligned data from the partner (link slow, or not in the same quest yet)"
+                if self.al.offset is not None
+                else "waiting for the quest timer to align the streams",
+                quiet=250,
+            )
         lptr = {h.index: h.ptr for h in s.hunters}
         mons = []
         changed = False
@@ -289,8 +319,9 @@ class LinkMerger:
                     v.div_since = s.t
                 elif s.t - v.div_since > DIVERGE_S:
                     v.bad = True
-                    self._note("the partner's %s HP does not follow ours; that monster is not merged"
-                               % species_name(m.species))
+                    self._note(
+                        f"the partner's {species_name(m.species)} HP does not follow ours; that monster is not merged"
+                    )
                     pm = None
             elif pm is not None:
                 v.div_since = None
@@ -343,11 +374,25 @@ class LinkMerger:
                 tgt = pm.target
                 if tgt is not None:
                     tgt = hmap.get(tgt, tgt)
-                mm = replace(m, acc=list(v.vacc), hp=pm.hp, defmult=pm.defmult, pending=list(pm.pending),
-                             hit_flag=pm.hit_flag, node=node, owned=pm.owned, status_flags=pm.status_flags,
-                             rage=pm.rage, flags=pm.flags, st_pend=list(pm.st_pend), status=dict(pm.status),
-                             part_mode=pm.part_mode, parts=[list(x) for x in pm.parts], broken=pm.broken,
-                             target=tgt)
+                mm = replace(
+                    m,
+                    acc=list(v.vacc),
+                    hp=pm.hp,
+                    defmult=pm.defmult,
+                    pending=list(pm.pending),
+                    hit_flag=pm.hit_flag,
+                    node=node,
+                    owned=pm.owned,
+                    status_flags=pm.status_flags,
+                    rage=pm.rage,
+                    flags=pm.flags,
+                    st_pend=list(pm.st_pend),
+                    status=dict(pm.status),
+                    part_mode=pm.part_mode,
+                    parts=[list(x) for x in pm.parts],
+                    broken=pm.broken,
+                    target=tgt,
+                )
             else:
                 st["local_src"] += 1
                 mm = replace(m, acc=list(v.vacc)) if v.vacc != list(m.acc) else m
@@ -364,12 +409,18 @@ class LinkMerger:
 
     def info(self):
         st = self.stats
-        return {"samples": st["samples"], "with_peer": st["with_peer"], "peer_src": st["peer_src"],
-                "est_risk": st["est_risk"], "acq_sync": st["acq_sync"],
-                "offset": round(self.al.offset, 3) if self.al.offset is not None else None,
-                "spread": round(self.al.spread, 3) if self.al.spread is not None else None,
-                "reasons": dict(st["reasons"]), "failed": st["failed"],
-                "peer_names": sorted(st["peer_names"])}
+        return {
+            "samples": st["samples"],
+            "with_peer": st["with_peer"],
+            "peer_src": st["peer_src"],
+            "est_risk": st["est_risk"],
+            "acq_sync": st["acq_sync"],
+            "offset": round(self.al.offset, 3) if self.al.offset is not None else None,
+            "spread": round(self.al.spread, 3) if self.al.spread is not None else None,
+            "reasons": dict(st["reasons"]),
+            "failed": st["failed"],
+            "peer_names": sorted(st["peer_names"]),
+        }
 
 
 def check_record(rec):
@@ -400,7 +451,13 @@ def check_record(rec):
         ok = ok and good
         lost_all += lost
         est_all += e["est"]
-        out[k] = {"name": m.get("name"), "lost": lost, "sum": e["sum"], "players": e["players"], "est": e["est"],
-                  "ok": good}
+        out[k] = {
+            "name": m.get("name"),
+            "lost": lost,
+            "sum": e["sum"],
+            "players": e["players"],
+            "est": e["est"],
+            "ok": good,
+        }
     exact = ok and est_all == 0
     return ok, exact, {"monsters": out, "lost": lost_all, "est": est_all}

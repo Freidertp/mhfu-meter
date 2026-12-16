@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import ctypes
 import sys
 
@@ -18,8 +20,15 @@ def _u32():
         u.GetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int]
         u.SetWindowLongPtrW.restype = ctypes.c_ssize_t
         u.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
-        u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
-                                   ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+        u.SetWindowPos.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_uint,
+        ]
         _user32.append(u)
     return _user32[0]
 
@@ -43,5 +52,6 @@ def topmost(hwnd, user32=None):
     if user32 is None and not sys.platform.startswith("win"):
         return False
     u = user32 or _u32()
-    return bool(u.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-                               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER))
+    return bool(
+        u.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)
+    )

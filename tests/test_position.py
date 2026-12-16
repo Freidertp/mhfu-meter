@@ -102,10 +102,15 @@ class StateTests(unittest.TestCase):
 
     def test_corrupt_files(self):
         self.path.parent.mkdir(parents=True)
-        for text in ("", "{not json", "[]", '{"monitors": 3}',
-                     '{"monitors": {"A": {"x": "1", "y": 2}}}',
-                     '{"monitors": {"A": {"x": true, "y": 2}}}',
-                     '{"monitors": {"A": {"x": NaN, "y": 2}}}'):
+        for text in (
+            "",
+            "{not json",
+            "[]",
+            '{"monitors": 3}',
+            '{"monitors": {"A": {"x": "1", "y": 2}}}',
+            '{"monitors": {"A": {"x": true, "y": 2}}}',
+            '{"monitors": {"A": {"x": NaN, "y": 2}}}',
+        ):
             self.path.write_text(text)
             self.assertIsNone(P.load_position("A", self.path), text)
         self.path.write_text("garbage")
@@ -119,8 +124,7 @@ class StateTests(unittest.TestCase):
 
     def test_state_path_env(self):
         self.assertEqual(P.state_path({"XDG_STATE_HOME": "/x/y"}), Path("/x/y/mhfu-meter/position.json"))
-        self.assertEqual(P.state_path({"XDG_STATE_HOME": "rel"}),
-                         Path.home() / ".local/state/mhfu-meter/position.json")
+        self.assertEqual(P.state_path({"XDG_STATE_HOME": "rel"}), Path.home() / ".local/state/mhfu-meter/position.json")
         self.assertEqual(P.state_path({}), Path.home() / ".local/state/mhfu-meter/position.json")
 
 

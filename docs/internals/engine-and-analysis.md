@@ -59,36 +59,82 @@ attribution algorithm are in [memory-map.md](memory-map.md) and
 
 ```python
 {
-  "status": "no_emulator" | "no_game" | "unsupported" | "village" | "quest" | "ended",
-  "quest": None | {
-      "id": "20261211-184345",          # local start time, also the record id
-      "elapsed_s": 312.4, "timer_left_s": 2687.0, "carts": 1,
-      "outcome": None | "clear" | "fail" | "ended" | "abandoned",
-      "captured": False, "players": 2,
-      "owned": None | bool,             # does this console simulate the first living large monster
-      "partial": None | "start" | "end" | "both"},   # only once the quest has ended
-  "monsters": [                         # large first, then by slot; small ones only with include_small
-      {"key": "090c7ae0#1", "species": 8, "name": "Cephadrome", "large": True,
-       "hp": 645, "max_hp": 1679, "pct": 38.4,
-       "enraged": False, "poisoned": False, "dead": False, "rage_s": None | int,
-       "limp_pct": None | float, "capture_pct": None | float, "capturable": False,
-       "area": None | str,              # area label while present and alive
-       "target": None | int, "target_label": None | str}],   # hunter the monster AI targets
-  "sources": [                          # damage desc; only sources with damage > 0
-      {"id": "h1", "kind": "player|comrade|poison|monster|remote|other", "label": "Partner",
-       "local": False, "damage": 670, "pct": 64.1, "dps": 3.2, "hits": 26, "max_hit": 96,
-       "avg_hit": 25.8, "crits": 4, "est_damage": 0,
-       "name": None | str,              # raw in-game name (players only)
-       "weapon": None | str}],          # canonical weapon key (players and comrades)
-  "totals": {"damage": 1045, "dps": 5.1, "combat_s": 205.0, "est_damage": 0},
-  "hits": [                             # most recent last, at most max_hits (50), pre-start hits excluded
-      {"t": 201.3, "source": "h1", "label": "Partner", "monster": "Cephadrome", "part": 5, "raw": 102,
-       "dmg": 96, "motion": 100, "dtype": 3, "crit": 0, "ko": 45, "synced": False, "est": False,
-       "weapon": "lbg", "ammo": None | int}],
-  "compare": None | {"best_time_s": 402.0, "last_time_s": 455.0, "runs": 3},
-  "log": None | {...},                  # combat log, see below
-  "link": {...},                        # added by the Engine
-  "kitchen": None | {...}               # added by the Engine; village only, see kitchen.py
+    "status": "no_emulator" | "no_game" | "unsupported" | "village" | "quest" | "ended",
+    "quest": None
+    | {
+        "id": "20261211-184345",  # local start time, also the record id
+        "elapsed_s": 312.4,
+        "timer_left_s": 2687.0,
+        "carts": 1,
+        "outcome": None | "clear" | "fail" | "ended" | "abandoned",
+        "captured": False,
+        "players": 2,
+        "owned": None | bool,  # does this console simulate the first living large monster
+        "partial": None | "start" | "end" | "both",
+    },  # only once the quest has ended
+    "monsters": [  # large first, then by slot; small ones only with include_small
+        {
+            "key": "090c7ae0#1",
+            "species": 8,
+            "name": "Cephadrome",
+            "large": True,
+            "hp": 645,
+            "max_hp": 1679,
+            "pct": 38.4,
+            "enraged": False,
+            "poisoned": False,
+            "dead": False,
+            "rage_s": None | int,
+            "limp_pct": None | float,
+            "capture_pct": None | float,
+            "capturable": False,
+            "area": None | str,  # area label while present and alive
+            "target": None | int,
+            "target_label": None | str,
+        }
+    ],  # hunter the monster AI targets
+    "sources": [  # damage desc; only sources with damage > 0
+        {
+            "id": "h1",
+            "kind": "player|comrade|poison|monster|remote|other",
+            "label": "Partner",
+            "local": False,
+            "damage": 670,
+            "pct": 64.1,
+            "dps": 3.2,
+            "hits": 26,
+            "max_hit": 96,
+            "avg_hit": 25.8,
+            "crits": 4,
+            "est_damage": 0,
+            "name": None | str,  # raw in-game name (players only)
+            "weapon": None | str,
+        }
+    ],  # canonical weapon key (players and comrades)
+    "totals": {"damage": 1045, "dps": 5.1, "combat_s": 205.0, "est_damage": 0},
+    "hits": [  # most recent last, at most max_hits (50), pre-start hits excluded
+        {
+            "t": 201.3,
+            "source": "h1",
+            "label": "Partner",
+            "monster": "Cephadrome",
+            "part": 5,
+            "raw": 102,
+            "dmg": 96,
+            "motion": 100,
+            "dtype": 3,
+            "crit": 0,
+            "ko": 45,
+            "synced": False,
+            "est": False,
+            "weapon": "lbg",
+            "ammo": None | int,
+        }
+    ],
+    "compare": None | {"best_time_s": 402.0, "last_time_s": 455.0, "runs": 3},
+    "log": None | {...},  # combat log, see below
+    "link": {...},  # added by the Engine
+    "kitchen": None | {...},  # added by the Engine; village only, see kitchen.py
 }
 ```
 

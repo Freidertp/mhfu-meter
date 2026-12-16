@@ -9,7 +9,7 @@ from mhfu_meter.demo import DemoEngine
 from mhfu_meter.store import Store
 from mhfu_meter.tracker import Tracker
 from mhfu_meter.ui import app as A
-from tests.test_core import smp, mon, hunters, src
+from tests.test_core import hunters, mon, smp, src
 
 
 def hs_named(n0, n1):
@@ -27,9 +27,11 @@ def run(seq, cfg=None):
 
 def seq(n0, n1, later=None):
     later = later or (n0, n1)
-    return [smp(1, [mon()], hs=hs_named(n0, n1)),
-            smp(2, [mon(acc=(100, 100, 0, 0), pend=[100, 100, 0, 0, 0, 0, 0, 0])], hs=hs_named(n0, n1)),
-            smp(2.03, [mon(hp=810, acc=(100, 100, 0, 0))], hs=hs_named(*later))]
+    return [
+        smp(1, [mon()], hs=hs_named(n0, n1)),
+        smp(2, [mon(acc=(100, 100, 0, 0), pend=[100, 100, 0, 0, 0, 0, 0, 0])], hs=hs_named(n0, n1)),
+        smp(2.03, [mon(hp=810, acc=(100, 100, 0, 0))], hs=hs_named(*later)),
+    ]
 
 
 class TrackerNames(unittest.TestCase):
@@ -56,7 +58,7 @@ class TrackerNames(unittest.TestCase):
         self.assertEqual(src(s, "h1")["label"], "Partner")
 
     def test_record_and_store(self):
-        tr = run(seq("Hunter", "Partner") + [smp(4, [mon(hp=810, acc=(100, 100, 0, 0))], overlay="")])
+        tr = run([*seq("Hunter", "Partner"), smp(4, [mon(hp=810, acc=(100, 100, 0, 0))], overlay="")])
         rec = tr.pop_finished()[0]
         pl = {p["label"]: p for p in rec["players"]}
         self.assertEqual((pl["Hunter"]["name"], pl["Hunter"]["local"]), ("Hunter", True))
@@ -97,14 +99,24 @@ class UiNames(unittest.TestCase):
             for h in hist:
                 for p in h["players"]:
                     p.pop("name", None), p.pop("local", None)
-        return {"snap": snap, "view": view, "compact": compact, "history": hist,
-                "local_label": next((s["label"] for s in snap["sources"] if s.get("local")), None),
-                "hdr_bottom": 28}
+        return {
+            "snap": snap,
+            "view": view,
+            "compact": compact,
+            "history": hist,
+            "local_label": next((s["label"] for s in snap["sources"] if s.get("local")), None),
+            "hdr_bottom": 28,
+        }
 
     def test_long_names_all_views(self):
-        for status, view, compact in [("quest", "damage", False), ("quest", "hits", False),
-                                      ("ended", "damage", False), ("village", "history", False),
-                                      ("village", "damage", False), ("quest", "damage", True)]:
+        for status, view, compact in [
+            ("quest", "damage", False),
+            ("quest", "hits", False),
+            ("ended", "damage", False),
+            ("village", "history", False),
+            ("village", "damage", False),
+            ("quest", "damage", True),
+        ]:
             with self.subTest(view=view, status=status, compact=compact):
                 self.assertGreater(render(self.state(status, view, compact, long=True)), 20)
 

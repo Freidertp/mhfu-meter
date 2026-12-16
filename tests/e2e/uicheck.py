@@ -2,35 +2,47 @@ import dataclasses
 import re
 
 from mhfu_meter import oracle
+
 from . import ui_probe as P
 
-CONFIRMED_AREAS = {92: "Area 4", 93: "Area 5", 94: "Area 3", 95: "Area 2", 96: "Area 7", 97: "Area 8", 98: "Camp",
-                   99: "Area 1", 100: "Area 6", 26: "Area 6"}
+CONFIRMED_AREAS = {
+    92: "Area 4",
+    93: "Area 5",
+    94: "Area 3",
+    95: "Area 2",
+    96: "Area 7",
+    97: "Area 8",
+    98: "Camp",
+    99: "Area 1",
+    100: "Area 6",
+    26: "Area 6",
+}
 CONFIRMED_AREAS.update({k + 9: v for k, v in CONFIRMED_AREAS.items() if 92 <= k <= 100})
 SLOT_NAMES = {"ko": "Stun", "s1": "Tranq", "s2": "Sleep", "poison": "Poison", "s4": "Paralysis"}
-STATUS_ROW = {"poison": "Poison", "ko": "Stun", "s1": "Tranq", "s2": "Sleep",
-              "s4": "Paralysis"}
+STATUS_ROW = {"poison": "Poison", "ko": "Stun", "s1": "Tranq", "s2": "Sleep", "s4": "Paralysis"}
 BAR_WORD = {"ko": "STUNNED", "s1": "TRANQUILIZED", "s2": "ASLEEP", "poison": "POISONED", "s4": "PARALYZED"}
-NUMERIC = re.compile(r"^[~+\-]?[\d,]+(\.\d+)?[%ks]?$|^[\d:]+$|^[\d,]+ ?/ ?[\d,]+( +\(.*\))?$|^\([\d,]+\)$|^#\d+$|^[+-]\d+(\.\d)?s$")
+NUMERIC = re.compile(
+    r"^[~+\-]?[\d,]+(\.\d+)?[%ks]?$|^[\d:]+$|^[\d,]+ ?/ ?[\d,]+( +\(.*\))?$|^\([\d,]+\)$|^#\d+$|^[+-]\d+(\.\d)?s$"
+)
 MAX_ROWS = 8
 HP_TEXT = re.compile(r"^([\d,]+) / ([\d,]+)  \(([\d.]+)%\)$")
 HP_TEXT_SKADA = re.compile(r"^([\d,]+) / ([\d,]+) \(([\d.]+)%\)$")
 
 
 def fmt_full(n):
-    return "{:,}".format(int(round(n)))
+    return f"{round(n):,}"
 
 
 def fmt_short(n):
     v = abs(n)
     if v < 999.5:
-        s = str(int(round(v)))
+        s = str(round(v))
     elif v < 999500:
         k = v / 1000.0
-        s = "%dk" % round(k) if k >= 9.95 else ("%.1fk" % k).replace(".0k", "k")
+        s = "%dk" % round(k) if k >= 9.95 else (f"{k:.1f}k").replace(".0k", "k")
     else:
         m = v / 1e6
-        s = "%dM" % round(m) if m >= 9.95 else ("%.1fM" % m).replace(".0M", "M")
+        s = "%dM" % round(m) if m >= 9.95 else (f"{m:.1f}M").replace(".0M", "M")
     return "-" + s if n < 0 and s != "0" else s
 
 
@@ -99,7 +111,7 @@ def table(items, header):
     rs = P.rows(items)
     want = [h.lower() for h in header]
     if P.theme() == "skada" and want[0] in ("dmg", "hits"):
-        if want in (["hits", "dmg", "%"],):
+        if want == ["hits", "dmg", "%"]:
             return None
         merged = ("dmg", "%", "dps") if want[:3] == ["dmg", "%", "dps"] else tuple(want[:3])
         if merged not in (("dmg", "%", "dps"), ("dmg", "%", "hits")):
@@ -112,13 +124,14 @@ def table(items, header):
             if lab.text == "Total":
                 break
             if any(_unfold(t.text) and t.role == "num" for t in r2.texts) and (merged[2] == "dps") == any(
-                    re.fullmatch(r"[\d,.k~M]+ \(~?[\d.]+, [\d.]+%\)", t.text) for t in r2.texts):
+                re.fullmatch(r"[\d,.k~M]+ \(~?[\d.]+, [\d.]+%\)", t.text) for t in r2.texts
+            ):
                 out.append(r2)
         return out or None
     for k, r in enumerate(rs):
         if [x.lower() for x in r.strings()] == want:
             out = []
-            for r2 in rs[k + 1:]:
+            for r2 in rs[k + 1 :]:
                 lab = label_item(r2)
                 if lab is None or lab.text == "Total" or not cells(r2):
                     break
@@ -139,14 +152,14 @@ class UI:
         self.sources = pipeline.get("sources") or []
 
     def ck(self, cid, ok, expected, actual, key, why=""):
-        self.res.check(cid, ok, expected, actual, "view=%s %s" % (key, why), self.where)
+        self.res.check(cid, ok, expected, actual, f"view={key} {why}", self.where)
         return ok
 
     def sk(self, cid, why):
         self.res.skip(cid, why, self.where)
 
     def items(self, mode, seg="quest", drill=None):
-        return self.v.get("%s/%s/%s" % (mode, seg, drill or "-"))
+        return self.v.get("{}/{}/{}".format(mode, seg, drill or "-"))
 
     def hunter_dmg(self, i, synced=True, pre=True):
         lo = hi = 0.0
@@ -166,8 +179,13 @@ class UI:
         w0, w1 = self.window()
         ev = [e for e in self.t["taken_events"] if e[1] == i and w0 - 0.011 <= e[0] <= w1 + 0.011]
         hit = [-e[2] for e in ev if e[2] < 0]
-        return {"taken": sum(hit), "hits": len(hit), "max": max(hit or [0]), "heal": sum(e[2] for e in ev if e[2] > 0),
-                "faints": sum(1 for f in self.t["faints"] if f["index"] == i and w0 - 0.011 <= f["t"] <= w1 + 0.011)}
+        return {
+            "taken": sum(hit),
+            "hits": len(hit),
+            "max": max(hit or [0]),
+            "heal": sum(e[2] for e in ev if e[2] > 0),
+            "faints": sum(1 for f in self.t["faints"] if f["index"] == i and w0 - 0.011 <= f["t"] <= w1 + 0.011),
+        }
 
     def run(self):
         self.chrome()
@@ -195,12 +213,30 @@ class UI:
             top = rs[0].strings() if rs else []
             want = clock(round(t["elapsed_s"], 1))
             tm = [s for s in top if re.fullmatch(r"\d\d:\d\d", s)]
-            if mode not in ("history",) or self.live:
-                self.ck("ui.title.time", tm == [want], [want], tm, key, "oracle elapsed %.2fs (timer %s -> %s)" % (
-                    t["elapsed_s"], t["timer_start"], t["timer_last"]))
-            title = {"damage": "Damage", "attacks": "My attacks", "parts": "Parts", "taken": "Taken", "carts": "Carts",
-                     "ko": "Stun", "status": "Status", "activity": "Activity", "areas": "Areas", "timeline": "Timeline",
-                     "hits": "Hits", "compare": "Compare", "history": "History"}[mode]
+            if mode != "history" or self.live:
+                self.ck(
+                    "ui.title.time",
+                    tm == [want],
+                    [want],
+                    tm,
+                    key,
+                    "oracle elapsed {:.2f}s (timer {} -> {})".format(t["elapsed_s"], t["timer_start"], t["timer_last"]),
+                )
+            title = {
+                "damage": "Damage",
+                "attacks": "My attacks",
+                "parts": "Parts",
+                "taken": "Taken",
+                "carts": "Carts",
+                "ko": "Stun",
+                "status": "Status",
+                "activity": "Activity",
+                "areas": "Areas",
+                "timeline": "Timeline",
+                "hits": "Hits",
+                "compare": "Compare",
+                "history": "History",
+            }[mode]
             if not drill:
                 self.ck("ui.title.mode", bool(top) and top[0].lower() == title.lower(), title, top[:1], key)
                 if mode not in ("history", "hits"):
@@ -208,25 +244,47 @@ class UI:
             chips = [i.text for i in items if i.chip]
             cart_chips = [c for c in chips if c.startswith("Carts ")]
             want_chip = ["Carts %d" % carts] if carts > 0 and not drill else []
-            self.ck("ui.chip.carts", cart_chips == want_chip,
-                    ["Carts %d" % carts] if carts > 0 else [], cart_chips, key, "oracle faint edges %s + seed %s" % (
-                        [(f["index"], round(f["t"], 1)) for f in t["faints"]], t["carts_seed"]))
+            self.ck(
+                "ui.chip.carts",
+                cart_chips == want_chip,
+                ["Carts %d" % carts] if carts > 0 else [],
+                cart_chips,
+                key,
+                "oracle faint edges {} + seed {}".format(
+                    [(f["index"], round(f["t"], 1)) for f in t["faints"]], t["carts_seed"]
+                ),
+            )
             oc = [c for c in chips if c in ("CLEAR", "CAPTURED", "FAIL", "ENDED", "ABANDONED", "PARTIAL")]
             word = ("CAPTURED" if t.get("captured") else t["outcome"].upper()) if t.get("outcome") else None
             if word and (self.p.get("partial") or (self.p.get("quest") or {}).get("partial")):
                 word = "PARTIAL"
             ended = (not self.live) or self.p.get("status") == "ended"
-            self.ck("ui.chip.outcome", oc == ([word] if ended else []), [word] if ended else [],
-                    oc, key, "oracle outcome rules (SPEC 4): carts=%s qs0=%s dead=%s" % (
-                        carts, t["qs0_cleared"], [m["dead"] for m in self.mons]))
+            self.ck(
+                "ui.chip.outcome",
+                oc == ([word] if ended else []),
+                [word] if ended else [],
+                oc,
+                key,
+                "oracle outcome rules (SPEC 4): carts={} qs0={} dead={}".format(
+                    carts, t["qs0_cleared"], [m["dead"] for m in self.mons]
+                ),
+            )
             if not self.live:
-                lead = [i.text for i in items if i.kind == "text" and not i.chip and re.match(r"^\d\d-\d\d \d\d:\d\d", i.text)]
+                lead = [
+                    i.text
+                    for i in items
+                    if i.kind == "text" and not i.chip and re.match(r"^\d\d-\d\d \d\d:\d\d", i.text)
+                ]
                 names = ", ".join(m["name"] for m in self.mons)
                 self.ck("ui.chip.lead", len(lead) == 1 and lead[0].endswith(names), "mm-dd HH:MM  " + names, lead, key)
 
     def numbers_not_clipped(self):
         for key, items in self.v.items():
-            bad = [i.text for i in items if i.kind == "text" and i.ellipsized and (i.role == "num" or NUMERIC.match(i.text))]
+            bad = [
+                i.text
+                for i in items
+                if i.kind == "text" and i.ellipsized and (i.role == "num" or NUMERIC.match(i.text))
+            ]
             self.ck("ui.clipped", not bad, [], bad, key, "numbers must never be ellipsized")
 
     def hp_blocks(self):
@@ -235,80 +293,178 @@ class UI:
             if mode in ("history", "timeline", "hits") or drill:
                 continue
             sk = P.theme() == "skada"
-            hp_items = [i for i in items if i.kind == "text" and (
-                (i.role == "num" and i.align == "r" and (HP_TEXT_SKADA.match(i.text) or i.text == "Dead")) if sk else HP_TEXT.match(i.text))]
+            hp_items = [
+                i
+                for i in items
+                if i.kind == "text"
+                and (
+                    (i.role == "num" and i.align == "r" and (HP_TEXT_SKADA.match(i.text) or i.text == "Dead"))
+                    if sk
+                    else HP_TEXT.match(i.text)
+                )
+            ]
             shown = self.mons[:2]
-            self.ck("ui.hp.count", len(hp_items) == len(shown), len(shown), len(hp_items), key, "large monsters shown (max 2)")
+            self.ck(
+                "ui.hp.count",
+                len(hp_items) == len(shown),
+                len(shown),
+                len(hp_items),
+                key,
+                "large monsters shown (max 2)",
+            )
             rs = P.rows(items)
             for tm, hi in zip(shown, hp_items):
                 pct = round(100.0 * tm["hp_final"] / tm["max_hp"], 1)
-                want = "%s / %s  (%.1f%%)" % (fmt_full(tm["hp_final"]), fmt_full(tm["max_hp"]), pct)
+                want = "{} / {}  ({:.1f}%)".format(fmt_full(tm["hp_final"]), fmt_full(tm["max_hp"]), pct)
                 if sk:
                     want = "Dead" if tm["dead"] else want.replace("  (", " (")
-                self.ck("ui.hp.line", hi.text == want, want, hi.text, key,
-                        "oracle hp=%s max=%s (s16 +0x2E4 / +0x41E)" % (tm["hp_final"], tm["max_hp"]))
+                self.ck(
+                    "ui.hp.line",
+                    hi.text == want,
+                    want,
+                    hi.text,
+                    key,
+                    "oracle hp={} max={} (s16 +0x2E4 / +0x41E)".format(tm["hp_final"], tm["max_hp"]),
+                )
                 if sk:
                     name_row = next((r for r in rs if abs(r.y - hi.y) < 0.6), None)
-                    small = next((r for r in rs if 0 < r.y - hi.y < 24 and r.strings()
-                                  and r.strings()[0] not in SLOT_NAMES.values()), None)
-                    strs = (name_row.strings() if name_row else []) + [x for t in (small.strings() if small else [])
-                                                                       for x in t.split("   ")]
+                    small = next(
+                        (
+                            r
+                            for r in rs
+                            if 0 < r.y - hi.y < 24 and r.strings() and r.strings()[0] not in SLOT_NAMES.values()
+                        ),
+                        None,
+                    )
+                    strs = (name_row.strings() if name_row else []) + [
+                        x for t in (small.strings() if small else []) for x in t.split("   ")
+                    ]
                 else:
                     name_row = next((r for r in rs if abs(r.y - (hi.y - 18)) < 0.6), None)
                     strs = name_row.strings() if name_row else []
                     strs += [x for r in rs if r is not name_row and abs(r.y - (hi.y - 18)) < 4 for x in r.strings()]
                 nm = name_row.texts[0] if name_row and name_row.texts else None
-                self.ck("ui.hp.name", nm is not None and nm.text == tm["name"] and nm.bold, tm["name"], strs, key,
-                        "species %d" % tm["species"])
-                want_area = None if tm["dead"] or not tm.get("present", True) else CONFIRMED_AREAS.get(tm.get("section"))
+                self.ck(
+                    "ui.hp.name",
+                    nm is not None and nm.text == tm["name"] and nm.bold,
+                    tm["name"],
+                    strs,
+                    key,
+                    "species %d" % tm["species"],
+                )
+                want_area = (
+                    None if tm["dead"] or not tm.get("present", True) else CONFIRMED_AREAS.get(tm.get("section"))
+                )
                 got_area = next((x for x in strs[1:] if re.fullmatch(r"Area \d|Camp", x)), None)
-                self.ck("ui.hp.area", got_area == want_area, want_area, got_area, key,
-                        "entity u16 +0x29A = %s (confirmed table)" % tm.get("section"))
+                self.ck(
+                    "ui.hp.area",
+                    got_area == want_area,
+                    want_area,
+                    got_area,
+                    key,
+                    "entity u16 +0x29A = {} (confirmed table)".format(tm.get("section")),
+                )
                 dead_word = "Dead" if sk else "DEAD"
                 self.ck("ui.hp.dead", (dead_word in strs) == tm["dead"], tm["dead"], dead_word in strs, key)
                 if sk:
-                    chips = [i.text.upper() if i.text.upper() in ("ENRAGED", "CAPTURE", "POISON") else i.text for i in items
-                             if i.kind == "text" and 0 < i.y - hi.y < 24 and (i.text.upper() in ("ENRAGED", "CAPTURE", "POISON")
-                                                                              or i.text.startswith("Rage "))]
+                    chips = [
+                        i.text.upper() if i.text.upper() in ("ENRAGED", "CAPTURE", "POISON") else i.text
+                        for i in items
+                        if i.kind == "text"
+                        and 0 < i.y - hi.y < 24
+                        and (i.text.upper() in ("ENRAGED", "CAPTURE", "POISON") or i.text.startswith("Rage "))
+                    ]
                 else:
-                    chips = [i.text for i in items if i.kind == "text" and abs(i.y - hi.y) < 0.6 and (i.text in ("ENRAGED", "CAPTURE", "POISON") or i.text.startswith("Rage "))]
+                    chips = [
+                        i.text
+                        for i in items
+                        if i.kind == "text"
+                        and abs(i.y - hi.y) < 0.6
+                        and (i.text in ("ENRAGED", "CAPTURE", "POISON") or i.text.startswith("Rage "))
+                    ]
                 dead = tm["dead"]
-                self.ck("ui.hp.enraged", ("ENRAGED" in chips) == (tm["enraged"] and not dead), tm["enraged"] and not dead,
-                        "ENRAGED" in chips, key, "flags & 0x20 on the last frame")
+                self.ck(
+                    "ui.hp.enraged",
+                    ("ENRAGED" in chips) == (tm["enraged"] and not dead),
+                    tm["enraged"] and not dead,
+                    "ENRAGED" in chips,
+                    key,
+                    "flags & 0x20 on the last frame",
+                )
                 rl = tm.get("rage_left")
                 if tm["enraged"] and not dead and isinstance(rl, int) and 0 < rl <= 1 << 14:
                     rc = next((c for c in chips if c.startswith("Rage ")), None)
                     mm = re.fullmatch(r"Rage (\d+):(\d\d)", rc or "")
                     secs = int(mm.group(1)) * 60 + int(mm.group(2)) if mm else None
-                    self.ck("ui.hp.ragetime", secs is not None and abs(secs - rl / 30.0) <= 1.5, "Rage %.0fs" % (rl / 30.0), rc, key,
-                            "s16 +0x56C frames / 30")
+                    self.ck(
+                        "ui.hp.ragetime",
+                        secs is not None and abs(secs - rl / 30.0) <= 1.5,
+                        "Rage %.0fs" % (rl / 30.0),
+                        rc,
+                        key,
+                        "s16 +0x56C frames / 30",
+                    )
                 elif not tm["enraged"] or dead:
                     self.ck("ui.hp.ragetime", not any(c.startswith("Rage ") for c in chips), "no rage time", chips, key)
                 if tm["capture_data"]:
-                    self.ck("ui.hp.capture", ("CAPTURE" in chips) == (tm["capturable"] and not dead), tm["capturable"] and not dead,
-                            "CAPTURE" in chips, key, "limp/capture rule SPEC 2b: %s" % ((tm["limp_pct"], tm["capture_pct"]),))
+                    self.ck(
+                        "ui.hp.capture",
+                        ("CAPTURE" in chips) == (tm["capturable"] and not dead),
+                        tm["capturable"] and not dead,
+                        "CAPTURE" in chips,
+                        key,
+                        "limp/capture rule SPEC 2b: {}".format((tm["limp_pct"], tm["capture_pct"])),
+                    )
                 bars = self.bar_pairs(rs, hi.y, sk)
                 trig_poison = any(s == "Poison" and v == "POISONED" for s, v in bars)
                 if tm["status_data"] and not dead:
-                    self.ck("ui.hp.poison", ("POISON" in chips) == (tm["poisoned"] and not trig_poison),
-                            tm["poisoned"] and not trig_poison, "POISON" in chips, key, "+0x522 & 0x04")
+                    self.ck(
+                        "ui.hp.poison",
+                        ("POISON" in chips) == (tm["poisoned"] and not trig_poison),
+                        tm["poisoned"] and not trig_poison,
+                        "POISON" in chips,
+                        key,
+                        "+0x522 & 0x04",
+                    )
                 if tm["target_data"]:
                     tgt = tm["target"]
-                    want_t = "\u2192 " + hlabel(self.t["hunters"][tgt]) if tgt is not None and tgt in self.t["hunters"] else None
-                    got = next((x for i in items if i.kind == "text" for x in i.text.split("   ") if x.startswith("\u2192")), None)
-                    self.ck("ui.hp.target", got == want_t, want_t, got, key, "u8 +0x511 = %s" % tgt)
+                    want_t = (
+                        "\u2192 " + hlabel(self.t["hunters"][tgt])
+                        if tgt is not None and tgt in self.t["hunters"]
+                        else None
+                    )
+                    got = next(
+                        (x for i in items if i.kind == "text" for x in i.text.split("   ") if x.startswith("\u2192")),
+                        None,
+                    )
+                    self.ck("ui.hp.target", got == want_t, want_t, got, key, f"u8 +0x511 = {tgt}")
                 if tm["status_data"]:
                     for slot, name in SLOT_NAMES.items():
-                        acc, thr = (tm["status"].get(slot) or [0, 0])
+                        acc, thr = tm["status"].get(slot) or [0, 0]
                         got = dict(bars).get(name)
                         if got is not None:
                             word = BAR_WORD[slot]
                             shown = min(acc, thr) if slot == "s1" else acc
-                            ok = (word is not None and got == word and bool(tm["sflags"] & oracle.STATUS[slot][2])) or \
-                                (thr > 0 and got == "%s / %s" % (fmt_full(shown), fmt_full(thr)))
-                            self.ck("ui.hp.bars", ok, "%s / %s or %s" % (acc, thr, word), got, key, "%s final buildup/threshold" % slot)
+                            ok = (word is not None and got == word and bool(tm["sflags"] & oracle.STATUS[slot][2])) or (
+                                thr > 0 and got == f"{fmt_full(shown)} / {fmt_full(thr)}"
+                            )
+                            self.ck(
+                                "ui.hp.bars",
+                                ok,
+                                f"{acc} / {thr} or {word}",
+                                got,
+                                key,
+                                f"{slot} final buildup/threshold",
+                            )
                         elif thr > 0 and acc > 0:
-                            self.ck("ui.hp.bars", False, "%s / %s" % (acc, thr), None, key, "%s building but not shown" % slot)
+                            self.ck(
+                                "ui.hp.bars",
+                                False,
+                                f"{acc} / {thr}",
+                                None,
+                                key,
+                                f"{slot} building but not shown",
+                            )
                 else:
                     self.sk("ui.hp.bars", "no status accumulators in this data")
 
@@ -319,7 +475,9 @@ class UI:
             if r.y <= hp_y + 1:
                 continue
             ss = r.strings()
-            vals_ok = len(ss) % 2 == 0 and all(re.fullmatch(r"[\d,]+ / [\d,]+", v) or v in BAR_WORD.values() and v for v in ss[1::2])
+            vals_ok = len(ss) % 2 == 0 and all(
+                re.fullmatch(r"[\d,]+ / [\d,]+", v) or (v in BAR_WORD.values() and v) for v in ss[1::2]
+            )
             if not ss or not vals_ok or not all(n in SLOT_NAMES.values() for n in ss[0::2]):
                 if skip_small and not out:
                     skip_small = False
@@ -349,8 +507,13 @@ class UI:
                 continue
             rows = self.damage_rows(items)
             if rows is None:
-                self.ck("ui.damage.rows", any(h["player"] for h in t["hunters"].values()) is False or not self.sources, "damage table",
-                        [r.strings() for r in P.rows(items)][:6], key)
+                self.ck(
+                    "ui.damage.rows",
+                    any(h["player"] for h in t["hunters"].values()) is False or not self.sources,
+                    "damage table",
+                    [r.strings() for r in P.rows(items)][:6],
+                    key,
+                )
                 continue
             players = [r for r in rows if not r["icons"] or not r["icons"][0].startswith("_")]
             if self.n is fmt_full:
@@ -358,44 +521,97 @@ class UI:
                 self.ck("ui.damage.order", order == sorted(order, reverse=True), "descending", order, key)
             want_names = {hlabel(h) for i, h in t["hunters"].items() if h["player"] and self.hunter_dmg(i)[0] >= 1}
             got_names = {r["label"] for r in players}
-            self.ck("ui.damage.names", want_names <= got_names and got_names <= {hlabel(h) for h in t["hunters"].values()}
-                    | {"Monsters", "Poison", "Other", "Others", "Felyne"}, sorted(want_names), sorted(got_names), key,
-                    "hunters with damage by oracle: %s" % {i: round(self.hunter_dmg(i)[0]) for i in t["hunters"]})
+            self.ck(
+                "ui.damage.names",
+                want_names <= got_names
+                and got_names
+                <= {hlabel(h) for h in t["hunters"].values()} | {"Monsters", "Poison", "Other", "Others", "Felyne"},
+                sorted(want_names),
+                sorted(got_names),
+                key,
+                "hunters with damage by oracle: %s" % {i: round(self.hunter_dmg(i)[0]) for i in t["hunters"]},
+            )
             total = 0
             for r in rows:
                 lab = r["label"]
                 h = next((h for h in t["hunters"].values() if hlabel(h) == lab), None)
-                dmg = int(r["cells"][0].replace(",", "").lstrip("~").replace("k", "000").replace("M", "000000")) \
-                    if self.n is fmt_full else None
+                dmg = (
+                    int(r["cells"][0].replace(",", "").lstrip("~").replace("k", "000").replace("M", "000000"))
+                    if self.n is fmt_full
+                    else None
+                )
                 if h is not None:
-                    self.ck("ui.damage.bold", r["bold"] == h["local"], h["local"], r["bold"], key,
-                            "%s: local index %s (u8 [0x089CC558]+0x28)" % (lab, t["local"]))
+                    self.ck(
+                        "ui.damage.bold",
+                        r["bold"] == h["local"],
+                        h["local"],
+                        r["bold"],
+                        key,
+                        "{}: local index {} (u8 [0x089CC558]+0x28)".format(lab, t["local"]),
+                    )
                     if h["weapon"]:
-                        self.ck("ui.damage.weapon", r["icons"] == [h["weapon"]], [h["weapon"]], r["icons"], key,
-                                "%s: weapon class u8 +0x1E8" % lab)
+                        self.ck(
+                            "ui.damage.weapon",
+                            r["icons"] == [h["weapon"]],
+                            [h["weapon"]],
+                            r["icons"],
+                            key,
+                            f"{lab}: weapon class u8 +0x1E8",
+                        )
                     if dmg is not None:
                         lo, hi = self.hunter_dmg(h["index"])
-                        self.ck("ui.damage.value", lo <= dmg <= hi, "%.0f..%.0f" % (lo, hi), dmg, key,
-                                "%s: oracle sum(acc growth * defmult), tolerance +-(hits+2), overkill" % lab)
+                        self.ck(
+                            "ui.damage.value",
+                            lo <= dmg <= hi,
+                            f"{lo:.0f}..{hi:.0f}",
+                            dmg,
+                            key,
+                            f"{lab}: oracle sum(acc growth * defmult), tolerance +-(hits+2), overkill",
+                        )
                 src = pipe_src.get(lab) or next((s for s in self.sources if s.get("name") == lab), None)
                 if src is not None and self.n is fmt_short:
                     got = r["cells"][0].lstrip("~")
-                    self.ck("ui.damage.short", got == fmt_short(src["damage"]), fmt_short(src["damage"]), got, key,
-                            "%s: Numbers pref 1.2k, pipeline damage %s" % (lab, src["damage"]))
+                    self.ck(
+                        "ui.damage.short",
+                        got == fmt_short(src["damage"]),
+                        fmt_short(src["damage"]),
+                        got,
+                        key,
+                        "{}: Numbers pref 1.2k, pipeline damage {}".format(lab, src["damage"]),
+                    )
                 if src is not None and self.n is fmt_full:
-                    want = ["%s" % fmt_full(src["damage"]), "%.1f%%" % src["pct"]]
+                    want = ["{}".format(fmt_full(src["damage"])), "{:.1f}%".format(src["pct"])]
                     got = [c.lstrip("~") for c in r["cells"][:2]]
-                    self.ck("ui.damage.cells", got == want, want, got, key, "%s vs pipeline source %s" % (lab, src["id"]))
+                    self.ck(
+                        "ui.damage.cells",
+                        got == want,
+                        want,
+                        got,
+                        key,
+                        "{} vs pipeline source {}".format(lab, src["id"]),
+                    )
                 if h is not None and self.n is fmt_full:
                     lo, hi = self.hunter_dmg(h["index"], True, False)
                     w0, w1 = self.window()
                     w = max(w1 - w0, 1.0)
                     dps = float(r["cells"][2].lstrip("~"))
-                    self.ck("ui.damage.dps", lo / w - 0.06 <= dps <= hi / w + 0.06, "%.2f..%.2f" % (lo / w, hi / w), dps, key,
-                            "%s: live damage / window %.1fs (first damaging frame .. all dead / quest end)" % (lab, w1 - w0))
+                    self.ck(
+                        "ui.damage.dps",
+                        lo / w - 0.06 <= dps <= hi / w + 0.06,
+                        f"{lo / w:.2f}..{hi / w:.2f}",
+                        dps,
+                        key,
+                        f"{lab}: live damage / window {w1 - w0:.1f}s (first damaging frame .. all dead / quest end)",
+                    )
                     if src is not None and src["dps"] > 0:
-                        self.ck("ui.dps.same", abs(dps - src["dps"]) <= 0.051, src["dps"], dps, key,
-                                "%s: Damage view DPS vs sources[].dps (tracker combat clock)" % lab)
+                        self.ck(
+                            "ui.dps.same",
+                            abs(dps - src["dps"]) <= 0.051,
+                            src["dps"],
+                            dps,
+                            key,
+                            f"{lab}: Damage view DPS vs sources[].dps (tracker combat clock)",
+                        )
                 if dmg is not None:
                     total += dmg
             tot_row = next((r for r in P.rows(items) if r.strings() and r.strings()[0] == "Total"), None)
@@ -404,8 +620,15 @@ class UI:
                 n_pre = sum(sum(1 for a in m["acc"] if a["pre"] > 0) for m in self.mons if m["lost_before"])
                 lost = sum(m["hp_lost"] + m["lost_before"] for m in self.mons)
                 pend = 0 if t["ended"] else sum(int(m["recent_est"]) + 2 for m in self.mons)
-                self.ck("ui.damage.total", lost - n_pre <= shown <= lost + pend, lost, shown, key,
-                        "oracle HP lost on large monsters (%d before the first frame)" % sum(m["lost_before"] for m in self.mons))
+                self.ck(
+                    "ui.damage.total",
+                    lost - n_pre <= shown <= lost + pend,
+                    lost,
+                    shown,
+                    key,
+                    "oracle HP lost on large monsters (%d before the first frame)"
+                    % sum(m["lost_before"] for m in self.mons),
+                )
                 if len(rows) <= MAX_ROWS:
                     self.ck("ui.damage.total_sum", total == shown, shown, total, key, "sum of the rows")
             loc = next((h for h in t["hunters"].values() if h["local"]), None)
@@ -415,18 +638,42 @@ class UI:
                 tip = next((v for act, v in tips.items() if v[0] == hlabel(loc) and act[0] == "drill"), None)
                 if src and src.get("hits"):
                     trows = dict(tip[1]) if tip else {}
-                    self.ck("ui.tooltip.hits", tip is not None and trows.get("Hits") == fmt_full(src["hits"]),
-                            fmt_full(src["hits"]), trows.get("Hits"), key, "local player's source hits (hover tooltip)")
+                    self.ck(
+                        "ui.tooltip.hits",
+                        tip is not None and trows.get("Hits") == fmt_full(src["hits"]),
+                        fmt_full(src["hits"]),
+                        trows.get("Hits"),
+                        key,
+                        "local player's source hits (hover tooltip)",
+                    )
                     frames = sum(m["acc"][loc["index"]]["hits"] for m in self.mons)
                     if not any(m["remote_drop"] for m in self.mons):
-                        self.ck("ui.tooltip.hits_oracle", src["hits"] == frames, frames, src["hits"], key,
-                                "frames in which acc[%d] grew while the monster lived" % loc["index"])
+                        self.ck(
+                            "ui.tooltip.hits_oracle",
+                            src["hits"] == frames,
+                            frames,
+                            src["hits"],
+                            key,
+                            "frames in which acc[%d] grew while the monster lived" % loc["index"],
+                        )
                     mx = max([m["acc"][loc["index"]]["max_dmg"] for m in self.mons] or [0])
                     want = re.fullmatch(r"([\d,]+) / ([\d,]+)", trows.get("Min / max hit", ""))
-                    self.ck("ui.tooltip.max", bool(want) and abs(int(want.group(2).replace(",", "")) - mx) <= 2, mx,
-                            trows.get("Min / max hit"), key, "biggest single-frame acc growth * defmult")
-                    self.ck("ui.tooltip.rows", all(k in trows for k in ("Damage", "DPS", "Percent", "Avg hit", "Crits")),
-                            "Damage DPS Percent Avg hit Crits", sorted(trows), key, "tooltip rows")
+                    self.ck(
+                        "ui.tooltip.max",
+                        bool(want) and abs(int(want.group(2).replace(",", "")) - mx) <= 2,
+                        mx,
+                        trows.get("Min / max hit"),
+                        key,
+                        "biggest single-frame acc growth * defmult",
+                    )
+                    self.ck(
+                        "ui.tooltip.rows",
+                        all(k in trows for k in ("Damage", "DPS", "Percent", "Avg hit", "Crits")),
+                        "Damage DPS Percent Avg hit Crits",
+                        sorted(trows),
+                        key,
+                        "tooltip rows",
+                    )
 
     def attacks(self):
         for key, items in self.v.items():
@@ -460,21 +707,48 @@ class UI:
                     hits_live += int(c[ci_h]) if c[ci_h].isdigit() else 0
             srow = next((s for s in self.sources if s["id"] == src), None)
             if srow and self.n is fmt_full:
-                self.ck("ui.attacks.sum", tot == srow["damage"], srow["damage"], tot, key,
-                        "rows are shown up to %d; sum of attack rows == the player's damage" % 12)
+                self.ck(
+                    "ui.attacks.sum",
+                    tot == srow["damage"],
+                    srow["damage"],
+                    tot,
+                    key,
+                    "rows are shown up to %d; sum of attack rows == the player's damage" % 12,
+                )
             if idx is not None:
                 frames = sum(m["acc"][idx]["hits"] for m in self.mons)
-                syn = sum(1 for h in self.log.get("hits", []) if h.get("src") == src and h.get("syn")
-                          and not h.get("pre") and not h.get("dot"))
-                self.ck("ui.attacks.hits", hits_live + hits_sync == frames + syn, "%d + %d synced" % (frames, syn),
-                        hits_live + hits_sync, key,
-                        "attack-row hits (excl. pre-start) vs frames where acc[%d] grew + synced log hits" % idx)
+                syn = sum(
+                    1
+                    for h in self.log.get("hits", [])
+                    if h.get("src") == src and h.get("syn") and not h.get("pre") and not h.get("dot")
+                )
+                self.ck(
+                    "ui.attacks.hits",
+                    hits_live + hits_sync == frames + syn,
+                    "%d + %d synced" % (frames, syn),
+                    hits_live + hits_sync,
+                    key,
+                    "attack-row hits (excl. pre-start) vs frames where acc[%d] grew + synced log hits" % idx,
+                )
                 if self.t["hunters"].get(idx, {}).get("player", True):
                     drops = sum(m.get("remote_drops", 0) for m in self.mons)
-                    self.ck("ui.attacks.synced", syn <= drops, "<= %d" % drops, syn, key,
-                            "a player's synced hits vs frames with an HP drop while +0x6DB == 0 (one per drop at most)")
+                    self.ck(
+                        "ui.attacks.synced",
+                        syn <= drops,
+                        "<= %d" % drops,
+                        syn,
+                        key,
+                        "a player's synced hits vs frames with an HP drop while +0x6DB == 0 (one per drop at most)",
+                    )
                 lo, hi = self.hunter_dmg(idx)
-                self.ck("ui.attacks.value", lo <= tot <= hi, "%.0f..%.0f" % (lo, hi), tot, key, "oracle damage of hunter %d" % idx)
+                self.ck(
+                    "ui.attacks.value",
+                    lo <= tot <= hi,
+                    f"{lo:.0f}..{hi:.0f}",
+                    tot,
+                    key,
+                    "oracle damage of hunter %d" % idx,
+                )
 
     def parts(self):
         for key, items in self.v.items():
@@ -485,7 +759,12 @@ class UI:
                 rs = table(items, ("Dmg", "%", "Hits"))
                 part = drill.split(":")[-1]
                 base = self.items("parts")
-                prow = [r for r in table(base, ("Dmg", "%", "Hits")) or [] if label_item(r).text == ("Part %s" % part if part.lstrip("-").isdigit() and int(part) >= 0 else "Other")]
+                prow = [
+                    r
+                    for r in table(base, ("Dmg", "%", "Hits")) or []
+                    if label_item(r).text
+                    == (f"Part {part}" if part.lstrip("-").isdigit() and int(part) >= 0 else "Other")
+                ]
                 if rs is not None and prow and self.n is fmt_full:
                     s = sum(int(cells(r)[0].replace(",", "")) for r in rs)
                     want = int(cells(prow[0])[0].replace(",", ""))
@@ -508,8 +787,14 @@ class UI:
                 if pt is None:
                     continue
                 want = ["broken" + (" x%d" % pt["count"] if pt["count"] > 1 else "")] if pt["broken"] else []
-                self.ck("ui.parts.broken", subs == want, want, subs, key,
-                        "part %d: bit %d of u8 +0x577, depletions u8 +0x%X" % (i, i, 0x57C + 8 * i + 6))
+                self.ck(
+                    "ui.parts.broken",
+                    subs == want,
+                    want,
+                    subs,
+                    key,
+                    "part %d: bit %d of u8 +0x577, depletions u8 +0x%X" % (i, i, 0x57C + 8 * i + 6),
+                )
             if tm is None or not tm["parts_data"]:
                 self.sk("ui.parts.broken", "no part blocks in this data")
 
@@ -522,8 +807,13 @@ class UI:
             if not drill:
                 rs = table(items, ("Taken", "DPS", "Hits", "Carts"))
                 if rs is None:
-                    self.ck("ui.taken.rows", all(h["taken"] == 0 and h["healed"] == 0 for h in t["hunters"].values()), "no damage taken",
-                            [r.strings() for r in P.rows(items)][:5], key)
+                    self.ck(
+                        "ui.taken.rows",
+                        all(h["taken"] == 0 and h["healed"] == 0 for h in t["hunters"].values()),
+                        "no damage taken",
+                        [r.strings() for r in P.rows(items)][:5],
+                        key,
+                    )
                     continue
                 w0, w1 = self.window()
                 for r in rs:
@@ -534,23 +824,53 @@ class UI:
                         continue
                     c = cells(r)
                     w = self.win_taken(h["index"])
-                    self.ck("ui.taken.value", c[0] == fmt_full(w["taken"]), fmt_full(w["taken"]), c[0], key,
-                            "%s: sum of HP drops while up inside the quest window %.1f..%.1fs (s16 +0x2E4)" % (lab, w0, w1))
+                    self.ck(
+                        "ui.taken.value",
+                        c[0] == fmt_full(w["taken"]),
+                        fmt_full(w["taken"]),
+                        c[0],
+                        key,
+                        f"{lab}: sum of HP drops while up inside the quest window {w0:.1f}..{w1:.1f}s (s16 +0x2E4)",
+                    )
                     self.ck("ui.taken.hits", c[2] == str(w["hits"]), str(w["hits"]), c[2], key, lab)
-                    self.ck("ui.taken.carts", (c[3] if len(c) > 3 else "") == (str(w["faints"]) if w["faints"] else ""),
-                            str(w["faints"] or ""), c[3:], key, "%s: faint edges in the window" % lab)
+                    self.ck(
+                        "ui.taken.carts",
+                        (c[3] if len(c) > 3 else "") == (str(w["faints"]) if w["faints"] else ""),
+                        str(w["faints"] or ""),
+                        c[3:],
+                        key,
+                        f"{lab}: faint edges in the window",
+                    )
                     if w["taken"]:
-                        self.ck("ui.taken.dps", abs(float(c[1]) - w["taken"] / max(w1 - w0, 1.0)) <= 0.11,
-                                "%.2f" % (w["taken"] / max(w1 - w0, 1.0)), c[1], key, lab)
+                        self.ck(
+                            "ui.taken.dps",
+                            abs(float(c[1]) - w["taken"] / max(w1 - w0, 1.0)) <= 0.11,
+                            "%.2f" % (w["taken"] / max(w1 - w0, 1.0)),
+                            c[1],
+                            key,
+                            lab,
+                        )
                 loc = next((h for h in t["hunters"].values() if h["local"]), None)
-                tip = next((v for v in ((getattr(self.v, "tips", None) or {}).get(key) or {}).values()
-                            if loc is not None and v[0] == hlabel(loc)), None)
+                tip = next(
+                    (
+                        v
+                        for v in ((getattr(self.v, "tips", None) or {}).get(key) or {}).values()
+                        if loc is not None and v[0] == hlabel(loc)
+                    ),
+                    None,
+                )
                 if tip is not None:
                     w = self.win_taken(loc["index"])
                     got = dict(tip[1])
                     want = (fmt_full(w["max"]), fmt_full(w["heal"]))
-                    self.ck("ui.taken.tooltip", (got.get("Max hit"), got.get("Healed")) == want, want,
-                            (got.get("Max hit"), got.get("Healed")), key, "local player's biggest hit / healing (hover tooltip)")
+                    self.ck(
+                        "ui.taken.tooltip",
+                        (got.get("Max hit"), got.get("Healed")) == want,
+                        want,
+                        (got.get("Max hit"), got.get("Healed")),
+                        key,
+                        "local player's biggest hit / healing (hover tooltip)",
+                    )
             else:
                 src = drill.split(":", 1)[1]
                 idx = int(src[1:])
@@ -560,8 +880,14 @@ class UI:
                 neg = [(d, hp) for _t, _i, d, hp in evs if d < 0]
                 k = len([g for g in got if g[0] < 0])
                 if k:
-                    self.ck("ui.taken.drill", [g for g in got if g[0] < 0] == neg[-k:], neg[-k:], [g for g in got if g[0] < 0], key,
-                            "last HP drops of hunter %d (change, HP after)" % idx)
+                    self.ck(
+                        "ui.taken.drill",
+                        [g for g in got if g[0] < 0] == neg[-k:],
+                        neg[-k:],
+                        [g for g in got if g[0] < 0],
+                        key,
+                        "last HP drops of hunter %d (change, HP after)" % idx,
+                    )
 
     def carts(self):
         t = self.t
@@ -575,22 +901,36 @@ class UI:
                 want = [(hlabel(t["hunters"][f["index"]]), clock(f["t"])) for f in fs]
                 got = [(r.strings()[0], r.strings()[1]) for r in rs]
                 if not fs:
-                    self.ck("ui.carts.rows", "No carts" in [s for r in P.rows(items) for s in r.strings()], "No carts", got, key)
+                    self.ck(
+                        "ui.carts.rows",
+                        "No carts" in [s for r in P.rows(items) for s in r.strings()],
+                        "No carts",
+                        got,
+                        key,
+                    )
                 else:
                     self.ck("ui.carts.rows", got == want, want, got, key, "faint edges of the oracle (hunter, time)")
             else:
                 n = int(drill.split(":")[1])
                 if n < len(fs):
                     f = fs[n]
-                    line = "%s fainted at %s" % (hlabel(t["hunters"][f["index"]]), clock(f["t"]))
+                    line = "{} fainted at {}".format(hlabel(t["hunters"][f["index"]]), clock(f["t"]))
                     strs = [s for r in P.rows(items) for s in r.strings()]
-                    self.ck("ui.carts.drill", line in strs, line, strs[:6], key, "faint at %.2fs" % f["t"])
+                    self.ck("ui.carts.drill", line in strs, line, strs[:6], key, "faint at {:.2f}s".format(f["t"]))
                     ev = [e for e in t["taken_events"] if e[1] == f["index"] and e[0] <= f["t"] + 0.011 and e[2] < 0]
-                    rs = [r for r in P.rows(items) if len(r.strings()) >= 4 and re.fullmatch(r"[+-]\d+", r.strings()[-2])]
+                    rs = [
+                        r for r in P.rows(items) if len(r.strings()) >= 4 and re.fullmatch(r"[+-]\d+", r.strings()[-2])
+                    ]
                     if ev and rs and ev[-1][3] == 0:
                         last = rs[-1].strings()
-                        self.ck("ui.carts.fatal", (last[-2], last[-1]) == ("%+d" % ev[-1][2], "0"), ("%+d" % ev[-1][2], "0"),
-                                (last[-2], last[-1]), key, "the hit that took hunter %d to 0 HP" % f["index"])
+                        self.ck(
+                            "ui.carts.fatal",
+                            (last[-2], last[-1]) == ("%+d" % ev[-1][2], "0"),
+                            ("%+d" % ev[-1][2], "0"),
+                            (last[-2], last[-1]),
+                            key,
+                            "the hit that took hunter %d to 0 HP" % f["index"],
+                        )
 
     def stun_status(self):
         if len(self.mons) != 1:
@@ -607,12 +947,21 @@ class UI:
             strs = [s for r in P.rows(items) for s in r.strings()]
             if thr > 0:
                 want = "%d / %d" % (acc, thr)
-                self.ck("ui.stun.buildup", want in strs, want, strs, key, "KO acc +0x440 / thr +0x566 on the last frame")
+                self.ck(
+                    "ui.stun.buildup", want in strs, want, strs, key, "KO acc +0x440 / thr +0x566 on the last frame"
+                )
             stuns = [e for e in tm["events"] if e[1] == "stun"]
             if stuns:
                 got = next((s for s in strs if re.match(r"^\d+   ", s)), None)
                 want = "%d   %s" % (len(stuns), ", ".join(mmss(e[0]) for e in stuns[:5]))
-                self.ck("ui.stun.procs", got == want, want, got, key, "rising edges of +0x522 & 0x10 at %s" % [round(e[0], 1) for e in stuns])
+                self.ck(
+                    "ui.stun.procs",
+                    got == want,
+                    want,
+                    got,
+                    key,
+                    "rising edges of +0x522 & 0x10 at %s" % [round(e[0], 1) for e in stuns],
+                )
             else:
                 self.ck("ui.stun.procs", "0" in strs or thr <= 0, "Stuns 0", strs, key)
         items = self.items("status")
@@ -624,15 +973,30 @@ class UI:
                 r = rows.get(name)
                 acc, thr = tm["status"][slot]
                 if r is None:
-                    self.ck("ui.status.rows", False, name, list(rows), "status/quest/-", "%s row missing" % slot)
+                    self.ck("ui.status.rows", False, name, list(rows), "status/quest/-", f"{slot} row missing")
                     continue
                 c = cells(r)
                 tq = slot == "s1"
                 want = ["immune" if thr <= 0 else "%d/%d" % (min(acc, thr) if tq else acc, thr)] + (
-                    [str(tm["procs"][slot])] if tm["procs"].get(slot) else [])
-                self.ck("ui.status.rows", c == want, want, c, "status/quest/-", "%s acc/thr and proc count (+0x522 edges)" % slot)
+                    [str(tm["procs"][slot])] if tm["procs"].get(slot) else []
+                )
+                self.ck(
+                    "ui.status.rows",
+                    c == want,
+                    want,
+                    c,
+                    "status/quest/-",
+                    f"{slot} acc/thr and proc count (+0x522 edges)",
+                )
                 active = bool(tm["sflags"] & oracle.STATUS[slot][2])
-                self.ck("ui.status.active", ("ACTIVE" in r.strings()) == active, active, "ACTIVE" in r.strings(), "status/quest/-", slot)
+                self.ck(
+                    "ui.status.active",
+                    ("ACTIVE" in r.strings()) == active,
+                    active,
+                    "ACTIVE" in r.strings(),
+                    "status/quest/-",
+                    slot,
+                )
 
     def timeline(self):
         key = "timeline/quest/-"
@@ -643,7 +1007,10 @@ class UI:
         if not tm["rage_data"]:
             self.sk("ui.timeline.rage", "no +0x638 flags in this data")
             return
-        txt = next((i.text for i in items if i.kind == "text" and (i.text.startswith("Enraged") or i.text == "Never enraged")), None)
+        txt = next(
+            (i.text for i in items if i.kind == "text" and (i.text.startswith("Enraged") or i.text == "Never enraged")),
+            None,
+        )
         ends = [tm["death_t"]] if tm["death_t"] is not None else [self.t["t_end"] - self.t["t0"]]
         if not tm["rage"]:
             self.ck("ui.timeline.rage", txt == "Never enraged", "Never enraged", txt, key, "no +0x638 & 0x20 edge")
@@ -654,11 +1021,21 @@ class UI:
             durs = [((b if b is not None else end) - a) for a, b in tm["rage"]]
             means.append(sum(durs) / len(durs))
             ups.append(100.0 * sum(durs) / max(1e-9, end - (tm["first_dmg_t"] or 0.0)))
-        ok = bool(m) and int(m.group(2)) == len(tm["rage"]) and min(means) - 1.6 <= int(m.group(3)) <= max(means) + 1.6 \
+        ok = (
+            bool(m)
+            and int(m.group(2)) == len(tm["rage"])
+            and min(means) - 1.6 <= int(m.group(3)) <= max(means) + 1.6
             and min(ups) - 3.0 <= int(m.group(1)) <= max(ups) + 3.0
-        self.ck("ui.timeline.rage", ok, "Enraged %s%%   %dx   avg %ss" % ("%.0f..%.0f" % (min(ups), max(ups)), len(tm["rage"]),
-                "%.0f..%.0f" % (min(means), max(means))), txt, key,
-                "oracle intervals %s" % [[round(a, 1), None if b is None else round(b, 1)] for a, b in tm["rage"]])
+        )
+        self.ck(
+            "ui.timeline.rage",
+            ok,
+            "Enraged %s%%   %dx   avg %ss"
+            % (f"{min(ups):.0f}..{max(ups):.0f}", len(tm["rage"]), f"{min(means):.0f}..{max(means):.0f}"),
+            txt,
+            key,
+            "oracle intervals %s" % [[round(a, 1), None if b is None else round(b, 1)] for a, b in tm["rage"]],
+        )
 
     def hits_view(self):
         key = "hits/quest/-"
@@ -680,8 +1057,14 @@ class UI:
         want.sort(key=lambda x: x[0])
         w = [(a, b) for _t, a, b in want]
         if got and len(self.mons) == 1:
-            self.ck("ui.hits.raw", w[-len(got):] == got if len(got) <= len(w) else False, w[-len(got):], got, key,
-                    "raw damage (acc growth) of the last hunter hits, oldest first")
+            self.ck(
+                "ui.hits.raw",
+                w[-len(got) :] == got if len(got) <= len(w) else False,
+                w[-len(got) :],
+                got,
+                key,
+                "raw damage (acc growth) of the last hunter hits, oldest first",
+            )
 
     def compare_view(self):
         items = self.items("compare")
@@ -700,7 +1083,7 @@ class UI:
             if r is not None and self.n is fmt_full:
                 got = r.strings()[1:]
                 want = [fmt_full(fa), fmt_full(fb)]
-                self.ck("ui.compare.%s" % name.lower(), got == want, want, got, key, "%s vs %s" % (hlabel(loc), hlabel(o)))
+                self.ck(f"ui.compare.{name.lower()}", got == want, want, got, key, f"{hlabel(loc)} vs {hlabel(o)}")
 
     def segments_consistency(self):
         segs = sorted({split(k)[1] for k in self.v if split(k)[0] == "damage"})
@@ -715,20 +1098,33 @@ class UI:
 
         def num(s):
             return int(s.replace(",", "").lstrip("~"))
+
         mons = [s for s in segs if s.startswith("m:")]
         if mons:
             tot = sum(num(cells(per[s][1])[0]) for s in mons if per[s][1])
             q = per["quest"][1]
             if q:
-                self.ck("ui.segments.sum", num(cells(q)[0]) == tot, num(cells(q)[0]), tot, "damage/m:*",
-                        "quest total vs the sum of the monster segments")
+                self.ck(
+                    "ui.segments.sum",
+                    num(cells(q)[0]) == tot,
+                    num(cells(q)[0]),
+                    tot,
+                    "damage/m:*",
+                    "quest total vs the sum of the monster segments",
+                )
         for s in mons:
             phases = [p for p in segs if p.startswith("p:" + s[2:] + ":")]
             if not phases or not per[s][1]:
                 continue
             tot = sum(num(cells(per[p][1])[0]) for p in phases if per[p][1])
-            self.ck("ui.segments.phases", num(cells(per[s][1])[0]) == tot, num(cells(per[s][1])[0]), tot, "damage/" + s,
-                    "monster total vs the sum of its HP phases %s" % phases)
+            self.ck(
+                "ui.segments.phases",
+                num(cells(per[s][1])[0]) == tot,
+                num(cells(per[s][1])[0]),
+                tot,
+                "damage/" + s,
+                f"monster total vs the sum of its HP phases {phases}",
+            )
 
 
 def check_ui(views, truth, pipeline, kind, numbers="full"):
@@ -739,15 +1135,30 @@ def check_record_chip(views_fn, truth, best_s):
     res = oracle.Result()
     elapsed = round(truth["elapsed_s"], 1)
     sp = truth["monsters"][0]["species"]
-    hist = [{"id": "old", "outcome": "clear", "duration_s": best_s, "target_species": [sp], "targets": ["x"],
-             "started": "2026-01-01T00:00:00", "players": []}]
+    hist = [
+        {
+            "id": "old",
+            "outcome": "clear",
+            "duration_s": best_s,
+            "target_species": [sp],
+            "targets": ["x"],
+            "started": "2026-01-01T00:00:00",
+            "players": [],
+        }
+    ]
     for label, h, want in (("with history", hist, None), ("no history", [], [])):
         views = views_fn(h)
         items = views["damage/quest/-"]
         chips = [i.text for i in items if i.chip and i.text.startswith("Record")]
         if want is None:
             dlt = round(elapsed - best_s, 1)
-            want = ["Record %s%s" % ("+" if dlt >= 0 else "-", mmss(abs(dlt)))]
-        res.check("ui.chip.record", chips == want, want, chips,
-                  "view=damage/quest/- %s: oracle elapsed %.1fs vs best clear %.1fs" % (label, elapsed, best_s), "ui-live")
+            want = ["Record {}{}".format("+" if dlt >= 0 else "-", mmss(abs(dlt)))]
+        res.check(
+            "ui.chip.record",
+            chips == want,
+            want,
+            chips,
+            f"view=damage/quest/- {label}: oracle elapsed {elapsed:.1f}s vs best clear {best_s:.1f}s",
+            "ui-live",
+        )
     return res.finish()

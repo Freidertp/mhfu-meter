@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import cairo
 
 from .paint import K, Painter
@@ -22,7 +24,7 @@ def content(state, act):
 
 def flatten(tip):
     title, rows, note = tip
-    return [s for s in [title] + ["%s %s" % r for r in rows] + [note] if s]
+    return [s for s in [title] + ["{} {}".format(*r) for r in rows] + [note] if s]
 
 
 def _wrap(p, s, size, width):
@@ -46,7 +48,13 @@ def layout(p, tip):
     lines = _wrap(p, note, NOTE_SIZE, max(w, 190))
     if lines:
         w = max(w, min(max(p.measure(s, NOTE_SIZE) for s in lines), MAXW - 2 * PADX))
-    h = 2 * PADY + (TITLE_LINE if title else 0) + LINE * len(rows) + (LINE - 3) * len(lines) + (2 if lines and rows else 0)
+    h = (
+        2 * PADY
+        + (TITLE_LINE if title else 0)
+        + LINE * len(rows)
+        + (LINE - 3) * len(lines)
+        + (2 if lines and rows else 0)
+    )
     return int(w + 2 * PADX + 1), int(h), lines
 
 
@@ -104,11 +112,12 @@ def draw_inpanel(cr, state, W, H):
 
 
 class TipPopup:
-
     def __init__(self, app, LayerShell, mon, scale, use_theme):
         import gi
+
         gi.require_version("Gtk", "4.0")
         from gi.repository import Gtk
+
         self.L, self.mon, self.scale, self.use_theme = LayerShell, mon, scale, use_theme
         self.tip = None
         self.size = (1, 1)

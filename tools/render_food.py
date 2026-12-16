@@ -7,8 +7,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import cairo
-
 import render_previews as RP
+
 from mhfu_meter import kitchen
 from mhfu_meter.ui import app as A
 from mhfu_meter.ui import themes
@@ -21,12 +21,12 @@ def main(argv):
         i = argv.index("--hover")
         h = argv[i + 1]
         hover = (h.split(":")[0], int(h.split(":")[1])) if ":" in h else ("food", int(h))
-        del argv[i:i + 2]
+        del argv[i : i + 2]
     style = "list"
     if "--style" in argv:
         i = argv.index("--style")
         style = argv[i + 1]
-        del argv[i:i + 2]
+        del argv[i : i + 2]
     argv = [a for a in argv if a not in ("--more", "-v")]
     src = argv[0] if argv else str(ROOT / "captures/kitchen/menu3.bin")
     out = argv[1] if len(argv) > 1 else str(ROOT / "previews/food_menu3.png")
@@ -47,7 +47,8 @@ def main(argv):
     scale = 2
     kz = scale * t.zoom
     import math
-    sw, sh = int(math.ceil(W * kz)), int(math.ceil(h * kz))
+
+    sw, sh = math.ceil(W * kz), math.ceil(h * kz)
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, sw, sh)
     cr = cairo.Context(surf)
     cr.scale(kz, kz)

@@ -5,8 +5,7 @@ import cairo
 from mhfu_meter import analysis as A
 from mhfu_meter.demo import DemoEngine
 from mhfu_meter.ui import app as APP
-from mhfu_meter.ui import paint
-from mhfu_meter.ui import themes
+from mhfu_meter.ui import paint, themes
 from mhfu_meter.ui import uistate as U
 
 
@@ -23,8 +22,9 @@ class StatusBars(unittest.TestCase):
     def test_buildup_shown_and_hidden(self):
         b = A.status_bars(mon({"ko": {"acc": 40, "thr": 80}, "s1": {"acc": 0, "thr": 60}}), 10)
         self.assertEqual([x["slot"] for x in b], ["ko"])
-        self.assertEqual((b[0]["name"], b[0]["acc"], b[0]["thr"], b[0]["frac"], b[0]["triggered"]),
-                         ("Stun", 40, 80, 0.5, False))
+        self.assertEqual(
+            (b[0]["name"], b[0]["acc"], b[0]["thr"], b[0]["frac"], b[0]["triggered"]), ("Stun", 40, 80, 0.5, False)
+        )
 
     def test_immune_skipped(self):
         self.assertEqual(A.status_bars(mon({"s2": {"acc": 5, "thr": 0}}), 10), [])
@@ -37,25 +37,40 @@ class StatusBars(unittest.TestCase):
     def test_tranq_buildup_clamped_and_proc_shown(self):
         m = mon({"s1": {"acc": 390, "thr": 100, "active": False}})
         b = A.status_bars(m, 6.0)
-        self.assertEqual((b[0]["name"], b[0]["acc"], b[0]["thr"], b[0]["frac"], b[0]["triggered"]),
-                         ("Tranq", 100, 100, 1.0, False))
+        self.assertEqual(
+            (b[0]["name"], b[0]["acc"], b[0]["thr"], b[0]["frac"], b[0]["triggered"]), ("Tranq", 100, 100, 1.0, False)
+        )
         m = mon({"s1": {"acc": 160, "thr": 100, "count": 1, "active": True}})
         b = A.status_bars(m, 6.0)
         self.assertEqual((b[0]["triggered"], b[0]["word"]), (True, "TRANQUILIZED"))
-        st = A.statuses({"monsters": {"A": {"large": True, "status": {"s1": {"acc": 390, "thr": 100, "count": 1, "active": True}}}}},
-                        "quest", {})["monster"]["s1"]
+        st = A.statuses(
+            {
+                "monsters": {
+                    "A": {"large": True, "status": {"s1": {"acc": 390, "thr": 100, "count": 1, "active": True}}}
+                }
+            },
+            "quest",
+            {},
+        )["monster"]["s1"]
         self.assertEqual((st["name"], st["acc"], st["count"], st["active"]), ("Tranq", 100, 1, True))
 
     def test_sleep_and_paralysis_names(self):
         self.assertEqual((A.STATUS_NAMES["s2"], A.STATUS_NAMES["s4"]), ("Sleep", "Paralysis"))
         b = A.status_bars(mon({"s4": {"acc": 0, "thr": 150, "active": True}, "s2": {"acc": 10, "thr": 30}}), 1.0)
-        self.assertEqual([(x["name"], x["word"], x["triggered"]) for x in b],
-                         [("Sleep", "ASLEEP", False), ("Paralysis", "PARALYZED", True)])
+        self.assertEqual(
+            [(x["name"], x["word"], x["triggered"]) for x in b],
+            [("Sleep", "ASLEEP", False), ("Paralysis", "PARALYZED", True)],
+        )
 
     def test_tranq_not_in_buildup_by_hunter(self):
-        log = {"v": 1, "monsters": {"A": {"large": True, "name": "X", "status": {}}},
-               "hits": [{"t": 1.0, "src": "h0", "m": "A", "dmg": 5, "raw": 5, "st": {"s1": 80}},
-                        {"t": 2.0, "src": "h1", "m": "A", "dmg": 5, "raw": 5, "st": {"s4": 25}}]}
+        log = {
+            "v": 1,
+            "monsters": {"A": {"large": True, "name": "X", "status": {}}},
+            "hits": [
+                {"t": 1.0, "src": "h0", "m": "A", "dmg": 5, "raw": 5, "st": {"s1": 80}},
+                {"t": 2.0, "src": "h1", "m": "A", "dmg": 5, "raw": 5, "st": {"s4": 25}},
+            ],
+        }
         rows = A.statuses(log, "quest", {})["rows"]
         self.assertEqual([r["id"] for r in rows], ["h1"])
 
@@ -107,6 +122,7 @@ def height(snap, theme="glassmin_a"):
 
         def __init__(self, t):
             self.theme = t
+
     st = U.new_state(snap, Cfg(theme), {})
     st["now"] = 0
     probe = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1))
@@ -117,8 +133,14 @@ class Render(unittest.TestCase):
     def test_height_grows_only_with_buildup(self):
         none = height(_snap())
         one = height(_snap({"ko": {"acc": 30, "thr": 80, "count": 0, "active": False}}))
-        two = height(_snap({"ko": {"acc": 30, "thr": 80, "count": 0, "active": False},
-                            "s1": {"acc": 10, "thr": 60, "count": 0, "active": False}}))
+        two = height(
+            _snap(
+                {
+                    "ko": {"acc": 30, "thr": 80, "count": 0, "active": False},
+                    "s1": {"acc": 10, "thr": 60, "count": 0, "active": False},
+                }
+            )
+        )
         three = height(_snap({k: {"acc": 10, "thr": 60, "count": 0, "active": False} for k in ("ko", "s1", "s2")}))
         self.assertEqual(height(_snap({"ko": {"acc": 0, "thr": 80, "count": 0, "active": False}})), none)
         self.assertGreater(one, none)
@@ -132,14 +154,17 @@ class Render(unittest.TestCase):
         def spy(self, s, *a, **k):
             texts.append(s)
             return orig(self, s, *a, **k)
+
         paint.Painter.text = spy
         try:
             pois = {"poison": {"acc": 0, "thr": 100, "count": 1, "active": True}}
             for snap, expect in ((_snap(pois, poisoned=True), False), (_snap(poisoned=True), True)):
                 texts.clear()
                 probe = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1))
+
                 class Cfg:
                     numbers, rank_numbers, theme = "full", False, "glassmin_a"
+
                 st = U.new_state(snap, Cfg(), {})
                 st["now"] = 0
                 APP.render(probe, st, 340, 0.85, draw=True)

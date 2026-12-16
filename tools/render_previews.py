@@ -17,9 +17,18 @@ from mhfu_meter.ui import uistate as U
 from mhfu_meter.ui.icons import set_sprites
 
 STATES = ("damage", "attacks", "timeline", "parts", "hits", "history", "ended", "compact", "menu", "stunned")
-STATE_TITLES = {"damage": "Damage (in quest)", "attacks": "Attacks + hover", "timeline": "Timeline",
-                "parts": "Parts", "hits": "Hits", "history": "History", "ended": "End of quest", "compact": "Compact",
-                "menu": "Mode menu open", "stunned": "Stun triggered"}
+STATE_TITLES = {
+    "damage": "Damage (in quest)",
+    "attacks": "Attacks + hover",
+    "timeline": "Timeline",
+    "parts": "Parts",
+    "hits": "Hits",
+    "history": "History",
+    "ended": "End of quest",
+    "compact": "Compact",
+    "menu": "Mode menu open",
+    "stunned": "Stun triggered",
+}
 MARGIN = 28
 
 
@@ -34,11 +43,12 @@ class Cfg:
 def _icons(style="tint"):
     try:
         from mhfu_meter import isoicons
+
         if isoicons.ensure_cache():
             set_sprites(isoicons.load_sprites(), style)
             return True
     except Exception as e:
-        print("icons: vector fallback (%r)" % (e,), file=sys.stderr)
+        print(f"icons: vector fallback ({e!r})", file=sys.stderr)
     set_sprites({}, "vector")
     return False
 
@@ -85,7 +95,7 @@ def render_panel(theme, name, scale):
             st["hover"] = rows[min(1, len(rows) - 1)][4]
             h = layout(st, W)
     k = scale * t.zoom
-    sw, sh = int(math.ceil(W * k)), int(math.ceil(h * k))
+    sw, sh = math.ceil(W * k), math.ceil(h * k)
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, sw, sh)
     cr = cairo.Context(surf)
     cr.scale(k, k)
@@ -109,7 +119,7 @@ def _noise(h, w, cells, rng):
 
 def background(w, h, seed=7):
     rng = np.random.default_rng(seed)
-    n = (_noise(h, w, 3, rng) * 0.5 + _noise(h, w, 7, rng) * 0.3 + _noise(h, w, 19, rng) * 0.2)
+    n = _noise(h, w, 3, rng) * 0.5 + _noise(h, w, 7, rng) * 0.3 + _noise(h, w, 19, rng) * 0.2
     yy = np.linspace(0, 1, h)[:, None] * np.ones((1, w))
     sky = np.array([0.80, 0.78, 0.62])
     grass = np.array([0.36, 0.46, 0.22])
@@ -162,8 +172,10 @@ def composite(panel, pw, ph, scale, ox=0.62, oy=0.1):
 
 def _label(cr, s, x, y, size, color=(1, 1, 1)):
     import gi
+
     gi.require_version("PangoCairo", "1.0")
     from gi.repository import Pango, PangoCairo
+
     lay = PangoCairo.create_layout(cr)
     fd = Pango.FontDescription.from_string("Adwaita Sans Bold")
     fd.set_absolute_size(size * Pango.SCALE)
@@ -178,7 +190,7 @@ def sheet(items, path, title, scale, cols=None):
     gap = int(16 * scale)
     cap = int(22 * scale)
     cols = min(cols or len(items), len(items))
-    rows = [items[i:i + cols] for i in range(0, len(items), cols)]
+    rows = [items[i : i + cols] for i in range(0, len(items), cols)]
     colw = [max(it[1].get_width() for it in (r[c] for r in rows if c < len(r))) for c in range(cols)]
     rowh = [max(it[1].get_height() for it in r) + cap for r in rows]
     W = sum(colw) + gap * (cols + 1)
@@ -230,8 +242,13 @@ def main(argv=None):
     for tn in names:
         t = themes.get(tn)
         items = [(STATE_TITLES.get(st, st), shots[(tn, st)]) for st in states]
-        sheet(items, out / tn / "overview.png", "%s  |  %d px  |  %s" % (t.label, t.width, t.description),
-              args.scale, cols=4)
+        sheet(
+            items,
+            out / tn / "overview.png",
+            "%s  |  %d px  |  %s" % (t.label, t.width, t.description),
+            args.scale,
+            cols=4,
+        )
     return 0
 
 
