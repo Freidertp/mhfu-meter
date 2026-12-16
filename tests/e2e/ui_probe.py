@@ -154,10 +154,10 @@ def capturing():
             cap.items.append(Item("icon", str(key), x, y, h, view=cap.view))
         return o_icon(self, key, x, y, h, color, alpha, size)
 
-    def chip(self, x, y, h, s, color, bold=True, size=9.5, alpha=None):
+    def chip(self, x, y, h, s, color, bold=True, size=9.5):
         cap._chip = True
         try:
-            return o_chip(self, x, y, h, s, color, bold, size, alpha)
+            return o_chip(self, x, y, h, s, color, bold, size)
         finally:
             cap._chip = False
 
