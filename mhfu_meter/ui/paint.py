@@ -650,6 +650,8 @@ class Painter:
             x -= w + 8
             shown = True
         if m.get("poisoned") and not pois_bar:
+            if not shown:
+                x -= 4
             self.text("Poison", x, cy - TAG_H / 2, TAG_H, size, True, K.src_colors["poison"], align="r")
             x -= self.measure("Poison", size, True) + 8
             shown = True

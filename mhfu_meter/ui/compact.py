@@ -8,6 +8,7 @@ from .views import Ctx
 
 ICON = 15
 NUMS_SIZE = 13
+LINE_BAR = 3
 
 
 def local_row(cx: Ctx) -> dict[str, Any] | None:
@@ -36,11 +37,12 @@ def draw(
     dead = bool(m.get("dead")) or fnum(m.get("hp")) <= 0
     by, bh = 3, h - 6
     bw = W - 2 * pad
-    p.call("draw_hp_bar", pad, by, bw, bh, pct, hp_color(pct), dead)
+    gy, gh = (h - 5, 3) if K.hp_bar_h <= LINE_BAR else (by, bh)
+    p.call("draw_hp_bar", pad, gy, bw, gh, pct, hp_color(pct), dead)
     for key, alpha in (("capture_pct", 0.9), ("limp_pct", 0.45)):
         v = m.get(key)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 100 and not dead:
-            p.rect(pad + bw * v / 100.0 - 0.5, by, 1, bh, K.green if key == "capture_pct" else WHITE, alpha, 0)
+            p.rect(pad + bw * v / 100.0 - 0.5, gy, 1, gh, K.green if key == "capture_pct" else WHITE, alpha, 0)
     cy = by + bh / 2
     row = local_row(cx)
     nums_left = W - pad - 4
@@ -59,7 +61,7 @@ def draw(
     x += nw + 8
     ps = "Dead" if dead else f"{pct:.0f}%"
     pw = p.measure(ps, 13, True, role="num") + 2
-    p.text(ps, x, by, bh, 13, True, K.dim if dead else WHITE, w=pw, role="num")
+    p.text(ps, x, by, bh, 13, True, K.dim if dead else K.txt, w=pw, role="num")
     x += pw + 10
     ti = None if dead else p.target_of(m)
     gap = 8

@@ -230,7 +230,11 @@ def title_bar(p: Painter, st: State, cx: Ctx, live: bool) -> dict[str, Any]:
         ow_ = p.measure(outcome[0], 10.5, True) + 12 if outcome else 0
         bw = p.measure(best, 10.5, False, role="num") + 8 if best else 0
         fixed = tw + 10 + cw_
-        if best and rx - fixed - ow_ - bw < mode_need + seg_need:
+        share = 1.0 if drill or view in NO_SEGMENT_MODES else 0.55
+        label_w = mode_need - K.pad - 20
+        if best and (
+            rx - fixed - ow_ - bw < mode_need + seg_need or (rx - fixed - ow_ - bw - K.pad) * share - 12 < label_w
+        ):
             best = None
             bw = 0
         if outcome and rx - fixed - bw - ow_ < mode_need:
@@ -1469,7 +1473,7 @@ def view_timeline(p: Painter, st: State, cx: Ctx, y: float) -> float:
             break
         p.rect(lx, y + 4.5, 7, 7, src_color(s), 1.0, 0)
         p.text(lab, lx + 11, y, 16, 10, False, K.txt, 0.85)
-        p.text(tot, lx + 11 + lw + 4, y, 16, 10, True, WHITE)
+        p.text(tot, lx + 11 + lw + 4, y, 16, 10, True, K.txt)
         lx += 11 + lw + 4 + vw + 12
     y += 18
     return y
@@ -1723,7 +1727,7 @@ def view_history(p: Painter, st: State, cx: Ctx, y: float, live: bool) -> float:
         ds = _mmss(fnum(h.get("duration_s")))
         dw = p.measure(ds, 12, True) + 2
         right = W - K.pad - 4
-        p.text(ds, right, ry, 16, 12, True, WHITE, align="r")
+        p.text(ds, right, ry, 16, 12, True, K.txt, align="r")
         left_lim = right - dw
         hw = history.history_word(h, best)
         if hw:
@@ -1753,7 +1757,7 @@ def view_history(p: Painter, st: State, cx: Ctx, y: float, live: bool) -> float:
             stats = "{} dmg ({:.0f}%)   {:.1f} DPS".format(
                 cx.n(me.get("damage")), fnum(me.get("pct")), fnum(me.get("dps"))
             )
-            parts.append((stats, WHITE, 0.55 if part else 0.85))
+            parts.append((stats, K.txt, 0.55 if part else 0.85))
         nc = int(fnum(h.get("carts")))
         if nc > 0:
             parts.append((f"{nc} cart" + ("" if nc == 1 else "s"), K.red, 1.0))
