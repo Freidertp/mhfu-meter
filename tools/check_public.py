@@ -144,9 +144,7 @@ def python_comment_findings(path, src):
 def text_findings(rel, text):
     found = []
     for n, line in enumerate(text.splitlines(), 1):
-        for w in WORD_RE.findall(line):
-            if word_hash(w) in BLOCKED_WORD_HASHES:
-                found.append((n, "personal name"))
+        found.extend((n, "personal name") for w in WORD_RE.findall(line) if word_hash(w) in BLOCKED_WORD_HASHES)
         for m in IP_RE.finditer(line):
             ip = m.group(0)
             if "version" in line.lower():
@@ -157,10 +155,8 @@ def text_findings(rel, text):
                 and not ip.startswith(ALLOWED_IP_PREFIXES)
             ):
                 found.append((n, "IP address " + ip))
-        for m in EMAIL_RE.finditer(line):
-            found.append((n, "email " + m.group(0)))
-        for m in HOME_RE.finditer(line):
-            found.append((n, "absolute home path " + m.group(0)))
+        found.extend((n, "email " + m.group(0)) for m in EMAIL_RE.finditer(line))
+        found.extend((n, "absolute home path " + m.group(0)) for m in HOME_RE.finditer(line))
         if SECRET_RE.search(line):
             found.append((n, "secret-like token"))
         if APPLE_FONT_RE.search(line) and rel != "tools/check_public.py":
@@ -212,8 +208,8 @@ def main(argv=None):
         print("\n".join(files))
     problems = check(files)
     for rel, n, msg in problems:
-        print("%s:%d: %s" % (rel, n, msg))
-    print("%d file(s) checked, %d problem(s)" % (len(files), len(problems)), file=sys.stderr)
+        print(f"{rel}:{n}: {msg}")
+    print(f"{len(files)} file(s) checked, {len(problems)} problem(s)", file=sys.stderr)
     return 1 if problems else 0
 
 

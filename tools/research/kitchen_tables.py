@@ -1,8 +1,9 @@
 import struct
 import sys
+from pathlib import Path
 
 B = 0x08000000
-d = open(sys.argv[1] if len(sys.argv) > 1 else "captures/kitchen/k1.bin", "rb").read()
+d = Path(sys.argv[1] if len(sys.argv) > 1 else "captures/kitchen/k1.bin").read_bytes()
 CAT = ["Meat", "Veg", "Fish", "Bran", "Fruit", "Milk", "Drink"]
 T = {1: "Atk", 2: "Def", 3: "HP", 4: "Sta", 5: "Fire", 6: "Water", 7: "Thdr", 8: "Drg", 9: "Ice"}
 CATS = 0x09CCFAD0

@@ -1,57 +1,69 @@
 # Testing
 
-Tests use `unittest` (no pytest needed). They live in `tests/`; the end-to-end harness is in `tests/e2e/`.
+Tests use `unittest` (no pytest needed). Run everything from the repository root.
+
+## Layout
+
+| Directory | Contents | Needs |
+|---|---|---|
+| `tests/unit/` | Pure Python, fast: tracker, analysis, combat log, poller, names, ammo, attacks, paths, position, anchor, fonts (files), Windows backend with a fake Win32 API, updater, `test_layers` (module boundaries) | nothing |
+| `tests/integration/` | Anything multi-component or needing a toolkit: GTK/cairo rendering (`test_ui_*`, `test_kitchen`, `test_isoicons`, `test_link_ui_status`, `test_fonts_pango`), Qt host and text backend (`test_qt_host`, `test_textengine`), two engines over localhost (`test_link_two_engines`, `test_link_reconnect`), recording format and replay (`test_ram_recording`, `test_recording_stream`, `test_ammo_recording`), `test_selfcheck` | GTK4 + PyGObject, PySide6 (Qt modules skip without it) |
+| `tests/e2e/` | End-to-end validation against the oracle (below) | GTK4 + PyGObject |
+| `tests/support/` | Shared helpers, no tests: `builders` (tracker samples, monsters, hunters), `fakes` (fake PSP memory), `hitlog` (analysis log builders), `frames` (random recording frames), `capture_adapter` (jsonl hit log to `Sample`s), `data` (local data paths), `slow` (the `@slow` decorator) | |
+
+`tests/unit/test_layers.py` parses the sources with `ast` and enforces two rules: modules outside `mhfu_meter/ui` never import
+`mhfu_meter.ui`, `gi`, `cairo` or `PySide6` (listed exceptions: `isoicons.py` uses cairo, `__main__.py` imports the UI entry
+points), and `oracle.py` imports none of `tracker`, `engine`, `analysis`.
 
 ## Running
 
 ```
-python3 -m unittest discover            # everything, about 20 minutes
-python3 -m unittest tests.test_themes -v    # one module
-python3 -m unittest tests.e2e.test_e2e      # end-to-end validation, about 40 s
+python3 -m unittest discover                       # default run, about 2 minutes
+MHFU_SLOW=1 python3 -m unittest discover           # everything, 30 minutes or more (real-recording e2e tier)
+python3 -m unittest discover -s tests/unit -t .    # unit tests only (seconds)
+python3 -m unittest tests.integration.test_ui_themes -v    # one module
+python3 -m unittest discover --durations 20        # slowest tests
 ```
 
-Run only the modules for what you touched while developing. The slow ones are the link tests (two engines replay recordings
-over localhost) and the theme/UI tests that render every mode.
+The default run skips the slow tests: full theme x mode sweep, the real-recording replays (heavy bowgun breakdown, link merge
+with a real two-player recording) and the recording tiers of the end-to-end suite. Mark a test slow with `@slow` from
+`tests/support/slow.py` (it is `unittest.skipUnless(MHFU_SLOW == "1", ...)`). A test taking more than about 10 s belongs there.
 
 | Variable | Effect |
 |---|---|
+| `MHFU_SLOW=1` | Run the slow tests |
 | `QT_QPA_PLATFORM=offscreen` | Set by the Qt tests themselves; needed in CI for any Qt run |
 | `MHFU_TEXT=pango\|qt` | Force the text backend |
-| `MHFU_E2E_FULL=1` | Enable the real-recording tier of `tests/test_link.py` |
 | `MHFU_E2E_VERBOSE=1` | e2e: print every passed and skipped check id |
 | `MHFU_E2E_PNG_DIR=dir` | e2e: keep the PNG snapshots (2x, one per mode x segment x drill-down; default is a temp dir, removed afterwards) |
 
-## What the tests need
+## Local data
 
-| Needs | Tests | Without it |
-|---|---|---|
-| Nothing (pure Python) | analysis, core, log, names, ammo (logic), weapons, kitchen logic, quest log, link merge/protocol, update, paths, position, anchor, mem_win (mocked Win32), ramrec, stream, ... | always run |
-| GTK4 + PyGObject (`gi`) | Anything importing `mhfu_meter.ui.app` (it imports GTK modules): `test_themes`, `test_ui_skada`, `test_link_ui`, `test_partial_ui`, `test_poison_credit`, `test_quest_log`, `test_status_bars`, `test_names`, `test_weapons`, `test_kitchen`, `test_update` (UI parts), `tests/e2e/ui_probe.py`; `test_fonts` for the Pango family check | cannot be imported on a machine without GTK4/PyGObject |
-| PySide6 (offscreen Qt) | `test_qt_host` (host, flags, input, tooltip, drag and position persistence, auto mode, `win_overlay` with a fake `user32`, host picking), `test_textengine` (Qt text backend: metrics, ellipsizing, pixels, transform, clip, halo, height parity with Pango) | module raises `SkipTest` |
-| Pango | the Pango-parity test in `test_textengine` | skipped |
-| Local RAM recordings in `recordings/` | `test_ammo` (heavy bowgun recording), `test_link` real-recording class (also needs `MHFU_E2E_FULL=1`), e2e tiers S and R | skipped |
-| Local capture data in `captures/` (jsonl hit logs, `captures/kitchen/` RAM snapshots) | `test_core` live-capture cases, `test_log`, `test_ramrec` capture cases, `test_stream` (one capture), `test_kitchen`, e2e tier C | skipped (the e2e capture tier skips with "local capture data not present") |
+Recordings in `recordings/` and captures in `captures/` (jsonl hit logs, `captures/kitchen/` RAM snapshots) are large,
+personal and not part of the repository. Tests that need them skip themselves when the data is absent: `test_tracker`,
+`test_combat_log`, `test_ram_recording`, `test_recording_stream`, `test_kitchen`, `test_ammo_recording`, the real-recording class of
+`test_link_two_engines`, and e2e tiers C, S and R. A fresh clone therefore runs the pure-Python tests, the demo-engine UI tests
+and the e2e scenario tier. `DemoEngine` (`mhfu_meter/demo.py`) supplies deterministic synthetic quests for most UI tests;
+`DemoEngine(skip=N)` starts N demo seconds into the cycle.
 
-Recordings and captures are large, personal local data and are not part of the repository. A fresh clone therefore runs the
-pure-Python tests, the demo-engine UI tests and the e2e scenario tier, and skips the rest. `DemoEngine` (`mhfu_meter/demo.py`)
-supplies deterministic synthetic quests for most UI tests; `DemoEngine(skip=N)` starts N demo seconds into the cycle.
-
-Record your own with `python3 tools/record_ram.py` (see the memory docs); `tools/synth_recordings.py` and `mhfu_meter/ramsynth.py`
+Record your own with `python3 tools/record_ram.py` (see `recordings.md`); `tools/synth_recordings.py` and `mhfu_meter/ramsynth.py`
 turn captures into synthetic RAM recordings (`recordings/synthetic/`).
 
-## Test layout
+## Continuous integration
 
-| Area | Modules |
+`.github/workflows/ci.yml` runs on every push and pull request; a newer run on the same ref cancels the older one.
+
+| Job | Steps |
 |---|---|
-| Tracking and analysis | `test_core` (tracker: hits, monsters, pre-damage, quest end), `test_analysis`, `test_log` (combat log), `test_phase2` (statuses, parts, events, capture), `test_poison_credit`, `test_attacks`, `test_areas_comrade`, `test_felyne_rage_search`, `test_status_bars`, `test_poller_ids`, `test_weapons`, `test_ammo`, `test_names`, `test_selfcheck`, `test_kitchen` |
-| Storage and sync | `test_quest_log`, `test_link`, `test_link_restart`, `test_link_ui`, `test_partial_ui` |
-| Recording and replay | `test_ramrec`, `test_stream`, `capture_adapter.py` (jsonl hit-log to `Sample`s) |
-| UI | `test_ui_skada` (Skada layout, clicks, menus), `test_themes` (every theme renders every mode/state, numbers never cut), `test_meter_core`, `test_textengine`, `test_qt_host`, `test_position`, `test_anchor`, `test_fonts`, `test_isoicons` |
-| Platform | `test_mem_win` (Windows backend with a fake Win32 API), `test_paths`, `test_update` (versions, GitHub client, offer rules, updater end to end, safe extraction, swap) |
-| End to end | `tests/e2e/` (below) |
+| `lint` (Python 3.13) | `ruff check .`, `ruff format --check .`, `mypy`, `python tools/check_public.py` (pinned versions: `ruff==0.17.7`, `mypy==2.4.1`) |
+| `test` (Ubuntu 24.04, xvfb, system PyGObject/GTK4) | `MHFU_SLOW=1 python3 -m coverage run -m unittest discover -v`, then the coverage report, also written to the job summary. Qt tests skip (no PySide6) |
 
-CI (`.github/workflows/windows-build.yml`) runs the portable subset on Windows: `test_mem_win`, `test_paths`, `test_stream`,
-`test_link`, `test_link_restart`, `test_qt_host`, `test_update`.
+`.github/workflows/windows-build.yml` runs the portable subset on Windows with Qt offscreen: `tests.unit.test_mem_win`,
+`tests.unit.test_paths`, `tests.integration.test_recording_stream`, `tests.integration.test_link_two_engines`,
+`tests.integration.test_link_reconnect`, `tests.integration.test_qt_host`, `tests.unit.test_update`.
+
+Local lint and type check: `pip install -e ".[dev]"`, then the same four commands as the `lint` job. Coverage locally:
+`python3 -m coverage run -m unittest discover && python3 -m coverage report`.
 
 ## End-to-end validation: game bytes to painted text
 
@@ -138,10 +150,8 @@ game art) so themes can be compared and documented. They need the GTK/Pango path
 | Tool | Produces |
 |---|---|
 | `tools/render_previews.py [--themes a,b] [--states damage,attacks] [--out previews] [--scale 2]` | `previews/<theme>/<state>.png`, `previews/<theme>/overview.png`, `previews/compare_<state>.png`: every theme x a fixed set of overlay states over the generated background |
-| `tools/render_skada_previews.py [--out previews/skada] [--theme ...] [--scale 2]` | `previews/skada/*.png`: Damage and drill-down views of the Skada-style layout on real recordings replayed through the real pipeline (needs `recordings/`); also the open layout questions (drill-down columns, inline status, Total row) |
 | `tools/render_tooltip_previews.py [--themes ...] [--out previews/tooltip]` | `<theme>_damage_tooltip.png` and `<theme>_drilldown_tooltip.png`: the floating tooltip with the pointer on the first bar / first attack row |
 | `tools/render_food.py [snapshot.bin] [out.png] [--hover N] [--style list\|a\|b\|c] [--more] [-v]` | The Food view from a kitchen RAM snapshot (`captures/kitchen/`); `--hover` takes a meal row number or `kind:N` such as `food_avoid:0` |
-| `tools/render_font_preview.py [--scores ...] [--fonts ...] [--out previews/fonts] [--top 3]` | Compares candidate fonts for the Skada theme against the current one: rendered meter, text strips, side-by-side sheets and a score page. Preview only: each candidate is a temporary theme variant registered in the process, product defaults are untouched |
 
 `tools/render_previews.py` composes each panel over the background at the theme's zoom and `--scale`; hover states are set in
 state only (the floating tooltip is rendered by `render_tooltip_previews.py`).

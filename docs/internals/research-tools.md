@@ -18,7 +18,7 @@ recordings (`recordings/`) hold game memory and are local files, not distributed
 | `kitchen_tables.py [snapshot]` | lobby snapshot | Dumps the counts, categories per tier and the full effect table with flavour texts. |
 | `kitchen_diff.py [dir]` | `k1 menu1 menu2 ate1 ate2 .bin` snapshots in a directory (default `captures/kitchen`) | Lists byte runs that are equal in the "closed" and "after" snapshots, equal in the two "menu" snapshots, and differ between the two groups: candidate "menu open" bytes. Prints only runs below `0x09F00000`. |
 | `mips.py` | library | Tiny Allegrex (MIPS) disassembler over a snapshot: `Mem(path).listing(addr, n)` and `Mem.abs_refs(lo, hi, code_lo, code_hi)`, which finds `lui` plus `addiu` / load / store pairs that compose an absolute address in a range, i.e. cross-references to a global. Subset only; unknown encodings print as `.word`. |
-| `../record_ram.py` | live PPSSPP | Records the exact RAM bytes the meter's Poller reads while quests run (details in the script's docstring and `memory-access.md`); replay with `mhfu_meter.mem_replay.replay(dir)`. |
+| `../record_ram.py` | live PPSSPP | Records the exact RAM bytes the meter's Poller reads while quests run (see `recordings.md` and `memory-access.md`); replay with `mhfu_meter.mem_replay.replay(dir)`. |
 
 ## Workflow that produced the memory map
 

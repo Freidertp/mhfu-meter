@@ -1,6 +1,7 @@
 import os
 import sys
 import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from mhfu_meter import names
@@ -22,7 +23,7 @@ def snap(tag):
     for a in range(0x08000000, 0x0A000000, 0x100000):
         data += m.read(a, 0x100000)
     fn = f"{out}/{tag}.bin"
-    open(fn, "wb").write(data)
+    Path(fn).write_bytes(data)
     return fn
 
 

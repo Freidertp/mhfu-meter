@@ -2,13 +2,14 @@ import os
 import struct
 import sys
 import time
+from pathlib import Path
 
 
 def attach():
     for p in os.listdir("/proc"):
         if p.isdigit():
             try:
-                if "PPSSPP" in open(f"/proc/{p}/comm").read():
+                if "PPSSPP" in Path(f"/proc/{p}/comm").read_text():
                     for fd in os.listdir(f"/proc/{p}/fd"):
                         if "ppsspp_0.ram" in os.readlink(f"/proc/{p}/fd/{fd}"):
                             return os.open(f"/proc/{p}/fd/{fd}", os.O_RDONLY)

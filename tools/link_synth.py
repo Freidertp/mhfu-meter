@@ -22,7 +22,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     synthesize(sa, os.path.join(a.out, "A"), source="linksynth A")
     synthesize(sb, os.path.join(a.out, "B"), source="linksynth B")
-    lines = ["%s %d" % (plan.names[i], per[i]) for i in range(2)]
+    lines = [f"{plan.names[i]} {per[i]}" for i in range(2)]
     with open(os.path.join(a.out, "expected.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
     print("wrote {}/A and {}/B; expected exact damage:\n  {}".format(a.out, a.out, "\n  ".join(lines)))
