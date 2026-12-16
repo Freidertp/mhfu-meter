@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from .position import clamp
@@ -35,7 +37,7 @@ def rel_to_xy(rel, win_w, win_h, pw, ph):
     vert, _, horiz = str(corner).partition("-")
     x = dx if horiz == "left" else win_w - pw - dx
     y = dy if vert == "top" else win_h - ph - dy
-    return int(round(x)), int(round(y))
+    return round(x), round(y)
 
 
 def xy_to_rel(x, y, win_w, win_h, pw, ph):
@@ -44,7 +46,7 @@ def xy_to_rel(x, y, win_w, win_h, pw, ph):
     corner = ("bottom" if bottom else "top") + "-" + ("right" if right else "left")
     dx = win_w - pw - x if right else x
     dy = win_h - ph - y if bottom else y
-    return corner, int(round(dx)), int(round(dy))
+    return corner, round(dx), round(dy)
 
 
 def to_margins(win_rect, x, y, mon_w, mon_h, pw, ph):

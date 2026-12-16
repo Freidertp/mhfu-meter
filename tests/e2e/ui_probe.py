@@ -7,10 +7,8 @@ from dataclasses import dataclass, field
 import cairo
 
 from mhfu_meter.ui import app as A
-from mhfu_meter.ui import paint
-from mhfu_meter.ui import tooltip
+from mhfu_meter.ui import paint, tooltip, views
 from mhfu_meter.ui import uistate as U
-from mhfu_meter.ui import views
 
 WIDTH = 320
 
@@ -51,8 +49,14 @@ class Item:
     view: str = ""
 
     def __repr__(self):
-        return "%s(%r @%.0f,%.0f%s%s)" % (self.kind, self.text, self.left, self.y, " bold" if self.bold else "",
-                                          " CLIPPED" if self.ellipsized else "")
+        return "{}({!r} @{:.0f},{:.0f}{}{})".format(
+            self.kind,
+            self.text,
+            self.left,
+            self.y,
+            " bold" if self.bold else "",
+            " CLIPPED" if self.ellipsized else "",
+        )
 
 
 @dataclass
@@ -72,7 +76,11 @@ class Row:
         return [i.text for i in self.texts]
 
     def __repr__(self):
-        return "Row(y=%.0f %s%s)" % (self.y, self.strings(), " icons=%s" % [i.text for i in self.icons] if self.icons else "")
+        return "Row(y={:.0f} {}{})".format(
+            self.y,
+            self.strings(),
+            " icons=%s" % [i.text for i in self.icons] if self.icons else "",
+        )
 
 
 def rows(items):
@@ -123,8 +131,23 @@ def capturing():
             left = x - width if align == "r" else x
             if align == "c" and w is not None:
                 left = x
-            cap.items.append(Item("text", str(s), left, y, h, w, align, bool(bold), size, role,
-                                  len(self.clipped) > before, cap._chip, cap.view))
+            cap.items.append(
+                Item(
+                    "text",
+                    str(s),
+                    left,
+                    y,
+                    h,
+                    w,
+                    align,
+                    bool(bold),
+                    size,
+                    role,
+                    len(self.clipped) > before,
+                    cap._chip,
+                    cap.view,
+                )
+            )
 
     def icon(self, key, x, y, h, color, alpha=0.95, size=None):
         if cap.on and key:
@@ -178,12 +201,20 @@ def make_state(snapshot=None, saved=None, session=(), history=(), numbers="full"
     snap = A.sanitize(snapshot if snapshot is not None else {"status": "village"})
     st = U.new_state(snap, cfg, {})
     st["history_all"] = [dict(h) for h in history]
-    st["history"] = st["history_all"][:U.HISTORY_ROWS]
+    st["history"] = st["history_all"][: U.HISTORY_ROWS]
     st["session"] = list(session)
     if saved is not None:
         rec = json.loads(json.dumps(saved))
-        ctl = U.Controller(_StubEngine([rec]), st, WIDTH, 0.85, render_fn=A.render, runner=lambda *a: True,
-                           pref_file=os.devnull, pictures_dir="/nonexistent")
+        ctl = U.Controller(
+            _StubEngine([rec]),
+            st,
+            WIDTH,
+            0.85,
+            render_fn=A.render,
+            runner=lambda *a: True,
+            pref_file=os.devnull,
+            pictures_dir="/nonexistent",
+        )
         assert ctl.open_saved(rec["id"])
     return st
 
@@ -215,7 +246,7 @@ def render_views(state_factory, out_dir=None, width=WIDTH, modes=None, drills=Tr
 
         def one(mode, seg, drill):
             st["view"], st["segment"], st["drill"], st["menu"] = mode, seg, drill, None
-            key = "%s/%s/%s" % (mode, seg, ":".join(str(x) for x in drill) if drill else "-")
+            key = "{}/{}/{}".format(mode, seg, ":".join(str(x) for x in drill) if drill else "-")
             cap.view, cap.items, cap.on = key, [], True
             try:
                 A.render(_ctx(), st, width, 0.85, draw=False)

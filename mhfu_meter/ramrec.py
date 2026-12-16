@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 import struct
@@ -20,7 +22,6 @@ _PSHIFT = 12
 
 
 class SparseImage(MemoryBase):
-
     def __init__(self):
         self.pages = {}
 
@@ -35,8 +36,8 @@ class SparseImage(MemoryBase):
             pg = self.pages.get(pn)
             if pg is None:
                 pg = self.pages[pn] = (bytearray(_PAGE), bytearray(_PAGE))
-            pg[0][off:off + k] = data[pos:pos + k]
-            pg[1][off:off + k] = b"\x01" * k
+            pg[0][off : off + k] = data[pos : pos + k]
+            pg[1][off : off + k] = b"\x01" * k
             pos += k
 
     def read(self, addr, n):
@@ -48,14 +49,14 @@ class SparseImage(MemoryBase):
             pg = self.pages.get(pn)
             if pg is None or pg[1].count(1, off, off + n) != n:
                 return None
-            return bytes(pg[0][off:off + n])
+            return bytes(pg[0][off : off + n])
         out = bytearray()
         while n > 0:
             pg = self.pages.get(pn)
             k = min(n, _PAGE - off)
             if pg is None or pg[1].count(1, off, off + k) != k:
                 return None
-            out += pg[0][off:off + k]
+            out += pg[0][off : off + k]
             n -= k
             pn += 1
             off = 0
@@ -108,7 +109,6 @@ OP_ATTACH, OP_ALIVE, OP_CLOSE, OP_READ, OP_DUMP = range(5)
 
 
 class FrameEncoder:
-
     def __init__(self):
         self.keys = {}
         self.prev = {}
@@ -116,7 +116,7 @@ class FrameEncoder:
 
     def encode(self, fr):
         body = bytearray(struct.pack("<d", fr.t))
-        wall_us = int(round(fr.wall * 1e6))
+        wall_us = round(fr.wall * 1e6)
         d = wall_us - self.prev_wall_us
         self.prev_wall_us = wall_us
         _put_varint(body, (d << 1) if d >= 0 else ((-d << 1) - 1))
@@ -174,7 +174,6 @@ class FrameEncoder:
 
 
 class FrameDecoder:
-
     def __init__(self):
         self.keys = []
         self.prev = {}
@@ -205,7 +204,7 @@ class FrameDecoder:
                 elif mode == 1:
                     val = self.prev[kid]
                 else:
-                    raw = bytes(body[pos:pos + n])
+                    raw = bytes(body[pos : pos + n])
                     if len(raw) != n:
                         raise IndexError("short frame")
                     pos += n
@@ -228,14 +227,12 @@ _Decoder = FrameDecoder
 
 
 class StreamError(ValueError):
-
     def __init__(self, msg, frames=()):
         super().__init__(msg)
         self.frames = list(frames)
 
 
 class StreamDecoder:
-
     def __init__(self):
         self._dec = FrameDecoder()
         self._buf = bytearray()
@@ -259,9 +256,9 @@ class StreamDecoder:
                 if p2 + ln > n:
                     break
                 try:
-                    out.append(self._dec.decode(bytes(buf[p2:p2 + ln])))
+                    out.append(self._dec.decode(bytes(buf[p2 : p2 + ln])))
                 except (IndexError, struct.error, KeyError) as e:
-                    raise StreamError("corrupt frame: %r" % (e,), out) from None
+                    raise StreamError(f"corrupt frame: {e!r}", out) from None
                 pos = p2 + ln
         finally:
             del buf[:pos]
@@ -278,7 +275,6 @@ def decode_frames(data):
 
 
 class TeeSink:
-
     def __init__(self, *sinks):
         self.sinks = list(sinks)
         self.failed = []
@@ -302,10 +298,17 @@ class TeeSink:
 
 def default_meta(**extra):
     from . import engine
-    m = {"format": FORMAT, "version": VERSION, "game": addrs.GAME_ID.decode(),
-         "created": datetime.now().astimezone().isoformat(timespec="seconds"),
-         "poll_hz": None, "SLOW_EVERY": engine.SLOW_EVERY, "TABLE_EVERY": engine.TABLE_EVERY,
-         "GAME_EVERY": engine.GAME_EVERY}
+
+    m = {
+        "format": FORMAT,
+        "version": VERSION,
+        "game": addrs.GAME_ID.decode(),
+        "created": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "poll_hz": None,
+        "SLOW_EVERY": engine.SLOW_EVERY,
+        "TABLE_EVERY": engine.TABLE_EVERY,
+        "GAME_EVERY": engine.GAME_EVERY,
+    }
     m.update(extra)
     return m
 
@@ -320,7 +323,6 @@ def _write_json_atomic(path, obj):
 
 
 class RecordingWriter:
-
     SYNC_EVERY_S = 1.0
 
     def __init__(self, rec_dir, meta=None):
@@ -381,9 +383,13 @@ class RecordingWriter:
         self._f.close()
         self._z = self._f = None
         m = dict(self.meta)
-        m.update(complete=True, frames=self.frames, bytes=self.bytes,
-                 duration_s=round((self.last_t - self.first_t), 3) if self.frames else 0.0,
-                 summary=summary or {})
+        m.update(
+            complete=True,
+            frames=self.frames,
+            bytes=self.bytes,
+            duration_s=round((self.last_t - self.first_t), 3) if self.frames else 0.0,
+            summary=summary or {},
+        )
         _write_json_atomic(os.path.join(self.rec_dir, "meta.json"), m)
 
     def discard(self):
@@ -429,11 +435,9 @@ def _ptr_ok(p):
 
 
 class RecordingMemory(MemoryBase):
-
     ENT_DUMP = 0x800
 
-    def __init__(self, inner, writer=None, image=None, dump_every_s=0.5, time_fn=time.monotonic,
-                 wall_fn=time.time):
+    def __init__(self, inner, writer=None, image=None, dump_every_s=0.5, time_fn=time.monotonic, wall_fn=time.time):
         self.inner = inner
         self.writer = writer
         self.image = image
@@ -524,7 +528,7 @@ class RecordingMemory(MemoryBase):
         hdr = self._dump(fr, addrs.OVERLAY_ADDR, 0x40)
         if not hdr or hdr[:4] != addrs.OVERLAY_MAGIC:
             return
-        if hdr[addrs.OVERLAY_NAME_OFF:].split(b"\0", 1)[0] != addrs.OVERLAY_QUEST.encode():
+        if hdr[addrs.OVERLAY_NAME_OFF :].split(b"\0", 1)[0] != addrs.OVERLAY_QUEST.encode():
             return
         self._dump(fr, addrs.GAME_ID_ADDR, len(addrs.GAME_ID))
         ents = []

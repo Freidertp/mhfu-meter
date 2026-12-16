@@ -5,11 +5,20 @@ import tempfile
 import unittest
 
 from mhfu_meter.mem_replay import ReplayMemory, replay
-from mhfu_meter.ramrec import (FrameEncoder, FrameDecoder, StreamDecoder, StreamError, TeeSink, RecordingWriter,
-                               encode_frames, decode_frames, open_recording)
+from mhfu_meter.ramrec import (
+    FrameDecoder,
+    FrameEncoder,
+    RecordingWriter,
+    StreamDecoder,
+    StreamError,
+    TeeSink,
+    decode_frames,
+    encode_frames,
+    open_recording,
+)
 from mhfu_meter.ramsynth import synthesize
 from tests.capture_adapter import samples as hitlog_samples
-from tests.test_ramrec import rand_frames, ROOT
+from tests.test_ramrec import ROOT, rand_frames
 
 
 def same(a, b):
@@ -22,6 +31,7 @@ def same(a, b):
 class StreamDecoderTests(unittest.TestCase):
     def test_aliases(self):
         from mhfu_meter import ramrec
+
         self.assertIs(ramrec._Encoder, FrameEncoder)
         self.assertIs(ramrec._Decoder, FrameDecoder)
 
@@ -34,13 +44,13 @@ class StreamDecoderTests(unittest.TestCase):
             sd, got, pos = StreamDecoder(), [], 0
             while pos < len(data):
                 k = rnd.randrange(1, 700)
-                got += sd.feed(data[pos:pos + k])
+                got += sd.feed(data[pos : pos + k])
                 pos += k
             self.assertEqual(sd.pending, 0)
             same(frames, got)
         sd, got = StreamDecoder(), []
         for i in range(len(data)):
-            got += sd.feed(data[i:i + 1])
+            got += sd.feed(data[i : i + 1])
         same(frames, got)
 
     def test_pending_partial_tail(self):
@@ -128,8 +138,10 @@ class TeeTests(unittest.TestCase):
 
 
 class ReplayFramesTests(unittest.TestCase):
-    @unittest.skipUnless(os.path.exists(os.path.join(ROOT, "captures", "hitlog-2p-cephadrome-part1.jsonl")),
-                         "local capture data not present")
+    @unittest.skipUnless(
+        os.path.exists(os.path.join(ROOT, "captures", "hitlog-2p-cephadrome-part1.jsonl")),
+        "local capture data not present",
+    )
     def test_frames_equal_dir(self):
         sams = list(hitlog_samples(os.path.join(ROOT, "captures", "hitlog-2p-cephadrome-part1.jsonl")))[:400]
         with tempfile.TemporaryDirectory() as d:

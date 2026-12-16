@@ -1,10 +1,24 @@
+from __future__ import annotations
+
 import json
 import os
 import re
 import tempfile
 
-SUMMARY_KEYS = ("id", "started", "duration_s", "outcome", "captured", "carts", "targets", "target_species",
-                "players", "total_damage", "partial", "span")
+SUMMARY_KEYS = (
+    "id",
+    "started",
+    "duration_s",
+    "outcome",
+    "captured",
+    "carts",
+    "targets",
+    "target_species",
+    "players",
+    "total_damage",
+    "partial",
+    "span",
+)
 TRASH_KEEP = 20
 NOTE_MAX = 60
 _ID = re.compile(r"^[A-Za-z0-9_.\-]+$")
@@ -54,8 +68,9 @@ class Store:
     def list(self, limit=20):
         meta = self._meta()
         try:
-            names = sorted((n for n in os.listdir(self.dir) if n.endswith(".json") and not n.startswith(".")),
-                           reverse=True)
+            names = sorted(
+                (n for n in os.listdir(self.dir) if n.endswith(".json") and not n.startswith(".")), reverse=True
+            )
         except OSError:
             return []
         out = []
@@ -159,7 +174,7 @@ class Store:
             files.sort(key=lambda p: (os.stat(p).st_mtime_ns, p))
         except OSError:
             return
-        for p in files[:max(0, len(files) - TRASH_KEEP)]:
+        for p in files[: max(0, len(files) - TRASH_KEEP)]:
             try:
                 os.unlink(p)
             except OSError:

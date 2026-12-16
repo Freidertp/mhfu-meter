@@ -47,9 +47,20 @@ class Menu3(unittest.TestCase):
         self.k = kitchen.Decoder().read(snap("menu3"))
 
     def test_ingredients_and_chefs(self):
-        self.assertEqual([i["name"] for i in self.k["ingredients"]],
-                         ["Sliced Cactus", "Spotted Onion", "Wild Bacon", "Spicy Sausage", "Mild Herb",
-                          "Aged Cheese", "Tuna Head", "Hardtack", "Snake Salmon"])
+        self.assertEqual(
+            [i["name"] for i in self.k["ingredients"]],
+            [
+                "Sliced Cactus",
+                "Spotted Onion",
+                "Wild Bacon",
+                "Spicy Sausage",
+                "Mild Herb",
+                "Aged Cheese",
+                "Tuna Head",
+                "Hardtack",
+                "Snake Salmon",
+            ],
+        )
         self.assertEqual(kitchen.chef_line(self.k["chefs"]), "Samba Lv4  Andore Lv3")
         self.assertEqual(self.k["tier"], 1)
 
@@ -96,8 +107,15 @@ class Eaten(unittest.TestCase):
         self.assertIsNone(kitchen.meal_line(None))
 
     def test_summary_and_view(self):
-        rec = {"id": "q", "outcome": "clear", "duration_s": 60, "targets": ["X"], "players": [], "sources": [],
-               "meal": {"ingredients": ["Wild Bacon", "Spicy Sausage"], "effect": "HP +20", "whim": None}}
+        rec = {
+            "id": "q",
+            "outcome": "clear",
+            "duration_s": 60,
+            "targets": ["X"],
+            "players": [],
+            "sources": [],
+            "meal": {"ingredients": ["Wild Bacon", "Spicy Sausage"], "effect": "HP +20", "whim": None},
+        }
         self.assertIn("Meal: Wild Bacon + Spicy Sausage, HP +20", analysis.summary_text(rec))
         st = U.new_state(A.sanitize({"status": "village"}), None, {})
         st["saved"], st["view"] = rec, "damage"
@@ -120,8 +138,9 @@ class FoodView(unittest.TestCase):
                 for more in (False, True):
                     st = U.new_state(A.sanitize({"status": "village", "kitchen": k}), None, {"mode": "food"})
                     st["food_style"], st["food_more"] = style, more
-                    h = A.render(cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)), st, 336, 0.85,
-                                 draw=False)
+                    h = A.render(
+                        cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)), st, 336, 0.85, draw=False
+                    )
                     self.assertGreater(h, 100, (name, style))
                     self.assertEqual(st["_clipped"], [], (name, style, more))
 
@@ -129,11 +148,16 @@ class FoodView(unittest.TestCase):
         k = kitchen.Decoder().read(snap("menu3"))
         c = k["combos"][0]
         self.assertEqual(kitchen.pick(c), ("Sliced Cactus", 2, "Hardtack", 0))
-        self.assertEqual(kitchen.options_tip(c), ("Sliced Cactus, Spotted Onion or Mild Herb", "with Hardtack   Attack +3"))
+        self.assertEqual(
+            kitchen.options_tip(c), ("Sliced Cactus, Spotted Onion or Mild Herb", "with Hardtack   Attack +3")
+        )
         from mhfu_meter.ui import food
+
         lines = food.avoid_lines([c for c in k["combos"] if c["negative"]])
-        self.assertEqual([t for t, _ in lines], ["Aged Cheese with Wild Bacon, Tuna Head, Sliced Cactus",
-                                                 "Wild Bacon + Sliced Cactus"])
+        self.assertEqual(
+            [t for t, _ in lines],
+            ["Aged Cheese with Wild Bacon, Tuna Head, Sliced Cactus", "Wild Bacon + Sliced Cactus"],
+        )
 
 
 class Auto(unittest.TestCase):
@@ -183,7 +207,9 @@ class EngineMeal(unittest.TestCase):
                 return {"status": "village"}
 
         import tempfile
+
         from mhfu_meter.store import Store
+
         e = Engine(poller=P(), store=Store(tempfile.mkdtemp()))
         e.tracker = T()
         meal = {"ingredients": ["Wild Bacon", "Spicy Sausage"], "effect": "HP +20", "whim": None}
@@ -206,6 +232,7 @@ class EngineMeal(unittest.TestCase):
 class MessageCache(unittest.TestCase):
     def test_reloaded_table_is_read_again_and_garbage_is_rejected(self):
         from mhfu_meter import kitchen as k
+
         mem = {"off": 8, "txt": b"Frozen Apples\0"}
 
         class M:
@@ -214,6 +241,7 @@ class MessageCache(unittest.TestCase):
 
             def cstr(self, a):
                 return mem["txt"].split(b"\0")[0].decode("latin1")
+
         d, cache = k.Decoder(), {}
         self.assertEqual(d._msg(M(), 0, 1, cache), "Frozen Apples")
         mem.update(off=40, txt=b"\xa7\xdf\xe0\xe1\0")
@@ -226,10 +254,12 @@ class MessageCache(unittest.TestCase):
 class TranslatedNames(unittest.TestCase):
     def test_spanish_utf8_names_are_accepted(self):
         from mhfu_meter.kitchen import _clean_text
+
         for t in ("Salmón serpiente", "Menú del día", "Patata nueva", "Cabeza de atún"):
             self.assertTrue(_clean_text(t), t)
 
     def test_garbage_is_rejected(self):
         from mhfu_meter.kitchen import _clean_text
+
         for t in ("ẞàá…", "\x89\x9a", "ab\x01c"):
             self.assertFalse(_clean_text(t), repr(t))

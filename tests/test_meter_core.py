@@ -134,8 +134,9 @@ class Measure(CoreCase):
         c = self.core()
         c.refresh()
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)
-        expect = frame.render(cairo.Context(surf), dict(c.state, hint_h=None), self.cfg.width,
-                              self.cfg.opacity, draw=False)
+        expect = frame.render(
+            cairo.Context(surf), dict(c.state, hint_h=None), self.cfg.width, self.cfg.opacity, draw=False
+        )
         self.assertEqual(c.measure(), expect)
 
     def test_measure_state_override(self):
@@ -324,7 +325,6 @@ if __name__ == "__main__":
 
 
 class UpdateChip(CoreCase):
-
     def test_chip_click_asks_the_host(self):
         c = self.core(status="village")
         c.state["update_offer"] = "v13"

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import ctypes
 import time
 from ctypes import wintypes
@@ -27,11 +29,18 @@ ADMIN_HINT = "PPSSPP runs as administrator; run the meter as administrator too"
 
 
 class PROCESSENTRY32W(ctypes.Structure):
-    _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
-                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
-                ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
-                ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD),
-                ("szExeFile", ctypes.c_wchar * 260)]
+    _fields_ = [
+        ("dwSize", wintypes.DWORD),
+        ("cntUsage", wintypes.DWORD),
+        ("th32ProcessID", wintypes.DWORD),
+        ("th32DefaultHeapID", ctypes.c_size_t),
+        ("th32ModuleID", wintypes.DWORD),
+        ("cntThreads", wintypes.DWORD),
+        ("th32ParentProcessID", wintypes.DWORD),
+        ("pcPriClassBase", ctypes.c_long),
+        ("dwFlags", wintypes.DWORD),
+        ("szExeFile", ctypes.c_wchar * 260),
+    ]
 
 
 class RECT(ctypes.Structure):
@@ -51,7 +60,6 @@ def _enum_cb_type():
 
 
 class Win32Api:
-
     def __init__(self, kernel32=None, user32=None):
         self._k, self._u = kernel32, user32
         self._ready = False
@@ -82,8 +90,11 @@ class Win32Api:
         _sig(u.GetClassNameW, [vp, ctypes.c_void_p, ctypes.c_int], ctypes.c_int)
         _sig(u.IsWindowVisible, [vp], wintypes.BOOL)
         _sig(u.IsWindow, [vp], wintypes.BOOL)
-        _sig(u.SendMessageTimeoutW, [vp, wintypes.UINT, sz, ctypes.c_ssize_t, wintypes.UINT, wintypes.UINT,
-                                     ctypes.c_void_p], sz)
+        _sig(
+            u.SendMessageTimeoutW,
+            [vp, wintypes.UINT, sz, ctypes.c_ssize_t, wintypes.UINT, wintypes.UINT, ctypes.c_void_p],
+            sz,
+        )
         _sig(u.GetWindowRect, [vp, ctypes.c_void_p], wintypes.BOOL)
 
     def _err(self):
@@ -128,6 +139,7 @@ class Win32Api:
                 except Exception:
                     pass
                 return 1
+
             fn = _enum_cb_type()(cb)
             u.EnumWindows(fn, 0)
         except Exception:
@@ -143,8 +155,9 @@ class Win32Api:
     def send_message_timeout(self, hwnd, msg, wparam, lparam, timeout_ms):
         try:
             res = ctypes.c_size_t(0)
-            r = self._libs()[1].SendMessageTimeoutW(hwnd, msg, wparam, lparam, SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
-                                                    timeout_ms, ctypes.byref(res))
+            r = self._libs()[1].SendMessageTimeoutW(
+                hwnd, msg, wparam, lparam, SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, timeout_ms, ctypes.byref(res)
+            )
             return res.value if r else None
         except Exception:
             return None
@@ -197,7 +210,6 @@ class Win32Api:
 
 
 class WindowsMemory(MemoryBase):
-
     def __init__(self, api=None, clock=time.monotonic):
         self.api = api or Win32Api()
         self.clock = clock
@@ -237,8 +249,11 @@ class WindowsMemory(MemoryBase):
                     continue
                 h = self.api.open_process(pid)
                 if not h:
-                    self.detail = ADMIN_HINT if self.api.last_error == ERROR_ACCESS_DENIED else \
-                        f"cannot open PPSSPP (error {self.api.last_error})"
+                    self.detail = (
+                        ADMIN_HINT
+                        if self.api.last_error == ERROR_ACCESS_DENIED
+                        else f"cannot open PPSSPP (error {self.api.last_error})"
+                    )
                     continue
                 self.pid, self.fd, self.base, self.hwnd = pid, h, base, hwnd
                 self._checked = self.clock()

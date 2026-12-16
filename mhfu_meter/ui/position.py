@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
@@ -16,7 +18,7 @@ def anchor_to_topleft(anchor, margin_x, margin_y, mon_w, mon_h, win_w, win_h):
     vert, _, horiz = str(anchor).partition("-")
     x = margin_x if horiz == "left" else mon_w - win_w - margin_x
     y = margin_y if vert == "top" else mon_h - win_h - margin_y
-    return int(round(x)), int(round(y))
+    return round(x), round(y)
 
 
 def clamp(x, y, mon_w, mon_h, win_w, win_h):
@@ -30,7 +32,6 @@ def exceeds_threshold(dx, dy, threshold=DRAG_THRESHOLD) -> bool:
 
 
 class DragSession:
-
     def __init__(self, threshold=DRAG_THRESHOLD):
         self.threshold = threshold
         self.dragging = False
@@ -50,15 +51,14 @@ def _valid_xy(v):
     if not isinstance(v, dict):
         return None
     x, y = v.get("x"), v.get("y")
-    if any(isinstance(n, bool) or not isinstance(n, (int, float)) or n != n or abs(n) > 1e6
-           for n in (x, y)):
+    if any(isinstance(n, bool) or not isinstance(n, (int, float)) or n != n or abs(n) > 1e6 for n in (x, y)):
         return None
-    return int(round(x)), int(round(y))
+    return round(x), round(y)
 
 
 def _read(path):
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
         return {}
@@ -83,8 +83,7 @@ def _write(path, mons):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + f".tmp{os.getpid()}")
-    data = {"version": STATE_VERSION,
-            "monitors": {k: {"x": x, "y": y} for k, (x, y) in sorted(mons.items())}}
+    data = {"version": STATE_VERSION, "monitors": {k: {"x": x, "y": y} for k, (x, y) in sorted(mons.items())}}
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
@@ -105,7 +104,7 @@ def load_position(monitor, path=None):
 def save_position(monitor, x, y, path=None) -> bool:
     path = path or state_path()
     mons = _read(path)
-    mons[monitor or ""] = (int(round(x)), int(round(y)))
+    mons[monitor or ""] = (round(x), round(y))
     try:
         _write(path, mons)
         return True

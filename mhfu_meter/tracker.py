@@ -1,11 +1,13 @@
+from __future__ import annotations
+
 from datetime import datetime
 
 from . import addrs
 from . import ammo as ammo_mod
 from .areas import area_label
 from .config import Config
-from .model import Sample, MonsterS
-from .names import species_name, is_large
+from .model import MonsterS, Sample
+from .names import is_large, species_name
 
 FPS = addrs.FRAMES_PER_SEC
 
@@ -21,7 +23,7 @@ def joined_mid_quest(timer):
 def capture_info(species, r, cap_byte, hp, max_hp):
     if r is None or not r > 0:
         return None, None, False
-    v = cap_byte if cap_byte > 0 else 0
+    v = max(0, cap_byte)
     mod = 1.0 if v < 8 else (0.5 if v < 16 else (0.6 if v < 24 else 0.5))
     limp = round(100 * r * mod, 1)
     if species in addrs.NOT_CAPTURABLE:
@@ -31,13 +33,57 @@ def capture_info(species, r, cap_byte, hp, max_hp):
 
 
 class Hit:
-    __slots__ = ("t", "source", "monster", "part", "raw", "dmg", "motion", "dtype", "crit", "ko", "pre", "synced", "est",
-                 "sec", "hpb", "i", "kov", "st", "ammo", "ms", "dot")
+    __slots__ = (
+        "ammo",
+        "crit",
+        "dmg",
+        "dot",
+        "dtype",
+        "est",
+        "hpb",
+        "i",
+        "ko",
+        "kov",
+        "monster",
+        "motion",
+        "ms",
+        "part",
+        "pre",
+        "raw",
+        "sec",
+        "source",
+        "st",
+        "synced",
+        "t",
+    )
 
-    def __init__(self, t, source, monster, part=-1, raw=0, dmg=0, motion=0, dtype=0, crit=0, ko=0, pre=False, synced=False,
-                 sec=0, hpb=0):
+    def __init__(
+        self,
+        t,
+        source,
+        monster,
+        part=-1,
+        raw=0,
+        dmg=0,
+        motion=0,
+        dtype=0,
+        crit=0,
+        ko=0,
+        pre=False,
+        synced=False,
+        sec=0,
+        hpb=0,
+    ):
         self.t, self.source, self.monster, self.part = t, source, monster, part
-        self.raw, self.dmg, self.motion, self.dtype, self.crit, self.ko, self.pre = raw, dmg, motion, dtype, crit, ko, pre
+        self.raw, self.dmg, self.motion, self.dtype, self.crit, self.ko, self.pre = (
+            raw,
+            dmg,
+            motion,
+            dtype,
+            crit,
+            ko,
+            pre,
+        )
         self.synced = synced
         self.est = False
         self.sec, self.hpb = sec, hpb
@@ -56,7 +102,6 @@ FAINT_LOG_N, FAINT_LOG_S = 8, 60.0
 
 
 class Track:
-
     def __init__(self, s: MonsterS, seq: int, gen: int, slot: int):
         self.ptr, self.species, self.max_hp = s.ptr, s.species, s.max_hp
         self.key = f"{s.ptr:08x}#{gen}"
@@ -221,9 +266,24 @@ class Tracker:
     def _hunters(self, q, s, dt=0.0):
         window = q.combat_start is not None and q.all_dead_t is None and 0 < dt <= 2.0
         for h in s.hunters:
-            st = q.hunters.setdefault(h.index, {"vtable": h.vtable, "fainted": h.hp <= 0 or h.state == 3, "pending": False, "weapon": None, "name": None,
-                                                "hp": None, "hpmax": 0, "drawn_s": 0.0, "drawn_seen": False, "last_ev": None,
-                                                "ammo": None, "ammo_t": None, "ammo_prev": None})
+            st = q.hunters.setdefault(
+                h.index,
+                {
+                    "vtable": h.vtable,
+                    "fainted": h.hp <= 0 or h.state == 3,
+                    "pending": False,
+                    "weapon": None,
+                    "name": None,
+                    "hp": None,
+                    "hpmax": 0,
+                    "drawn_s": 0.0,
+                    "drawn_seen": False,
+                    "last_ev": None,
+                    "ammo": None,
+                    "ammo_t": None,
+                    "ammo_prev": None,
+                },
+            )
             st["drawn"] = h.drawn
             if h.drawn is not None:
                 st["drawn_seen"] = True
@@ -281,7 +341,7 @@ class Tracker:
     def _monster(self, q, s: MonsterS, slot, t):
         tr = q.tracks.get(s.ptr)
         if tr is not None:
-            reborn = (s.hp >= s.max_hp and s.hp > tr.hp_last and not any(s.acc) and any(tr.acc))
+            reborn = s.hp >= s.max_hp and s.hp > tr.hp_last and not any(s.acc) and any(tr.acc)
             if tr.species != s.species or tr.max_hp != s.max_hp or reborn:
                 q.retired.append(tr)
                 tr = None
@@ -306,11 +366,24 @@ class Tracker:
         hp = max(s.hp, 0)
 
         nptr = s.node.ptr if s.node is not None else 0
-        if (s.owned == 0 and s.node is not None and s.node.owner_class == 0
-                and 0 <= s.node.owner_hunter_index <= 3 and nptr != tr.node_ptr):
+        if (
+            s.owned == 0
+            and s.node is not None
+            and s.node.owner_class == 0
+            and 0 <= s.node.owner_hunter_index <= 3
+            and nptr != tr.node_ptr
+        ):
             n = s.node
-            tr.events.append([t, n.owner_hunter_index, n.motion, n.dtype,
-                              1 if n.crit_bits & 0x80 else (-1 if n.crit_bits & 0x40 else 0), False])
+            tr.events.append(
+                [
+                    t,
+                    n.owner_hunter_index,
+                    n.motion,
+                    n.dtype,
+                    1 if n.crit_bits & 0x80 else (-1 if n.crit_bits & 0x40 else 0),
+                    False,
+                ]
+            )
         tr.node_ptr = nptr
         tr.events = [e for e in tr.events if t - e[0] <= 4.0]
 
@@ -363,8 +436,13 @@ class Tracker:
                 evs = [e for e in tr.events if not e[5]] if s.owned == 0 else []
                 if evs and not tr.poisoned and not any(s.pending):
                     self._split(q, tr, t, rest, evs)
-                elif rest <= 2 and matched > 0 and tr.unexplained == 0 and not tr.poisoned \
-                        and tr.last_hunter_hit is not None:
+                elif (
+                    rest <= 2
+                    and matched > 0
+                    and tr.unexplained == 0
+                    and not tr.poisoned
+                    and tr.last_hunter_hit is not None
+                ):
                     tr.last_hunter_hit.dmg += rest
                     q.hit_dirty.add(tr.last_hunter_hit.i)
                 else:
@@ -411,8 +489,13 @@ class Tracker:
             self._status_shot(q, tr, s, tt, cur, prev)
         if not s.status and not s.parts:
             return
-        key = (s.status_flags, s.part_mode, s.broken, tuple((k, tuple(v)) for k, v in s.status.items()),
-               tuple(tuple(p) for p in s.parts))
+        key = (
+            s.status_flags,
+            s.part_mode,
+            s.broken,
+            tuple((k, tuple(v)) for k, v in s.status.items()),
+            tuple(tuple(p) for p in s.parts),
+        )
         if key == tr.skey:
             return
         tr.skey = key
@@ -441,7 +524,7 @@ class Tracker:
             tr.status_out = out
         entries = []
         if s.part_mode in (8, 9):
-            entries = [(i, p) for i, p in enumerate(s.parts[:addrs.PART_N]) if p[0]]
+            entries = [(i, p) for i, p in enumerate(s.parts[: addrs.PART_N]) if p[0]]
         elif s.part_mode == 1 and s.parts:
             entries = [(-1, s.parts[0])]
         if entries:
@@ -462,8 +545,17 @@ class Tracker:
                     if risen:
                         newev.append([tt, "break", i, tr.psrc.get(i) if i in tr.psrc else tr.part_last.get(i)])
                 tr.pcount[i], tr.pbroken[i] = cnt, brk
-                outp.append({"i": i, "dur": dur, "max": tr.pmax[i], "count": cnt, "broken": brk,
-                             "t": tr.pt.get(i), "src": tr.psrc.get(i)})
+                outp.append(
+                    {
+                        "i": i,
+                        "dur": dur,
+                        "max": tr.pmax[i],
+                        "count": cnt,
+                        "broken": brk,
+                        "t": tr.pt.get(i),
+                        "src": tr.psrc.get(i),
+                    }
+                )
             tr.parts_out = outp
         if newev:
             tr.sevents = tr.sevents + newev
@@ -530,7 +622,7 @@ class Tracker:
             return
         pts.append([tt, hp])
         if len(pts) > HP_MAX_PTS:
-            tr.hp_pts = pts[:-1:2] + [pts[-1]]
+            tr.hp_pts = [*pts[:-1:2], pts[-1]]
             tr.hp_gap *= 2
 
     def _remote_source(self, q, tr, s):
@@ -663,8 +755,12 @@ class Tracker:
             q.outcome = "clear"
         else:
             q.outcome = "ended"
-        q.captured = bool(q.outcome == "clear" and large and any(not x.dead for x in large)
-                          and all(x.dead or x.procs.get("s1", 0) > 0 for x in large))
+        q.captured = bool(
+            q.outcome == "clear"
+            and large
+            and any(not x.dead for x in large)
+            and all(x.dead or x.procs.get("s1", 0) > 0 for x in large)
+        )
         self.q = None
         self.last = q
         if q.hits or q.faints or large:
@@ -713,7 +809,9 @@ class Tracker:
         combat = self._combat_s(q)
         agg = {}
         for h in q.hits:
-            a = agg.setdefault(h.source, {"damage": 0, "live": 0, "hits": 0, "max": 0, "crits": 0, "ad": 0, "an": 0, "est": 0})
+            a = agg.setdefault(
+                h.source, {"damage": 0, "live": 0, "hits": 0, "max": 0, "crits": 0, "ad": 0, "an": 0, "est": 0}
+            )
             a["damage"] += h.dmg
             if not h.pre:
                 a["live"] += h.dmg
@@ -731,15 +829,24 @@ class Tracker:
             if a["damage"] <= 0:
                 continue
             kind, label, local = self._label(q, src)
-            out.append({
-                "id": src, "kind": kind, "label": label, "local": local, "damage": a["damage"],
-                "pct": round(100.0 * a["damage"] / total, 1) if total else 0.0,
-                "dps": round(a["live"] / max(combat, 1.0), 2) if combat > 0 else 0.0,
-                "hits": a["hits"], "max_hit": a["max"],
-                "avg_hit": round(a["ad"] / a["an"], 1) if a["an"] else 0.0, "est_damage": a["est"],
-                "crits": a["crits"],
-                "name": self._name(q, src) if kind == "player" else None,
-                "weapon": self._weapon(q, src) if kind in ("player", "comrade") else None})
+            out.append(
+                {
+                    "id": src,
+                    "kind": kind,
+                    "label": label,
+                    "local": local,
+                    "damage": a["damage"],
+                    "pct": round(100.0 * a["damage"] / total, 1) if total else 0.0,
+                    "dps": round(a["live"] / max(combat, 1.0), 2) if combat > 0 else 0.0,
+                    "hits": a["hits"],
+                    "max_hit": a["max"],
+                    "avg_hit": round(a["ad"] / a["an"], 1) if a["an"] else 0.0,
+                    "est_damage": a["est"],
+                    "crits": a["crits"],
+                    "name": self._name(q, src) if kind == "player" else None,
+                    "weapon": self._weapon(q, src) if kind in ("player", "comrade") else None,
+                }
+            )
         out.sort(key=lambda d: -d["damage"])
         return out, total, combat
 
@@ -749,15 +856,30 @@ class Tracker:
         for m in allm:
             if not (m.large or (self.cfg.include_small and m.present)):
                 continue
-            out.append({"key": m.key, "species": m.species, "name": m.name, "large": m.large,
-                        "hp": max(m.hp, 0), "max_hp": m.max_hp,
-                        "pct": round(100.0 * max(m.hp, 0) / m.max_hp, 1) if m.max_hp else 0.0,
-                        "enraged": m.enraged, "poisoned": m.poisoned, "dead": m.dead,
-                        "rage_s": -(-m.rage_left // FPS) if m.enraged and 0 < m.rage_left <= 1 << 14 else None,
-                        **dict(zip(("limp_pct", "capture_pct", "capturable"),
-                                   capture_info(m.species, m.limp_r, m.cap_byte, max(m.hp, 0), m.max_hp))),
-                        "area": area_label(m.section) if m.present and not m.dead else None,
-                        "target": self._target(q, m), "target_label": self._target_label(q, m)})
+            out.append(
+                {
+                    "key": m.key,
+                    "species": m.species,
+                    "name": m.name,
+                    "large": m.large,
+                    "hp": max(m.hp, 0),
+                    "max_hp": m.max_hp,
+                    "pct": round(100.0 * max(m.hp, 0) / m.max_hp, 1) if m.max_hp else 0.0,
+                    "enraged": m.enraged,
+                    "poisoned": m.poisoned,
+                    "dead": m.dead,
+                    "rage_s": -(-m.rage_left // FPS) if m.enraged and 0 < m.rage_left <= 1 << 14 else None,
+                    **dict(
+                        zip(
+                            ("limp_pct", "capture_pct", "capturable"),
+                            capture_info(m.species, m.limp_r, m.cap_byte, max(m.hp, 0), m.max_hp),
+                        )
+                    ),
+                    "area": area_label(m.section) if m.present and not m.dead else None,
+                    "target": self._target(q, m),
+                    "target_label": self._target_label(q, m),
+                }
+            )
         return out
 
     def _target(self, q, m):
@@ -775,16 +897,43 @@ class Tracker:
 
     def _hit_dict(self, q, h, names):
         _, label, _ = self._label(q, h.source)
-        return {"t": round(h.t, 1), "source": h.source, "label": label,
-                "monster": names.get(h.monster, ""), "part": h.part, "raw": h.raw, "dmg": h.dmg,
-                "motion": h.motion, "dtype": h.dtype, "crit": h.crit, "ko": h.ko, "synced": h.synced, "est": h.est,
-                "weapon": self._weapon(q, h.source), "ammo": h.ammo}
+        return {
+            "t": round(h.t, 1),
+            "source": h.source,
+            "label": label,
+            "monster": names.get(h.monster, ""),
+            "part": h.part,
+            "raw": h.raw,
+            "dmg": h.dmg,
+            "motion": h.motion,
+            "dtype": h.dtype,
+            "crit": h.crit,
+            "ko": h.ko,
+            "synced": h.synced,
+            "est": h.est,
+            "weapon": self._weapon(q, h.source),
+            "ammo": h.ammo,
+        }
 
     @staticmethod
     def _log_hit(h):
-        d = {"t": round(h.t, 2), "src": h.source, "m": h.monster, "part": h.part, "raw": h.raw, "dmg": h.dmg,
-             "mot": h.motion, "dt": h.dtype, "crit": h.crit, "ko": h.ko, "pre": h.pre, "syn": h.synced,
-             "est": h.est, "sec": h.sec, "hpb": h.hpb}
+        d = {
+            "t": round(h.t, 2),
+            "src": h.source,
+            "m": h.monster,
+            "part": h.part,
+            "raw": h.raw,
+            "dmg": h.dmg,
+            "mot": h.motion,
+            "dt": h.dtype,
+            "crit": h.crit,
+            "ko": h.ko,
+            "pre": h.pre,
+            "syn": h.synced,
+            "est": h.est,
+            "sec": h.sec,
+            "hpb": h.hpb,
+        }
         if h.ammo is not None:
             d["ammo"] = h.ammo
         if h.ms:
@@ -813,8 +962,16 @@ class Tracker:
             pts = list(m.hp_pts)
             if not pts or pts[-1][1] != hp or pts[-1][0] < m.last_t:
                 pts.append([m.last_t, hp])
-            mons[m.key] = {"name": m.name, "species": m.species, "large": m.large, "max_hp": m.max_hp,
-                           "first_t": m.first_t, "death_t": m.death_t, "rage": list(m.rage), "hp": pts}
+            mons[m.key] = {
+                "name": m.name,
+                "species": m.species,
+                "large": m.large,
+                "max_hp": m.max_hp,
+                "first_t": m.first_t,
+                "death_t": m.death_t,
+                "rage": list(m.rage),
+                "hp": pts,
+            }
             if m.status_out:
                 mons[m.key]["status"] = {k: dict(v) for k, v in m.status_out.items()}
             if m.parts_out:
@@ -825,13 +982,24 @@ class Tracker:
             mons[m.key].update({"limp_pct": lp, "capture_pct": cp, "capturable": cb})
         hun = {}
         for i, st in q.hunters.items():
-            hun[str(i)] = {"weapon": st.get("weapon"), "name": st.get("name"), "local": i == q.local,
-                           "felyne": st.get("vtable", addrs.HUNTER_VTABLE) != addrs.HUNTER_VTABLE,
-                           "hp_max": st["hpmax"] or None,
-                           "drawn_s": round(st["drawn_s"], 1) if st["drawn_seen"] else None}
-        out = {"v": 1, "hits": list(cache), "shots": list(q.shots), "monsters": mons, "hunters": hun,
-               "taken": list(q.taken), "faints": list(q.faints),
-               "end": round(max(0.0, (q.end_t if q.end_t is not None else q.last_t) - q.t0), 2)}
+            hun[str(i)] = {
+                "weapon": st.get("weapon"),
+                "name": st.get("name"),
+                "local": i == q.local,
+                "felyne": st.get("vtable", addrs.HUNTER_VTABLE) != addrs.HUNTER_VTABLE,
+                "hp_max": st["hpmax"] or None,
+                "drawn_s": round(st["drawn_s"], 1) if st["drawn_seen"] else None,
+            }
+        out = {
+            "v": 1,
+            "hits": list(cache),
+            "shots": list(q.shots),
+            "monsters": mons,
+            "hunters": hun,
+            "taken": list(q.taken),
+            "faints": list(q.faints),
+            "end": round(max(0.0, (q.end_t if q.end_t is not None else q.last_t) - q.t0), 2),
+        }
         if q.combat_start is not None:
             c0 = max(0.0, q.combat_start - q.t0)
             out["combat"] = [round(c0, 2), round(c0 + self._combat_s(q), 2)]
@@ -847,7 +1015,7 @@ class Tracker:
         return out
 
     def _owned(self, q):
-        for m in sorted(list(q.tracks.values()), key=lambda x: x.seq):
+        for m in sorted(q.tracks.values(), key=lambda x: x.seq):
             if m.large and not m.dead:
                 return bool(m.owned)
         return None
@@ -860,7 +1028,11 @@ class Tracker:
         runs = [h for h in self.history if h.get("outcome") == "clear" and h.get("target_species", [None])[:1] == [sp]]
         if not runs:
             return None
-        return {"best_time_s": min(r["duration_s"] for r in runs), "last_time_s": runs[0]["duration_s"], "runs": len(runs)}
+        return {
+            "best_time_s": min(r["duration_s"] for r in runs),
+            "last_time_s": runs[0]["duration_s"],
+            "runs": len(runs),
+        }
 
     def snapshot(self) -> dict:
         q = self._cur()
@@ -872,24 +1044,48 @@ class Tracker:
             status = "ended"
         else:
             status = "village"
-        snap = {"status": status, "quest": None, "monsters": [], "sources": [],
-                "totals": {"damage": 0, "dps": 0.0, "combat_s": 0.0, "est_damage": 0}, "hits": [], "compare": None, "log": None}
+        snap = {
+            "status": status,
+            "quest": None,
+            "monsters": [],
+            "sources": [],
+            "totals": {"damage": 0, "dps": 0.0, "combat_s": 0.0, "est_damage": 0},
+            "hits": [],
+            "compare": None,
+            "log": None,
+        }
         if q is None:
             return snap
         sources, total, combat = self._sources(q)
         live = sum(h.dmg for h in q.hits if not h.pre)
         names = self._names(q)
-        shown = [h for h in q.hits if not h.pre][-self.cfg.max_hits:]
-        snap.update({
-            "quest": {"id": q.id, "elapsed_s": round(max(0, q.timer_start - q.last_timer) / FPS, 1),
-                      "timer_left_s": round(q.last_timer / FPS, 1), "carts": q.carts,
-                      "outcome": q.outcome, "captured": q.captured, "players": q.max_players, "owned": self._owned(q),
-                      "partial": self._partial(q) if q.outcome else None},
-            "monsters": self._monsters(q), "sources": sources,
-            "totals": {"est_damage": sum(h.dmg for h in q.hits if h.est), "damage": total, "dps": round(live / max(combat, 1.0), 2) if combat > 0 else 0.0,
-                       "combat_s": round(combat, 1)},
-            "hits": [self._hit_dict(q, h, names) for h in shown],
-            "compare": self._compare(q), "log": self._log(q)})
+        shown = [h for h in q.hits if not h.pre][-self.cfg.max_hits :]
+        snap.update(
+            {
+                "quest": {
+                    "id": q.id,
+                    "elapsed_s": round(max(0, q.timer_start - q.last_timer) / FPS, 1),
+                    "timer_left_s": round(q.last_timer / FPS, 1),
+                    "carts": q.carts,
+                    "outcome": q.outcome,
+                    "captured": q.captured,
+                    "players": q.max_players,
+                    "owned": self._owned(q),
+                    "partial": self._partial(q) if q.outcome else None,
+                },
+                "monsters": self._monsters(q),
+                "sources": sources,
+                "totals": {
+                    "est_damage": sum(h.dmg for h in q.hits if h.est),
+                    "damage": total,
+                    "dps": round(live / max(combat, 1.0), 2) if combat > 0 else 0.0,
+                    "combat_s": round(combat, 1),
+                },
+                "hits": [self._hit_dict(q, h, names) for h in shown],
+                "compare": self._compare(q),
+                "log": self._log(q),
+            }
+        )
         return snap
 
     @staticmethod
@@ -901,25 +1097,49 @@ class Tracker:
     def build_record(self, q) -> dict:
         sources, total, combat = self._sources(q)
         names = self._names(q)
-        players = [{"label": s["label"], "name": s.get("name"), "local": bool(s["local"]),
-                    "damage": s["damage"], "pct": s["pct"], "dps": s["dps"],
-                    "hits": s["hits"], "max_hit": s["max_hit"], "weapon": s.get("weapon")}
-                   for s in sources if s["kind"] in ("player", "comrade")]
+        players = [
+            {
+                "label": s["label"],
+                "name": s.get("name"),
+                "local": bool(s["local"]),
+                "damage": s["damage"],
+                "pct": s["pct"],
+                "dps": s["dps"],
+                "hits": s["hits"],
+                "max_hit": s["max_hit"],
+                "weapon": s.get("weapon"),
+            }
+            for s in sources
+            if s["kind"] in ("player", "comrade")
+        ]
         tg = self._targets(q)
         return {
-            "id": q.id, "started": datetime.fromtimestamp(q.wall).isoformat(timespec="seconds"),
+            "id": q.id,
+            "started": datetime.fromtimestamp(q.wall).isoformat(timespec="seconds"),
             "duration_s": round(max(0, q.timer_start - q.last_timer) / FPS, 1),
-            "outcome": q.outcome, "captured": q.captured, "carts": q.carts,
-            "targets": [m.name for m in tg], "target_species": [m.species for m in tg],
-            "players": players, "total_damage": total,
+            "outcome": q.outcome,
+            "captured": q.captured,
+            "carts": q.carts,
+            "targets": [m.name for m in tg],
+            "target_species": [m.species for m in tg],
+            "players": players,
+            "total_damage": total,
             "combat_s": round(combat, 1),
             "search_s": round(max(0.0, q.combat_start - q.t0), 1) if q.combat_start is not None else None,
             "quest_state": q.qstate_last,
-            "reward_start": q.reward_start, "reward_end": q.reward,
-            "faints": q.faints, "carts_seed": q.carts_seed, "sources": sources, "monsters": self._monsters(q),
+            "reward_start": q.reward_start,
+            "reward_end": q.reward,
+            "faints": q.faints,
+            "carts_seed": q.carts_seed,
+            "sources": sources,
+            "monsters": self._monsters(q),
             "hits": [dict(self._hit_dict(q, h, names), pre=h.pre) for h in q.hits],
             "log": self._log(q),
-            "span": {"wall0": round(q.wall, 3), "wall1": round(q.wall + max(0.0, q.last_t - q.t0), 3),
-                     "timer0": q.timer_start, "timer1": q.last_timer},
+            "span": {
+                "wall0": round(q.wall, 3),
+                "wall1": round(q.wall + max(0.0, q.last_t - q.t0), 3),
+                "timer0": q.timer_start,
+                "timer1": q.last_timer,
+            },
             **({"partial": self._partial(q)} if self._partial(q) else {}),
         }

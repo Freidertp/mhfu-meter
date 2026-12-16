@@ -1,10 +1,12 @@
+from __future__ import annotations
+
 import struct
 
 from . import addrs
 from .engine import Poller
 from .mem import MemoryBase
-from .weapons import RAW_TO_KEY
 from .ramrec import RecordingMemory, RecordingWriter, default_meta
+from .weapons import RAW_TO_KEY
 
 RAM_SIZE = 0x2000000
 LOCAL_BLK = 0x09E00000
@@ -26,7 +28,6 @@ def _equip(idx):
 
 
 class SynthMemory(MemoryBase):
-
     def __init__(self):
         self.ram = bytearray(RAM_SIZE)
         self.fd = None
@@ -51,11 +52,11 @@ class SynthMemory(MemoryBase):
         off = (addr & 0x3FFFFFFF) - addrs.RAM_BASE
         if off < 0 or off + n > RAM_SIZE:
             return None
-        return bytes(self.ram[off:off + n])
+        return bytes(self.ram[off : off + n])
 
     def put(self, addr, data):
         off = (addr & 0x3FFFFFFF) - addrs.RAM_BASE
-        self.ram[off:off + len(data)] = data
+        self.ram[off : off + len(data)] = data
 
     def p(self, addr, fmt, *v):
         self.put(addr, struct.pack("<" + fmt, *v))
@@ -63,7 +64,9 @@ class SynthMemory(MemoryBase):
     def set_sample(self, s):
         if s.overlay:
             self.put(addrs.OVERLAY_ADDR, addrs.OVERLAY_MAGIC + bytes(0x3C))
-            self.put(addrs.OVERLAY_ADDR + addrs.OVERLAY_NAME_OFF, s.overlay.encode("ascii") + bytes(0x20 - len(s.overlay)))
+            self.put(
+                addrs.OVERLAY_ADDR + addrs.OVERLAY_NAME_OFF, s.overlay.encode("ascii") + bytes(0x20 - len(s.overlay))
+            )
         if s.overlay != addrs.OVERLAY_QUEST:
             return
         self.p(addrs.QUEST_TIMER, "I", s.timer)
@@ -78,9 +81,9 @@ class SynthMemory(MemoryBase):
 
     def _hunters(self, s, written):
         self.p(addrs.HUNTER_MGR_PTR, "I", MGR)
-        ptrs = [h.ptr for h in s.hunters][:addrs.HUNTER_LIST_LEN]
+        ptrs = [h.ptr for h in s.hunters][: addrs.HUNTER_LIST_LEN]
         self.put(MGR + addrs.HUNTER_LIST_OFF, struct.pack("<6I", *(ptrs + [0] * (6 - len(ptrs)))))
-        for h in s.hunters[:addrs.HUNTER_LIST_LEN]:
+        for h in s.hunters[: addrs.HUNTER_LIST_LEN]:
             p = h.ptr
             written.add(p)
             wpn = next((raw for raw, key in RAW_TO_KEY.items() if key == h.weapon), 0xFF)
@@ -109,7 +112,7 @@ class SynthMemory(MemoryBase):
                 self.p(h.hit_by + addrs.O_CLASS, "B", 1)
 
     def _monsters(self, s, written):
-        mons = s.monsters[:addrs.MONSTER_TABLE_LEN]
+        mons = s.monsters[: addrs.MONSTER_TABLE_LEN]
         ptrs = [m.ptr for m in mons]
         self.put(addrs.MONSTER_TABLE, struct.pack("<20I", *(ptrs + [0] * (20 - len(ptrs)))))
         S = addrs.SLOW_START
@@ -143,14 +146,17 @@ class SynthMemory(MemoryBase):
             blk[addrs.O_TARGET - S] = 255 if m.target is None else m.target
             ko = m.status.get("ko")
             struct.pack_into("<h", blk, addrs.O_KO_THR - S, ko[1] if ko else 0)
-            for i, part in enumerate(m.parts[:addrs.PART_N]):
+            for i, part in enumerate(m.parts[: addrs.PART_N]):
                 o = addrs.O_PART_BASE + addrs.PART_STRIDE * i - S
                 blk[o] = part[0]
                 struct.pack_into("<h", blk, o + 4, part[1])
                 blk[o + 6] = part[2]
             self.put(p + S, blk)
-            self.p(addrs.SPECIES_TABLE + m.species * addrs.SPECIES_STRIDE + addrs.SPECIES_LIMP_OFF, "f",
-                   2.0 if m.limp_r is None else m.limp_r)
+            self.p(
+                addrs.SPECIES_TABLE + m.species * addrs.SPECIES_STRIDE + addrs.SPECIES_LIMP_OFF,
+                "f",
+                2.0 if m.limp_r is None else m.limp_r,
+            )
             n = m.node
             if n is None:
                 self.p(p + addrs.O_NODE, "I", 0)

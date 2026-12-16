@@ -8,7 +8,7 @@ from tests.test_core import VT, hunters, mon, smp, src
 
 
 def party():
-    return hunters(1) + [HunterS(index=1, ptr=0x090B9580, vtable=VT + 0x100, hp=100, state=0, section=0)]
+    return [*hunters(1), HunterS(index=1, ptr=151754112, vtable=VT + 256, hp=100, state=0, section=0)]
 
 
 def run(felyne_hit=True):
@@ -28,7 +28,9 @@ class Felyne(unittest.TestCase):
         self.assertEqual((src(s, "h1")["label"], src(s, "h1")["kind"]), ("Felyne", "comrade"))
         self.assertEqual(s["hits"][0]["label"], "Felyne")
         self.assertEqual(A.labels_of(s)["h1"]["label"], "Felyne")
-        self.assertEqual(A.labels_of(tr.snapshot()["log"] and {"sources": [], "log": s["log"]})["h1"]["label"], "Felyne")
+        self.assertEqual(
+            A.labels_of(tr.snapshot()["log"] and {"sources": [], "log": s["log"]})["h1"]["label"], "Felyne"
+        )
 
     def test_old_record_label_is_mapped(self):
         lab = A.labels_of({"sources": [{"id": "h1", "kind": "comrade", "label": "Comrade"}]})
@@ -55,7 +57,14 @@ class Rage(unittest.TestCase):
         m2.flags, m2.rage = 0x20, 1269
         tr.feed(smp(2, [m2], hs=party()))
         self.assertEqual(tr.snapshot()["monsters"][0]["rage_s"], 43)
-        self.assertEqual(len(tr.snapshot()["log"]["monsters"][m.key if hasattr(m, "key") else next(iter(tr.snapshot()["log"]["monsters"]))]["rage"]), 1)
+        self.assertEqual(
+            len(
+                tr.snapshot()["log"]["monsters"][
+                    m.key if hasattr(m, "key") else next(iter(tr.snapshot()["log"]["monsters"]))
+                ]["rage"]
+            ),
+            1,
+        )
 
     def test_not_enraged_has_no_countdown(self):
         tr = Tracker(Config())

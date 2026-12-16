@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 import tomllib
 from dataclasses import dataclass, field
@@ -47,7 +49,7 @@ class LinkConfig:
         if not self.key:
             return "set [link] key (the same passphrase on both meters)"
         if self.peer and self.peer_addr() is None:
-            return "bad [link] peer %r (want host:port)" % self.peer
+            return f"bad [link] peer {self.peer!r} (want host:port)"
         return ""
 
 
@@ -57,7 +59,7 @@ class UpdateConfig:
     token: str = ""
 
     def __repr__(self):
-        return "UpdateConfig(enabled=%r, token=%s)" % (self.enabled, "set" if self.token else "unset")
+        return "UpdateConfig(enabled={!r}, token={})".format(self.enabled, "set" if self.token else "unset")
 
 
 @dataclass

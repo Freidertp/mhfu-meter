@@ -1,10 +1,10 @@
 import glob
 import importlib
-import time
 import json
 import os
 import shutil
 import tempfile
+import time
 import unittest
 
 from mhfu_meter import analysis, oracle
@@ -50,21 +50,23 @@ class E2EBase(unittest.TestCase):
             print("\n== %s: %d passed, %d skipped" % (label, len(res.passed), len(res.skipped)))
             print("   passed:", ", ".join(res.passed))
             for k, v in sorted(res.skipped.items()):
-                print("   skipped %s: %s" % (k, v))
+                print(f"   skipped {k}: {v}")
         if res.mismatches:
             lines = [str(m) for m in res.mismatches[:25]]
             more = len(res.mismatches) - len(lines)
-            self.fail("%s: %d mismatches\n  %s%s" % (label, len(res.mismatches), "\n  ".join(lines),
-                                                    "\n  ... %d more" % more if more > 0 else ""))
+            self.fail(
+                "%s: %d mismatches\n  %s%s"
+                % (label, len(res.mismatches), "\n  ".join(lines), "\n  ... %d more" % more if more > 0 else "")
+            )
 
     def verify(self, name, truth, record, ended, live, session, png_dir):
         results = {}
         res = oracle.compare(truth, record, ended)
-        self.assertClean(res, "%s: pipeline vs oracle" % name)
+        self.assertClean(res, f"{name}: pipeline vs oracle")
         results["pipeline"] = res
         if live:
             res = oracle.compare(live[1], None, live[0])
-            self.assertClean(res, "%s: live snapshot vs oracle" % name)
+            self.assertClean(res, f"{name}: live snapshot vs oracle")
             results["live"] = res
         for theme in THEMES:
             with P.use_theme(theme):
@@ -77,28 +79,34 @@ class E2EBase(unittest.TestCase):
         if suffix:
             png_dir = None
         if live:
-            views = P.render_views(lambda: P.make_state(live[0]),
-                                   os.path.join(png_dir, "live") if png_dir and (self.all_png or self.png_always) else None)
+            views = P.render_views(
+                lambda: P.make_state(live[0]),
+                os.path.join(png_dir, "live") if png_dir and (self.all_png or self.png_always) else None,
+            )
             res = UC.check_ui(views, live[1], live[0], "live")
-            self.assertClean(res, "%s: UI of the running quest" % name)
+            self.assertClean(res, f"{name}: UI of the running quest")
             results["ui-quest" + suffix] = res
             if live[1]["monsters"]:
                 best = max(10.0, round(live[1]["elapsed_s"], 1) - 37.3)
-                res = UC.check_record_chip(lambda h: P.render_views(lambda: P.make_state(live[0], history=h),
-                                                                    modes=["damage"], drills=False), live[1], best)
-                self.assertClean(res, "%s: Record chip" % name)
+                res = UC.check_record_chip(
+                    lambda h: P.render_views(lambda: P.make_state(live[0], history=h), modes=["damage"], drills=False),
+                    live[1],
+                    best,
+                )
+                self.assertClean(res, f"{name}: Record chip")
         if ended is not None:
-            views = P.render_views(lambda: P.make_state(ended, session=[record]),
-                                   os.path.join(png_dir, "ended") if png_dir else None)
+            views = P.render_views(
+                lambda: P.make_state(ended, session=[record]), os.path.join(png_dir, "ended") if png_dir else None
+            )
             res = UC.check_ui(views, truth, ended, "live")
-            self.assertClean(res, "%s: UI after the quest" % name)
+            self.assertClean(res, f"{name}: UI after the quest")
             results["ui-ended" + suffix] = res
             views = P.render_views(lambda: P.make_state(ended, numbers="short"), modes=["damage"], drills=False)
             res = UC.check_ui(views, truth, ended, "live", numbers="short")
-            self.assertClean(res, "%s: UI numbers 1.2k" % name)
+            self.assertClean(res, f"{name}: UI numbers 1.2k")
         views = P.render_views(lambda: P.make_state(saved=record), os.path.join(png_dir, "saved") if png_dir else None)
         res = UC.check_ui(views, truth, record, "saved")
-        self.assertClean(res, "%s: UI of the saved record" % name)
+        self.assertClean(res, f"{name}: UI of the saved record")
         results["ui-saved" + suffix] = res
 
 
@@ -112,12 +120,18 @@ class CapturesTier(E2EBase):
             with self.subTest(capture=name):
                 run = H.run_samples(H.capture_samples(path), name)
                 self.assertEqual(run.record["outcome"], run.truth["outcome"])
-                self.verify(name, run.truth, run.record, run.ended_snapshot, (run.live_snapshot, run.live_truth),
-                            [run.record], self.png("captures", name))
+                self.verify(
+                    name,
+                    run.truth,
+                    run.record,
+                    run.ended_snapshot,
+                    (run.live_snapshot, run.live_truth),
+                    [run.record],
+                    self.png("captures", name),
+                )
 
 
 class ScenarioTier(E2EBase):
-
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -126,13 +140,39 @@ class ScenarioTier(E2EBase):
 
     def test_scenario(self):
         r = self.sc
-        results = self.verify("scenario", r.truth, r.record, r.ended_snapshot, (r.live_snapshot, r.live_truth), [r.record],
-                              self.png("scenario"))
-        for cid in ("status.values", "status.procs", "status.events", "status.stun", "parts.state", "parts.break",
-                    "rage.intervals", "capture", "target", "hunter.name", "hunter.weapon", "carts.faints"):
+        results = self.verify(
+            "scenario",
+            r.truth,
+            r.record,
+            r.ended_snapshot,
+            (r.live_snapshot, r.live_truth),
+            [r.record],
+            self.png("scenario"),
+        )
+        for cid in (
+            "status.values",
+            "status.procs",
+            "status.events",
+            "status.stun",
+            "parts.state",
+            "parts.break",
+            "rage.intervals",
+            "capture",
+            "target",
+            "hunter.name",
+            "hunter.weapon",
+            "carts.faints",
+        ):
             self.assertIn(cid, results["pipeline"].passed)
-        for cid in ("ui.hp.bars", "ui.parts.broken", "ui.stun.procs", "ui.status.rows", "ui.hp.target", "ui.hp.capture",
-                    "ui.timeline.rage"):
+        for cid in (
+            "ui.hp.bars",
+            "ui.parts.broken",
+            "ui.stun.procs",
+            "ui.status.rows",
+            "ui.hp.target",
+            "ui.hp.capture",
+            "ui.timeline.rage",
+        ):
             self.assertIn("ui-live:" + cid, results["ui-ended"].passed)
 
     def test_raw_decoding_matches_samples(self):
@@ -156,7 +196,6 @@ class ScenarioTier(E2EBase):
 
 
 class MutationTier(E2EBase):
-
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -167,7 +206,7 @@ class MutationTier(E2EBase):
 
     def expect(self, rec, cid, snap=None):
         res = oracle.compare(self.sc.truth, rec, snap)
-        self.assertIn(cid, {m.id for m in res.mismatches}, "%s not flagged: %s" % (cid, res.report()[:500]))
+        self.assertIn(cid, {m.id for m in res.mismatches}, f"{cid} not flagged: {res.report()[:500]}")
 
     def test_record_mutations(self):
         r = self.rec()
@@ -180,10 +219,16 @@ class MutationTier(E2EBase):
         next(h for h in r["log"]["hits"] if h["src"] == "h0" and not h["pre"])["raw"] += 3
         self.expect(r, "dmg.hunter_raw")
         r = self.rec()
-        r["log"]["hits"] = [h for h in r["log"]["hits"] if h["src"] != "h1"][:-1] + [h for h in r["log"]["hits"] if h["src"] == "h1"][1:]
+        r["log"]["hits"] = [h for h in r["log"]["hits"] if h["src"] != "h1"][:-1] + [
+            h for h in r["log"]["hits"] if h["src"] == "h1"
+        ][1:]
         self.expect(r, "dmg.hits")
         r = self.rec()
-        gun = next(h for h in r["log"]["hits"] if h["src"] == "h1" and not h["pre"] and not h["syn"] and h.get("ammo") is not None)
+        gun = next(
+            h
+            for h in r["log"]["hits"]
+            if h["src"] == "h1" and not h["pre"] and not h["syn"] and h.get("ammo") is not None
+        )
         gun["ammo"] = 20
         self.expect(r, "ammo.hits")
         r = self.rec()
@@ -207,13 +252,23 @@ class MutationTier(E2EBase):
             r = self.rec()
             fn(r["log"])
             self.expect(r, cid)
+
         k = next(iter(self.sc.record["log"]["monsters"]))
         mut(lambda lg: lg["monsters"][k]["status"]["ko"].update(acc=3), "status.values")
         mut(lambda lg: lg["monsters"][k]["status"]["poison"].update(count=7), "status.procs")
-        mut(lambda lg: lg["monsters"][k].update(events=[e for e in lg["monsters"][k]["events"] if e[1] != "stun"]), "status.events")
+        mut(
+            lambda lg: lg["monsters"][k].update(events=[e for e in lg["monsters"][k]["events"] if e[1] != "stun"]),
+            "status.events",
+        )
         mut(lambda lg: lg["monsters"][k]["parts"][0].update(count=9), "parts.state")
-        mut(lambda lg: lg["monsters"][k].update(events=[e for e in lg["monsters"][k]["events"] if e[1] != "break"]), "parts.break")
-        mut(lambda lg: lg["monsters"][k]["rage"].__setitem__(0, [lg["monsters"][k]["rage"][0][0] + 5, 60.0]), "rage.intervals")
+        mut(
+            lambda lg: lg["monsters"][k].update(events=[e for e in lg["monsters"][k]["events"] if e[1] != "break"]),
+            "parts.break",
+        )
+        mut(
+            lambda lg: lg["monsters"][k]["rage"].__setitem__(0, [lg["monsters"][k]["rage"][0][0] + 5, 60.0]),
+            "rage.intervals",
+        )
         mut(lambda lg: lg["monsters"][k].update(capture_pct=99.0), "capture.log")
         mut(lambda lg: lg["hunters"]["1"].update(name="Nobody"), "hunter.name")
         mut(lambda lg: lg["hunters"]["0"].update(weapon="hh"), "hunter.weapon")
@@ -230,10 +285,17 @@ class MutationTier(E2EBase):
             st = (lambda: P.make_state(snap)) if kind == "live" else (lambda: P.make_state(saved=snap))
             views = P.render_views(st, modes=["damage", "parts", "carts", "ko", "status", "timeline", "taken"])
             res = UC.check_ui(views, self.sc.truth, snap, kind)
-            self.assertIn("ui-%s:%s" % (kind, cid) if False else cid, {m.id for m in res.mismatches},
-                          "%s not flagged; %s" % (cid, res.report()[:400]))
+            self.assertIn(
+                f"ui-{kind}:{cid}" if False else cid,
+                {m.id for m in res.mismatches},
+                f"{cid} not flagged; {res.report()[:400]}",
+            )
+
         s = _jr(self.sc.ended_snapshot)
-        self.assertEqual(UC.check_ui(P.render_views(lambda: P.make_state(s), modes=["damage"]), self.sc.truth, s, "live").mismatches, [])
+        self.assertEqual(
+            UC.check_ui(P.render_views(lambda: P.make_state(s), modes=["damage"]), self.sc.truth, s, "live").mismatches,
+            [],
+        )
         m = _jr(s)
         m["quest"]["carts"] = 2
         ui(m, "ui.chip.carts")
@@ -293,7 +355,9 @@ class MutationTier(E2EBase):
             x["damage"] = 123456789012
         views = P.render_views(lambda: P.make_state(s), modes=["damage"], drills=False, width=P.WIDTH)
         res = UC.check_ui(views, self.sc.truth, s, "live")
-        self.assertTrue(any(i.endswith("ui.clipped") for i in res.passed) or any(m.id == "ui.clipped" for m in res.mismatches))
+        self.assertTrue(
+            any(i.endswith("ui.clipped") for i in res.passed) or any(m.id == "ui.clipped" for m in res.mismatches)
+        )
 
 
 def _being_written(rec_dir, quiet_s=120):
@@ -322,6 +386,7 @@ def _recordings():
 def replay_with_oracle(rec_dir, every_s=10.0):
     from mhfu_meter import mem_replay
     from mhfu_meter.ramrec import SparseImage
+
     o = oracle.Oracle()
     shadow = SparseImage()
     state = {"last": None, "t": -1e9, "pairs": {}, "nq": 0, "was": False}
@@ -367,26 +432,36 @@ class RecordingTiers(E2EBase):
     def _run_tier(self, tier):
         recs = [d for t, d in _recordings() if t == tier]
         if not recs:
-            self.skipTest("no RAM recordings in recordings/%s; record one with python3 tools/record_ram.py"
-                          % ("synthetic" if tier == "synthetic" else ""))
+            self.skipTest(
+                "no RAM recordings in recordings/%s; record one with python3 tools/record_ram.py"
+                % ("synthetic" if tier == "synthetic" else "")
+            )
         try:
             importlib.import_module("mhfu_meter.mem_replay")
         except ImportError as e:
-            self.skipTest("mhfu_meter.mem_replay is not importable yet: %s" % e)
+            self.skipTest(f"mhfu_meter.mem_replay is not importable yet: {e}")
         for d in recs:
             name = os.path.basename(d)
             with self.subTest(recording=name):
                 res, truths, pairs = replay_with_oracle(d)
-                self.assertEqual(len(res.records), len(truths), "records %d vs oracle quests %d" % (len(res.records), len(truths)))
+                self.assertEqual(
+                    len(res.records), len(truths), "records %d vs oracle quests %d" % (len(res.records), len(truths))
+                )
                 self.assertTrue(truths, "no quest in the recording")
                 for i, (truth, rec) in enumerate(zip(truths, res.records)):
                     ended = None
                     fs = res.final_snapshot
-                    if i == len(truths) - 1 and fs.get("status") == "ended" and (fs.get("quest") or {}).get("id") == rec["id"]:
+                    if (
+                        i == len(truths) - 1
+                        and fs.get("status") == "ended"
+                        and (fs.get("quest") or {}).get("id") == rec["id"]
+                    ):
                         ended = _jr(fs)
                     srcs = {x["id"]: x for x in rec["sources"]}
                     if name == "20261212-091804":
-                        self.assertLessEqual(srcs.get("monster", {}).get("damage", 0), 6, "Felyne hits must not be Monster damage")
+                        self.assertLessEqual(
+                            srcs.get("monster", {}).get("damage", 0), 6, "Felyne hits must not be Monster damage"
+                        )
                         self.assertEqual(srcs["h1"]["kind"], "comrade")
                     if name == "20261212-093448":
                         self.assertNotIn("poison", srcs)
@@ -408,12 +483,19 @@ class RecordingTiers(E2EBase):
                             self.assertTrue(syn and all(140.9 <= h["t"] <= 317.5 for h in syn), "h%d synced hits" % i)
                             rows = analysis.attacks(rec["log"], "quest", "h%d" % i)
                             self.assertEqual(sum(r["hits"] for r in rows if r["key"] != "pre"), len(mine))
-                        self.assertEqual(sum(x["damage"] for x in rec["sources"]),
-                                         sum(m["hp_lost"] for m in truth["monsters"]))
+                        self.assertEqual(
+                            sum(x["damage"] for x in rec["sources"]), sum(m["hp_lost"] for m in truth["monsters"])
+                        )
                     if name == "20261212-093448":
                         self.assertTrue(rec.get("captured"))
-                    pd = os.path.join(d, "e2e", "quest%d" % i) if tier == "real" else self.png("recordings", name, "quest%d" % i)
-                    self.verify("%s#%d" % (name, i), truth, _jr(rec), ended, pairs.get(i), [_jr(r) for r in res.records], pd)
+                    pd = (
+                        os.path.join(d, "e2e", "quest%d" % i)
+                        if tier == "real"
+                        else self.png("recordings", name, "quest%d" % i)
+                    )
+                    self.verify(
+                        "%s#%d" % (name, i), truth, _jr(rec), ended, pairs.get(i), [_jr(r) for r in res.records], pd
+                    )
 
     def test_synthetic_raw_recordings(self):
         self._run_tier("synthetic")

@@ -1,5 +1,5 @@
-import tempfile
 import shutil
+import tempfile
 import unittest
 
 import cairo
@@ -7,11 +7,12 @@ import cairo
 from mhfu_meter import weapons
 from mhfu_meter.config import Config
 from mhfu_meter.demo import DemoEngine
-from mhfu_meter.model import Sample, HunterS
+from mhfu_meter.model import HunterS, Sample
 from mhfu_meter.store import Store
 from mhfu_meter.tracker import Tracker
-from mhfu_meter.ui import app as A, icons
-from tests.test_core import smp, mon, hunters, src
+from mhfu_meter.ui import app as A
+from mhfu_meter.ui import icons
+from tests.test_core import hunters, mon, smp, src
 
 
 def hs_with(weapons_by_idx):
@@ -42,11 +43,13 @@ class WeaponKeys(unittest.TestCase):
 class TrackerWeapons(unittest.TestCase):
     def seq(self):
         w = {0: "hammer", 1: "lbg"}
-        return [smp(1, [mon()], hs=hs_with(w)),
-                smp(2, [mon(acc=(100, 0, 0, 0), pend=[0, 100, 0, 0, 0, 0, 0, 0])], hs=hs_with(w)),
-                smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0))], hs=hs_with(w)),
-                smp(3, [mon(hp=905, acc=(100, 0, 0, 0))], hs=hs_with({0: None, 1: "lbg"})),
-                smp(4, [mon(hp=905, acc=(100, 0, 0, 0))], hs=hs_with({0: None, 1: "lbg"}), overlay="")]
+        return [
+            smp(1, [mon()], hs=hs_with(w)),
+            smp(2, [mon(acc=(100, 0, 0, 0), pend=[0, 100, 0, 0, 0, 0, 0, 0])], hs=hs_with(w)),
+            smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0))], hs=hs_with(w)),
+            smp(3, [mon(hp=905, acc=(100, 0, 0, 0))], hs=hs_with({0: None, 1: "lbg"})),
+            smp(4, [mon(hp=905, acc=(100, 0, 0, 0))], hs=hs_with({0: None, 1: "lbg"}), overlay=""),
+        ]
 
     def test_snapshot_and_record(self):
         tr = Tracker(Config())
@@ -105,14 +108,18 @@ class RenderTests(unittest.TestCase):
                         p.pop("weapon", None)
                     else:
                         p["weapon"] = weapon
-        return {"snap": snap, "view": view, "compact": compact, "history": hist,
-                "local_label": "You", "hdr_bottom": 28}
+        return {"snap": snap, "view": view, "compact": compact, "history": hist, "local_label": "You", "hdr_bottom": 28}
 
     def test_all_views_all_weapon_cases(self):
         for weapon in ("keep", None, "bogus"):
-            for status, view, compact in [("quest", "damage", False), ("quest", "hits", False),
-                                          ("ended", "damage", False), ("village", "history", False),
-                                          ("village", "damage", False), ("quest", "damage", True)]:
+            for status, view, compact in [
+                ("quest", "damage", False),
+                ("quest", "hits", False),
+                ("ended", "damage", False),
+                ("village", "history", False),
+                ("village", "damage", False),
+                ("quest", "damage", True),
+            ]:
                 with self.subTest(weapon=weapon, view=view, status=status, compact=compact):
                     self.assertGreater(pngless_render(self.state(status, view, compact, weapon)), 20)
 
@@ -129,7 +136,7 @@ class RenderTests(unittest.TestCase):
 
     def test_draw_weapon_never_raises(self):
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64)
-        for key in list(weapons.WEAPON_KEYS) + [None, "bogus", 5]:
+        for key in [*list(weapons.WEAPON_KEYS), None, "bogus", 5]:
             cr = cairo.Context(surf)
             icons.draw_weapon(cr, key, 2, 2, 32, (0.3, 0.6, 1.0))
             icons.draw_weapon(cr, key, 2, 2, 14, (0.3, 0.6, 1.0), 0.5)

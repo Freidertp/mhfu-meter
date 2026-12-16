@@ -1,12 +1,12 @@
+from __future__ import annotations
+
 import json
 import subprocess
 
 from .. import analysis as A
 from .. import kitchen
 from . import paint as paint_mod
-from . import tooltip
-from . import uistate
-from . import views
+from . import tooltip, uistate, views
 from .paint import K, Painter, fmt_int, fmt_time, fnum, hp_color, src_color
 from .uistate import MODE_IDS
 from .views import _my_player
@@ -51,8 +51,13 @@ def use_state_theme(state):
     th = paint_mod.use(state.get("theme"))
     if state.get("font"):
         f = state["font"]
-        paint_mod.use(th.variant(font=f + ", " + th.font, font_num=f + ", " + (th.font_num or th.font),
-                                 font_title=f + ", " + (th.font_title or th.font)))
+        paint_mod.use(
+            th.variant(
+                font=f + ", " + th.font,
+                font_num=f + ", " + (th.font_num or th.font),
+                font_title=f + ", " + (th.font_title or th.font),
+            )
+        )
 
 
 def render(cr, state, width, opacity, draw=True):
@@ -88,7 +93,9 @@ def render(cr, state, width, opacity, draw=True):
                 nw = p.measure(nums, 11, role="num") + 2
                 p.text(nums, width - K.pad, 0, th, 11, False, K.txt, align="r", role="num")
                 lab = str(me.get("label") or "You")
-                nmax = max(20, width - K.pad - nw - 8 - (K.pad + width * 0.36 + 44) - (K.icon_w + 2 if me.get("weapon") else 0))
+                nmax = max(
+                    20, width - K.pad - nw - 8 - (K.pad + width * 0.36 + 44) - (K.icon_w + 2 if me.get("weapon") else 0)
+                )
                 lw = min(nmax, p.measure(lab, 11, True) + 2)
                 lx = width - K.pad - nw - 6 - lw
                 p.text(lab, lx, 0, th, 11, True, K.txt, w=lw)
@@ -167,10 +174,18 @@ def _body(p, st, cx, y, view, drill, live):
         return views.view_hits(p, st, cx, y, live)
     if view == "history":
         return views.view_history(p, st, cx, y, live)
-    fn = {"parts": views.view_parts, "taken": views.view_taken, "carts": views.view_carts,
-          "ko": views.view_ko, "status": views.view_status, "activity": views.view_activity,
-          "areas": views.view_areas, "timeline": views.view_timeline, "compare": views.view_compare,
-          "food": views.view_food}.get(view)
+    fn = {
+        "parts": views.view_parts,
+        "taken": views.view_taken,
+        "carts": views.view_carts,
+        "ko": views.view_ko,
+        "status": views.view_status,
+        "activity": views.view_activity,
+        "areas": views.view_areas,
+        "timeline": views.view_timeline,
+        "compare": views.view_compare,
+        "food": views.view_food,
+    }.get(view)
     return fn(p, st, cx, y) if fn else y
 
 
@@ -179,8 +194,9 @@ def _idle_view(p, snap, state, cx, y):
     if not last:
         return y + p.message("Waiting for quest", y + 2, 30)
     p.text("Last quest", K.pad, y, 16, 10, False, K.dim)
-    o, ow = A.outcome_word({"outcome": last.get("outcome") or "ended", "captured": last.get("captured"),
-                           "partial": last.get("partial")})
+    o, ow = A.outcome_word(
+        {"outcome": last.get("outcome") or "ended", "captured": last.get("captured"), "partial": last.get("partial")}
+    )
     p.text(ow, p.W - K.pad, y, 16, 10, True, K.outcome_colors.get(o, K.dim), align="r")
     y += 18
     tg = ", ".join(str(t) for t in (last.get("targets") or [])) or "?"
@@ -192,10 +208,23 @@ def _idle_view(p, snap, state, cx, y):
     me = _my_player(pl, state)
     any_icon = any(x.get("weapon") for x in pl[:4])
     for i, x in enumerate(pl[:4]):
-        y += p.row(y, {"label": str(x.get("label", "?")), "local": x is me, "color": src_color(f"h{i}"),
-                       "weapon": x.get("weapon"), "frac": fnum(x.get("damage")) / top if top else 0,
-                       "cells": [cx.n(x.get("damage")), "%.1f%%" % fnum(x.get("pct")), "%.1f" % fnum(x.get("dps"))]},
-                   (54, 42, 38), any_icon=any_icon)
+        y += p.row(
+            y,
+            {
+                "label": str(x.get("label", "?")),
+                "local": x is me,
+                "color": src_color(f"h{i}"),
+                "weapon": x.get("weapon"),
+                "frac": fnum(x.get("damage")) / top if top else 0,
+                "cells": [
+                    cx.n(x.get("damage")),
+                    "{:.1f}%".format(fnum(x.get("pct"))),
+                    "{:.1f}".format(fnum(x.get("dps"))),
+                ],
+            },
+            (54, 42, 38),
+            any_icon=any_icon,
+        )
     return y
 
 

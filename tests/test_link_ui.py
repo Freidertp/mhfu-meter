@@ -9,8 +9,15 @@ from mhfu_meter.ui import uistate as U
 from tests.e2e import ui_probe as P
 from tests.test_poison_credit import Cfg
 
-ON = {"configured": True, "state": "on", "peer": "Partner", "merged": True, "label": "Link: Partner",
-      "error": None, "rtt_ms": 40}
+ON = {
+    "configured": True,
+    "state": "on",
+    "peer": "Partner",
+    "merged": True,
+    "label": "Link: Partner",
+    "error": None,
+    "rtt_ms": 40,
+}
 OFF = dict(ON, state="off", peer=None, merged=False, label="Link: off")
 
 

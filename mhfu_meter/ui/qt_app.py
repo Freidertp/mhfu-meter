@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import argparse
 import os
 import sys
@@ -18,15 +20,21 @@ def _prepare_platform(env=None):
 
 def _qt():
     from PySide6 import QtCore, QtGui, QtWidgets
+
     return QtCore, QtGui, QtWidgets
 
 
 REFRESH_MS = 200
 TOPMOST_EVERY_MS = 2000
 IS_WIN = sys.platform.startswith("win")
-STATUS_TIP = {"no_emulator": "PPSSPP not running", "no_game": "No game loaded",
-              "unsupported": "Unsupported game", "village": "Waiting for quest", "quest": "In quest",
-              "ended": "Quest ended"}
+STATUS_TIP = {
+    "no_emulator": "PPSSPP not running",
+    "no_game": "No game loaded",
+    "unsupported": "Unsupported game",
+    "village": "Waiting for quest",
+    "quest": "In quest",
+    "ended": "Quest ended",
+}
 
 
 def screen_for_rect(screens, rect):
@@ -47,6 +55,7 @@ def clipboard_runner(text_fn, image_fn):
             image_fn(data)
         else:
             text_fn(data.decode("utf-8") if isinstance(data, (bytes, bytearray)) else str(data))
+
     return run
 
 
@@ -61,15 +70,22 @@ def wheel_dy(angle_y):
 def make_classes():
     QtCore, QtGui, QtWidgets = _qt()
     import cairo
+
     from . import position as pos_mod
     from . import tooltip
-    from .frame import use_state_theme, game_monitor_name
+    from .frame import game_monitor_name, use_state_theme
     from .paint import Painter
+
     Qt = QtCore.Qt
 
     def to_qimage(surf, dpr):
-        img = QtGui.QImage(surf.get_data(), surf.get_width(), surf.get_height(), surf.get_stride(),
-                           QtGui.QImage.Format_ARGB32_Premultiplied)
+        img = QtGui.QImage(
+            surf.get_data(),
+            surf.get_width(),
+            surf.get_height(),
+            surf.get_stride(),
+            QtGui.QImage.Format_ARGB32_Premultiplied,
+        )
         img.setDevicePixelRatio(dpr)
         return img
 
@@ -80,7 +96,6 @@ def make_classes():
         return f
 
     class TipWindow(QtWidgets.QWidget):
-
         def __init__(self, scale):
             super().__init__(None, base_flags() | Qt.WindowTransparentForInput)
             self.setAttribute(Qt.WA_TranslucentBackground)
@@ -112,8 +127,9 @@ def make_classes():
             if self.tip is None:
                 return
             dpr = self.devicePixelRatioF()
-            surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, max(1, int(self.width() * dpr + 0.5)),
-                                      max(1, int(self.height() * dpr + 0.5)))
+            surf = cairo.ImageSurface(
+                cairo.FORMAT_ARGB32, max(1, int(self.width() * dpr + 0.5)), max(1, int(self.height() * dpr + 0.5))
+            )
             cr = cairo.Context(surf)
             cr.scale(self.scale * dpr, self.scale * dpr)
             use_state_theme(self.theme_state)
@@ -131,6 +147,7 @@ def make_classes():
                 flags |= Qt.WindowTransparentForInput
             super().__init__(None, flags)
             from .core import MeterCore
+
             self.setAttribute(Qt.WA_TranslucentBackground)
             self.setAttribute(Qt.WA_ShowWithoutActivating)
             self.setAttribute(Qt.WA_NoSystemBackground)
@@ -138,10 +155,17 @@ def make_classes():
             self.setWindowTitle("MHFU meter")
             self.engine, self.cfg, self.vis = engine, cfg, vis
             cb = QtGui.QGuiApplication.clipboard()
-            self.core = MeterCore(engine, cfg, view, compact, vis, runner=clipboard_runner(
-                cb.setText, lambda data: cb.setImage(QtGui.QImage.fromData(data, "PNG"))))
+            self.core = MeterCore(
+                engine,
+                cfg,
+                view,
+                compact,
+                vis,
+                runner=clipboard_runner(cb.setText, lambda data: cb.setImage(QtGui.QImage.fromData(data, "PNG"))),
+            )
             self.state = self.core.state
             from ..version import TAG
+
             self.version = TAG
             self.state["version"] = TAG
             self.updater = updater
@@ -176,12 +200,24 @@ def make_classes():
             if IS_WIN:
                 try:
                     from ..mem_win import ppsspp_window_rect
+
                     rect = ppsspp_window_rect()
                 except Exception:
                     rect = None
                 scr = app.screens()
-                i = screen_for_rect([(s.geometry().x(), s.geometry().y(), s.geometry().width(),
-                                      s.geometry().height(), s.devicePixelRatio()) for s in scr], rect)
+                i = screen_for_rect(
+                    [
+                        (
+                            s.geometry().x(),
+                            s.geometry().y(),
+                            s.geometry().width(),
+                            s.geometry().height(),
+                            s.devicePixelRatio(),
+                        )
+                        for s in scr
+                    ],
+                    rect,
+                )
                 return scr[i] if i is not None else None
             name = game_monitor_name()
             return next((s for s in app.screens() if name and s.name() == name), None)
@@ -300,7 +336,7 @@ def make_classes():
             if act is not None:
                 act.setVisible(bool(tag))
                 if tag:
-                    act.setText("Install update (%s)" % tag)
+                    act.setText(f"Install update ({tag})")
 
         def ask_update(self):
             if self.updater is None:
@@ -310,7 +346,7 @@ def make_classes():
                 return
             box = QtWidgets.QMessageBox()
             box.setWindowTitle("MHFU meter")
-            box.setText("Install update %s?" % tag)
+            box.setText(f"Install update {tag}?")
             box.setIcon(QtWidgets.QMessageBox.NoIcon)
             install = box.addButton("Install", QtWidgets.QMessageBox.AcceptRole)
             later = box.addButton("Later", QtWidgets.QMessageBox.RejectRole)
@@ -335,7 +371,7 @@ def make_classes():
                 return
             self._tray_t = now
             st = self._status()
-            tip = "MHFU meter %s: %s" % (self.version, STATUS_TIP.get(st, st))
+            tip = f"MHFU meter {self.version}: {STATUS_TIP.get(st, st)}"
             note = self.updater.note() if self.updater is not None else ""
             self.tray.setToolTip(tip + ("\n" + note if note else ""))
 
@@ -463,6 +499,7 @@ def _win_noactivate(w):
     if IS_WIN:
         try:
             from . import win_overlay
+
             win_overlay.no_activate(int(w.winId()))
         except Exception:
             pass
@@ -472,6 +509,7 @@ def _win_topmost(w):
     if IS_WIN and w.isVisible():
         try:
             from . import win_overlay
+
             win_overlay.topmost(int(w.winId()))
         except Exception:
             pass
@@ -511,8 +549,7 @@ def _make_tray(overlay):
     tray.setContextMenu(menu)
     tray._menu = menu
     tray._update_action = upd
-    tray.activated.connect(lambda reason: show.toggle()
-                           if reason == QtWidgets.QSystemTrayIcon.Trigger else None)
+    tray.activated.connect(lambda reason: show.toggle() if reason == QtWidgets.QSystemTrayIcon.Trigger else None)
     tray.setToolTip("MHFU meter " + overlay.version)
     tray.show()
     return tray
@@ -521,6 +558,7 @@ def _make_tray(overlay):
 def _single_instance():
     QtCore, _, _ = _qt()
     from .. import paths
+
     d = paths.state_dir()
     try:
         d.mkdir(parents=True, exist_ok=True)
@@ -533,12 +571,14 @@ def _single_instance():
 
 def _setup_icons(cfg):
     from .icons import set_sprites
+
     try:
         style = getattr(cfg, "icon_style", "tint")
         if style == "vector":
             set_sprites({}, style)
             return
         from .. import isoicons
+
         if isoicons.ensure_cache():
             set_sprites(isoicons.load_sprites(), style)
     except Exception as e:
@@ -550,6 +590,7 @@ def _make_updater(update_cfg):
         return None
     try:
         from ..update import controller
+
         if not controller.enabled(update_cfg):
             return None
         up = controller.Updater(update_cfg)
@@ -560,16 +601,19 @@ def _make_updater(update_cfg):
         return None
 
 
-def run_overlay(engine, *, view=None, compact=False, seconds=None, cfg=None, vis=None, tray=None,
-                single=False, update_cfg=None):
+def run_overlay(
+    engine, *, view=None, compact=False, seconds=None, cfg=None, vis=None, tray=None, single=False, update_cfg=None
+):
     _prepare_platform()
     QtCore, QtGui, QtWidgets = _qt()
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([sys.argv[0] if sys.argv else "mhfu-meter"])
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("mhfu-meter")
     from . import fonts
+
     fonts.register()
     from . import settings as settings_mod
+
     cfg = cfg or settings_mod.load()
     lock = _single_instance() if single else True
     if lock is None:
@@ -593,6 +637,7 @@ def run_overlay(engine, *, view=None, compact=False, seconds=None, cfg=None, vis
 def main(argv=None):
     from . import settings as settings_mod
     from .uistate import MODE_IDS
+
     ap = argparse.ArgumentParser(prog="python3 -m mhfu_meter.ui.qt_app")
     ap.add_argument("--demo", action="store_true", required=True)
     ap.add_argument("--view", choices=MODE_IDS, default=None)
@@ -610,6 +655,7 @@ def main(argv=None):
     if args.text:
         os.environ["MHFU_TEXT"] = args.text
     from ..demo import DemoEngine
+
     cfg = settings_mod.load(theme=args.theme)
     if args.anchor:
         cfg.anchor = args.anchor
@@ -619,8 +665,7 @@ def main(argv=None):
     eng.force_status(args.status)
     eng.start()
     try:
-        return run_overlay(eng, view=args.view, compact=args.compact, seconds=args.seconds, cfg=cfg,
-                           tray=args.tray)
+        return run_overlay(eng, view=args.view, compact=args.compact, seconds=args.seconds, cfg=cfg, tray=args.tray)
     finally:
         eng.stop()
 

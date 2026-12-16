@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 import struct
 import sys
@@ -64,7 +66,6 @@ def _ram_offset(pid, target):
 
 
 class MemoryBase:
-
     def u32(self, addr):
         b = self.read(addr, 4)
         return struct.unpack("<I", b)[0] if b else None
@@ -145,5 +146,6 @@ LinuxShmMemory = PSPMemory
 def make_memory(platform=None):
     if (platform or sys.platform).startswith("win"):
         from .mem_win import WindowsMemory
+
         return WindowsMemory()
     return PSPMemory()

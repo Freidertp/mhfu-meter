@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hashlib
 import hmac
 import json
@@ -85,7 +87,7 @@ def _recv_exact(sock, n):
     while len(buf) < n:
         try:
             chunk = sock.recv(n - len(buf))
-        except socket.timeout:
+        except TimeoutError:
             raise
         if not chunk:
             raise LinkError("connection closed")
@@ -102,7 +104,6 @@ def recv_msg(sock, limit=MAX_MSG):
 
 
 class MsgReader:
-
     def __init__(self, sock, wait_s=1.0):
         self.sock = sock
         self.wait_s = wait_s
@@ -115,15 +116,15 @@ class MsgReader:
                 if n > limit:
                     raise LinkError("message too large (%d bytes)" % n)
                 if len(self.buf) >= 5 + n:
-                    body = bytes(self.buf[5:5 + n])
-                    del self.buf[:5 + n]
+                    body = bytes(self.buf[5 : 5 + n])
+                    del self.buf[: 5 + n]
                     return t, body
             try:
                 r, _, _ = select.select([self.sock], [], [], self.wait_s)
                 if not r:
                     return None
                 chunk = self.sock.recv(1 << 16)
-            except socket.timeout:
+            except TimeoutError:
                 return None
             if not chunk:
                 raise LinkError("connection closed")
@@ -131,9 +132,16 @@ class MsgReader:
 
 
 def make_hello(name, nonce, ver=None):
-    d = {"magic": "MHFU-LINK", "proto": PROTO, "min_proto": MIN_PROTO, "game": addrs.GAME_ID.decode(),
-         "name": (name or "")[:32], "nonce": nonce.hex(), "app": APP,
-         "ver": str(APP_VERSION if ver is None else ver)[:32]}
+    d = {
+        "magic": "MHFU-LINK",
+        "proto": PROTO,
+        "min_proto": MIN_PROTO,
+        "game": addrs.GAME_ID.decode(),
+        "name": (name or "")[:32],
+        "nonce": nonce.hex(),
+        "app": APP,
+        "ver": str(APP_VERSION if ver is None else ver)[:32],
+    }
     return json.dumps(d, sort_keys=True).encode()
 
 
@@ -151,11 +159,13 @@ def parse_hello(body):
     if not isinstance(min_proto, int) or isinstance(min_proto, bool) or not 1 <= min_proto <= proto:
         raise LinkError("not a meter (bad hello)")
     if not proto_compatible(proto, min_proto):
-        raise LinkVersionError("version mismatch: the other meter speaks link protocol %d, this one %d; "
-                        "update both meters to the same release" % (proto, PROTO))
+        raise LinkVersionError(
+            "version mismatch: the other meter speaks link protocol %d, this one %d; "
+            "update both meters to the same release" % (proto, PROTO)
+        )
     game = d.get("game")
     if game != addrs.GAME_ID.decode():
-        raise LinkError("the other meter is for game %r, this one for %s" % (game, addrs.GAME_ID.decode()))
+        raise LinkError(f"the other meter is for game {game!r}, this one for {addrs.GAME_ID.decode()}")
     name = d.get("name")
     nonce = d.get("nonce")
     if not isinstance(name, str) or not isinstance(nonce, str) or len(nonce) != 32:
@@ -228,7 +238,6 @@ def _bye(sock, reason):
 
 
 class _Feed:
-
     def __init__(self):
         self.q = deque()
 
@@ -242,7 +251,6 @@ class _Feed:
 
 
 class PeerMemory(ReplayMemory):
-
     def __init__(self):
         self.feed = _Feed()
         super().__init__(frames=self.feed, meta={"source": "link"})
@@ -271,13 +279,12 @@ def frame_ok(fr):
             addr = ev[1] & 0x3FFFFFFF
             val = ev[3] if k == "read" else ev[2]
             n = ev[2] if k == "read" else len(val)
-            if not (0 < n <= MAX_EVENT_N and RAM_LO <= addr and addr + n <= RAM_HI):
+            if not (0 < n <= MAX_EVENT_N and addr >= RAM_LO and addr + n <= RAM_HI):
                 return False
     return True
 
 
 class PeerPipeline:
-
     def __init__(self):
         self.mem = PeerMemory()
         self.poller = Poller(mem=self.mem, clock=self.mem.clock, wall_clock=self.mem.wall_clock)
@@ -408,9 +415,9 @@ class Conn:
                 if out:
                     self._send(bytes(out))
         except (OSError, LinkError) as e:
-            self.close("send failed: %s" % (e,))
+            self.close(f"send failed: {e}")
         except Exception as e:
-            self.close("sender error: %r" % (e,))
+            self.close(f"sender error: {e!r}")
 
     def _reader(self):
         dz = zlib.decompressobj(-15)
@@ -465,19 +472,18 @@ class Conn:
                 elif t == T_BYE:
                     raise LinkError("closed by the other meter: " + body.decode("utf-8", "replace")[:200])
         except StreamError as e:
-            self.close("corrupt data from the other meter (%s)" % e, tell=True)
+            self.close(f"corrupt data from the other meter ({e})", tell=True)
         except zlib.error as e:
-            self.close("corrupt data from the other meter (%s)" % e, tell=True)
+            self.close(f"corrupt data from the other meter ({e})", tell=True)
         except LinkError as e:
             self.close(str(e))
         except OSError as e:
-            self.close("connection lost: %s" % (e,))
+            self.close(f"connection lost: {e}")
         except Exception as e:
-            self.close("receiver error: %r" % (e,), tell=True)
+            self.close(f"receiver error: {e!r}", tell=True)
 
 
 class LinkSink:
-
     def __init__(self, link):
         self.link = link
         self.rec = None
@@ -492,7 +498,6 @@ class LinkSink:
 
 
 class Link:
-
     def __init__(self, lc, name_fn=None, log=_log, clock=time.monotonic):
         self.lc = lc
         self.key = key_bytes(lc.key)
@@ -556,15 +561,24 @@ class Link:
     def status(self):
         c = self._conn
         up = c is not None and not c.closed.is_set()
-        st = {"state": "on" if up else ("waiting" if not self._stop.is_set() and self._threads else "off"),
-              "peer": (c.peer_name if up else self.peer_name) or None,
-              "addr": ("%s:%d" % c.addr[:2]) if up and c.addr else None,
-              "error": self.error or None,
-              "listening": self.listening, "update_needed": bool(self.update_needed)}
+        st = {
+            "state": "on" if up else ("waiting" if not self._stop.is_set() and self._threads else "off"),
+            "peer": (c.peer_name if up else self.peer_name) or None,
+            "addr": ("%s:%d" % c.addr[:2]) if up and c.addr else None,
+            "error": self.error or None,
+            "listening": self.listening,
+            "update_needed": bool(self.update_needed),
+        }
         if up:
-            st.update(rx=c.rx, tx=c.tx, frames_in=c.frames_in, frames_out=c.frames_out, dropped=c.dropped,
-                      rtt_ms=round(c.rtt * 1000) if c.rtt is not None else None,
-                      up_s=round(time.monotonic() - c.t_up, 1))
+            st.update(
+                rx=c.rx,
+                tx=c.tx,
+                frames_in=c.frames_in,
+                frames_out=c.frames_out,
+                dropped=c.dropped,
+                rtt_ms=round(c.rtt * 1000) if c.rtt is not None else None,
+                up_s=round(time.monotonic() - c.t_up, 1),
+            )
         return st
 
     def drain(self):
@@ -631,7 +645,7 @@ class Link:
                 self._conn = None
                 self.gen += 1
                 self.error = reason
-                self.log("disconnected from %s: %s" % (conn.peer_name or "the other meter", reason))
+                self.log("disconnected from {}: {}".format(conn.peer_name or "the other meter", reason))
 
     def _activate(self, sock, role, peer, addr):
         conn = Conn(self, sock, role, peer, addr)
@@ -651,8 +665,10 @@ class Link:
         if rec is not None:
             rec._next_dump = 0.0
         self._sent_name = self._name()
-        self.log("connected to %s (%s:%d, %s)" % (peer["name"] or "the other meter", addr[0], addr[1],
-                                                  "they dialed" if role == b"A" else "we dialed"))
+        self.log(
+            "connected to %s (%s:%d, %s)"
+            % (peer["name"] or "the other meter", addr[0], addr[1], "they dialed" if role == b"A" else "we dialed")
+        )
         conn.start()
         return conn
 
@@ -660,7 +676,7 @@ class Link:
         try:
             peer = handshake(sock, self.key, role, self._name())
         except (LinkError, OSError) as e:
-            msg = str(e) if isinstance(e, LinkError) else "handshake failed: %s" % (e,)
+            msg = str(e) if isinstance(e, LinkError) else f"handshake failed: {e}"
             if isinstance(e, LinkVersionError):
                 self.update_needed = True
                 if msg != self._mismatch_logged:
@@ -686,8 +702,11 @@ class Link:
         backoff = 0
         while not self._stop.is_set():
             try:
-                srv = socket.create_server((self.lc.bind, self.lc.port), reuse_port=False,
-                                           family=socket.AF_INET6 if ":" in self.lc.bind else socket.AF_INET)
+                srv = socket.create_server(
+                    (self.lc.bind, self.lc.port),
+                    reuse_port=False,
+                    family=socket.AF_INET6 if ":" in self.lc.bind else socket.AF_INET,
+                )
             except OSError as e:
                 self.error = "cannot listen on port %d: %s" % (self.lc.port, e)
                 self.log(self.error)
@@ -703,17 +722,16 @@ class Link:
                 while not self._stop.is_set():
                     try:
                         sock, addr = srv.accept()
-                    except socket.timeout:
+                    except TimeoutError:
                         continue
                     if not self._hs_slots.acquire(blocking=False):
                         sock.close()
                         continue
                     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                    threading.Thread(target=self._accepted, args=(sock, addr),
-                                     name="mhfu-link-hs", daemon=True).start()
+                    threading.Thread(target=self._accepted, args=(sock, addr), name="mhfu-link-hs", daemon=True).start()
             except OSError as e:
                 if not self._stop.is_set():
-                    self.log("listener error: %s" % (e,))
+                    self.log(f"listener error: {e}")
             finally:
                 self.listening = False
                 try:
@@ -753,6 +771,7 @@ class Link:
 
 def wrap_poller(link, mem, dump_every_s=1.0, time_fn=time.monotonic, wall_fn=time.time):
     from .ramrec import RecordingMemory
+
     rec = RecordingMemory(mem, link.sink, dump_every_s=dump_every_s, time_fn=time_fn, wall_fn=wall_fn)
     link.sink.rec = rec
     return Poller(mem=rec, clock=rec.clock, wall_clock=rec.wall_clock)
@@ -761,6 +780,7 @@ def wrap_poller(link, mem, dump_every_s=1.0, time_fn=time.monotonic, wall_fn=tim
 def make_engine(cfg, mem=None, log=_log):
     from .engine import Engine
     from .mem import make_memory
+
     lc = cfg.link
     if not (lc.listen or lc.peer):
         return Engine(cfg)

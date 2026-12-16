@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hashlib
 import json
 import os
@@ -37,7 +39,6 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class UrllibHttp:
-
     def __init__(self, timeout=TIMEOUT_S):
         self.timeout = timeout
         self.opener = urllib.request.build_opener(_NoRedirect())
@@ -51,7 +52,7 @@ class UrllibHttp:
             e.close()
             return e.code, hdrs, b""
         except (urllib.error.URLError, OSError, ValueError) as e:
-            raise UpdateError("offline (%s)" % type(e).__name__) from None
+            raise UpdateError(f"offline ({type(e).__name__})") from None
         with resp:
             hdrs = {k.lower(): v for k, v in resp.headers.items()}
             n, chunks = 0, []
@@ -59,7 +60,7 @@ class UrllibHttp:
                 try:
                     b = resp.read(1 << 16)
                 except OSError as e:
-                    raise UpdateError("download interrupted (%s)" % type(e).__name__) from None
+                    raise UpdateError(f"download interrupted ({type(e).__name__})") from None
                 if not b:
                     break
                 n += len(b)
@@ -79,7 +80,7 @@ class GitHubClient:
         self.repo = repo
 
     def __repr__(self):
-        return "GitHubClient(%s)" % self.repo
+        return f"GitHubClient({self.repo})"
 
     def _headers(self, accept, auth=True):
         h = {"Accept": accept, "User-Agent": UA, "X-GitHub-Api-Version": "2022-11-28"}
@@ -135,19 +136,25 @@ class GitHubClient:
         n = [0]
         try:
             with open(part, "wb") as f:
+
                 def sink(b):
                     f.write(b)
                     h.update(b)
                     n[0] += len(b)
-                self._get("/releases/assets/%d" % rel.zip_id, accept="application/octet-stream", sink=sink,
-                          limit=min(MAX_ZIP, rel.zip_size))
+
+                self._get(
+                    "/releases/assets/%d" % rel.zip_id,
+                    accept="application/octet-stream",
+                    sink=sink,
+                    limit=min(MAX_ZIP, rel.zip_size),
+                )
             if n[0] != rel.zip_size:
                 raise UpdateError("size mismatch (%d of %d bytes)" % (n[0], rel.zip_size))
             if h.hexdigest() != expect_sha:
                 raise UpdateError("checksum mismatch")
             os.replace(part, dest)
         except OSError as e:
-            raise UpdateError("cannot save the download (%s)" % type(e).__name__) from None
+            raise UpdateError(f"cannot save the download ({type(e).__name__})") from None
         finally:
             try:
                 os.unlink(part)
@@ -168,7 +175,7 @@ def parse_release(d):
     by_name = {a.get("name"): a for a in assets if isinstance(a, dict)}
     z, s = by_name.get(ASSET), by_name.get(SUM_ASSET)
     if z is None or s is None:
-        raise UpdateError("release %s has no %s and checksum" % (tag, ASSET))
+        raise UpdateError(f"release {tag} has no {ASSET} and checksum")
     zid, size, sid = z.get("id"), z.get("size"), s.get("id")
     for v in (zid, size, sid):
         if not isinstance(v, int) or isinstance(v, bool) or v <= 0:

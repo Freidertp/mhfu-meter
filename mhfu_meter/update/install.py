@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 import shutil
@@ -52,7 +54,9 @@ def load_state(d):
     if not isinstance(s, dict):
         s = {}
     bad = s.get("bad")
-    s["bad"] = sorted({b for b in bad if isinstance(b, int) and not isinstance(b, bool)}) if isinstance(bad, list) else []
+    s["bad"] = (
+        sorted({b for b in bad if isinstance(b, int) and not isinstance(b, bool)}) if isinstance(bad, list) else []
+    )
     for k in ("boot", "installed"):
         if not isinstance(s.get(k), dict):
             s[k] = {}
@@ -69,7 +73,7 @@ def save_state(d, s):
         _retry(lambda: os.replace(tmp, p))
         return True
     except OSError as e:
-        _log("cannot save state: %s" % e)
+        _log(f"cannot save state: {e}")
         return False
 
 
@@ -122,7 +126,7 @@ ITEMS = (EXE, "_internal")
 def build_items(folder):
     folder = Path(folder)
     if not (folder / EXE).is_file():
-        raise InstallError("%s has no %s" % (folder, EXE))
+        raise InstallError(f"{folder} has no {EXE}")
     return [n for n in ITEMS if (folder / n).exists()]
 
 
@@ -147,9 +151,15 @@ def safe_extract(zip_path, dest):
             for i in infos:
                 name = i.filename.replace("\\", "/")
                 parts = [p for p in name.split("/") if p]
-                if (not parts or name.startswith("/") or ":" in parts[0] or ".." in parts or parts[0] != TOP
-                        or stat.S_ISLNK(i.external_attr >> 16)):
-                    raise InstallError("unexpected file in the update: %r" % i.filename[:80])
+                if (
+                    not parts
+                    or name.startswith("/")
+                    or ":" in parts[0]
+                    or ".." in parts
+                    or parts[0] != TOP
+                    or stat.S_ISLNK(i.external_attr >> 16)
+                ):
+                    raise InstallError(f"unexpected file in the update: {i.filename[:80]!r}")
                 total += i.file_size
                 if total > MAX_UNZIPPED:
                     raise InstallError("update too large")
@@ -163,7 +173,7 @@ def safe_extract(zip_path, dest):
                 with z.open(i) as src, open(target, "wb") as out:
                     shutil.copyfileobj(src, out, 1 << 20)
     except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, EOFError) as e:
-        raise InstallError("bad update archive (%s)" % type(e).__name__) from None
+        raise InstallError(f"bad update archive ({type(e).__name__})") from None
     build = dest / TOP
     build_items(build)
     if not (build / "_internal").is_dir():
@@ -222,7 +232,7 @@ def swap_in(install, src):
                 pass
         rmtree(new_tmp)
         rmtree(old_tmp)
-        raise InstallError("swap failed: %s" % e) from None
+        raise InstallError(f"swap failed: {e}") from None
     rmtree(new_tmp)
     rmtree(old_tmp)
 
@@ -232,6 +242,7 @@ def pid_alive(pid):
         return False
     if sys.platform.startswith("win"):
         import ctypes
+
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         h = k32.OpenProcess(0x1000, False, pid)
         if not h:
@@ -264,8 +275,9 @@ def spawn(exe, args=(), cwd=None):
     if sys.platform.startswith("win"):
         kw["creationflags"] = 0x00000008 | 0x00000200
     else:
-        kw.update(start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                  stderr=subprocess.DEVNULL)
+        kw.update(
+            start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
     return subprocess.Popen([str(exe)] + [str(a) for a in args], **kw).pid
 
 
@@ -276,8 +288,12 @@ def boot_start(d, build, pid, alive=pid_alive):
     if b.get("build") == build and not b.get("healthy") and not alive(b.get("pid")):
         fails = int(b.get("fails") or 0) + 1
     inst = s["installed"]
-    if fails >= ATTEMPTS and inst.get("build") == build and inst.get("prev_dir") and \
-            (Path(inst["prev_dir"]) / EXE).is_file():
+    if (
+        fails >= ATTEMPTS
+        and inst.get("build") == build
+        and inst.get("prev_dir")
+        and (Path(inst["prev_dir"]) / EXE).is_file()
+    ):
         return "rollback"
     s["boot"] = {"build": build, "pid": pid, "healthy": False, "fails": fails, "t": time.time()}
     save_state(d, s)
@@ -310,8 +326,19 @@ def launch_apply(d, plan, helper_exe, spawn_fn=spawn):
     return spawn_fn(helper_exe, ["--apply-update", str(p)], cwd=Path(helper_exe).parent)
 
 
-def apply(plan, d, *, spawn_fn=spawn, alive=pid_alive, healthy=None, sleep=time.sleep, clock=time.monotonic,
-          wait_old_s=WAIT_OLD_S, watch_s=WATCH_S, kill_fn=None):
+def apply(
+    plan,
+    d,
+    *,
+    spawn_fn=spawn,
+    alive=pid_alive,
+    healthy=None,
+    sleep=time.sleep,
+    clock=time.monotonic,
+    wait_old_s=WAIT_OLD_S,
+    watch_s=WATCH_S,
+    kill_fn=None,
+):
     healthy = healthy or (lambda pid: is_healthy(d, pid))
     install = Path(plan["install"])
     if plan.get("wait_pid") and not wait_exit(plan["wait_pid"], wait_old_s, alive, sleep, clock):
@@ -324,12 +351,16 @@ def apply(plan, d, *, spawn_fn=spawn, alive=pid_alive, healthy=None, sleep=time.
         try:
             swap_in(install, plan["new_dir"])
         except (InstallError, OSError) as e:
-            _log("install of v%s failed: %s" % (new_build, e))
+            _log(f"install of v{new_build} failed: {e}")
             spawn_fn(exe, args)
             return "failed"
         s = load_state(d)
-        s["installed"] = {"build": new_build, "prev_build": plan.get("prev_build"), "prev_dir": plan.get("prev_dir"),
-                          "t": time.time()}
+        s["installed"] = {
+            "build": new_build,
+            "prev_build": plan.get("prev_build"),
+            "prev_dir": plan.get("prev_dir"),
+            "t": time.time(),
+        }
         save_state(d, s)
         _log("installed v%d" % new_build)
         for _ in range(ATTEMPTS):
@@ -347,13 +378,13 @@ def apply(plan, d, *, spawn_fn=spawn, alive=pid_alive, healthy=None, sleep=time.
     try:
         swap_in(install, prev)
     except (InstallError, OSError, TypeError) as e:
-        _log("rollback failed: %s" % e)
+        _log(f"rollback failed: {e}")
         return "failed"
     s = load_state(d)
     s["installed"] = {"build": plan.get("prev_build"), "t": time.time(), "rolled_back_from": bad}
     s["boot"] = {}
     save_state(d, s)
-    _log("rolled back to v%s" % plan.get("prev_build"))
+    _log("rolled back to v{}".format(plan.get("prev_build")))
     spawn_fn(exe, args)
     return "rolled_back"
 
@@ -385,7 +416,7 @@ def helper_main(plan_path, d=None):
         with open(plan_path, encoding="utf-8") as f:
             plan = json.load(f)
     except (OSError, ValueError) as e:
-        _log("bad plan: %s" % e)
+        _log(f"bad plan: {e}")
         return 2
     if not isinstance(plan, dict) or not plan.get("install"):
         _log("bad plan")
@@ -401,5 +432,12 @@ def helper_main(plan_path, d=None):
 def rollback_plan(d, install, args=()):
     s = load_state(d)
     inst = s["installed"]
-    return {"wait_pid": os.getpid(), "install": str(install), "new_build": None, "bad_build": inst.get("build"),
-            "prev_dir": inst.get("prev_dir"), "prev_build": inst.get("prev_build"), "args": list(args)}
+    return {
+        "wait_pid": os.getpid(),
+        "install": str(install),
+        "new_build": None,
+        "bad_build": inst.get("build"),
+        "prev_dir": inst.get("prev_dir"),
+        "prev_build": inst.get("prev_build"),
+        "args": list(args),
+    }

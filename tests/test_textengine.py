@@ -23,7 +23,7 @@ except Exception:
 
 
 def plain_theme(**kw):
-    base = dict(text_shadow=0.0, text_halo=0.0, text_condense=1.0, font_scale=1.0)
+    base = {"text_shadow": 0.0, "text_halo": 0.0, "text_condense": 1.0, "font_scale": 1.0}
     base.update(kw)
     return themes.get("skada").variant(**base)
 
@@ -33,7 +33,7 @@ def alpha_bbox(surf):
     w, h, stride, data = surf.get_width(), surf.get_height(), surf.get_stride(), bytes(surf.get_data())
     xs, ys = [], []
     for y in range(h):
-        row = data[y * stride:y * stride + w * 4]
+        row = data[y * stride : y * stride + w * 4]
         a = row[3::4]
         for x, v in enumerate(a):
             if v:
@@ -135,8 +135,11 @@ class Pixels(QtEngineCase):
         surf.flush()
         data = bytes(surf.get_data())
         stride = surf.get_stride()
-        best = max((data[y * stride + x * 4 + 2], data[y * stride + x * 4 + 1], data[y * stride + x * 4 + 3])
-                   for y in range(60) for x in range(200))
+        best = max(
+            (data[y * stride + x * 4 + 2], data[y * stride + x * 4 + 1], data[y * stride + x * 4 + 3])
+            for y in range(60)
+            for x in range(200)
+        )
         self.assertGreater(best[0], 200)
         self.assertEqual(best[1], 0)
 
@@ -195,6 +198,7 @@ class Pixels(QtEngineCase):
 
     def test_non_image_surface_does_not_raise(self):
         import io
+
         surf = cairo.SVGSurface(io.BytesIO(), 100, 40)
         cr = cairo.Context(surf)
         Painter(cr, 100, 1.0, True).text("Hello", 5, 5, 20)
@@ -221,10 +225,12 @@ class PanelHeightParity(QtEngineCase):
 
                 class Cfg:
                     numbers, rank_numbers, theme = "full", False, name
+
                 heights = {}
                 for backend in ("qt", "pango"):
                     textengine.use(backend)
                     from mhfu_meter.ui import uistate
+
                     st = uistate.new_state(snap, Cfg(), {})
                     heights[backend] = frame.render(probe, st, th.layout_width, 0.85, draw=False)
                 with self.subTest(theme=name, status=status):
@@ -239,6 +245,7 @@ class PanelHeightParity(QtEngineCase):
 
             class Cfg:
                 numbers, rank_numbers, theme = "full", False, name
+
             st = uistate.new_state(snap, Cfg(), {})
             w = themes.get(name).layout_width
             h = frame.render(cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)), st, w, 0.85, draw=False)

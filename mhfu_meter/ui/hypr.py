@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 import socket
@@ -9,14 +11,43 @@ from pathlib import Path
 
 GAME_CLASS = "PPSSPPSDL"
 
-RELEVANT_EVENTS = frozenset((
-    "openwindow", "closewindow", "movewindow", "movewindowv2", "workspace", "workspacev2",
-    "focusedmon", "focusedmonv2", "fullscreen", "changefloatingmode", "windowtitle", "windowtitlev2",
-    "activespecial", "activespecialv2", "moveworkspace", "moveworkspacev2", "createworkspace",
-    "createworkspacev2", "destroyworkspace", "destroyworkspacev2", "monitoradded", "monitoraddedv2",
-    "monitorremoved", "monitorremovedv2", "configreloaded", "minimized", "activewindowv2",
-    "togglegroup", "moveintogroup", "moveoutofgroup", "swapwindow", "pin", "layoutchanged",
-))
+RELEVANT_EVENTS = frozenset(
+    (
+        "openwindow",
+        "closewindow",
+        "movewindow",
+        "movewindowv2",
+        "workspace",
+        "workspacev2",
+        "focusedmon",
+        "focusedmonv2",
+        "fullscreen",
+        "changefloatingmode",
+        "windowtitle",
+        "windowtitlev2",
+        "activespecial",
+        "activespecialv2",
+        "moveworkspace",
+        "moveworkspacev2",
+        "createworkspace",
+        "createworkspacev2",
+        "destroyworkspace",
+        "destroyworkspacev2",
+        "monitoradded",
+        "monitoraddedv2",
+        "monitorremoved",
+        "monitorremovedv2",
+        "configreloaded",
+        "minimized",
+        "activewindowv2",
+        "togglegroup",
+        "moveintogroup",
+        "moveoutofgroup",
+        "swapwindow",
+        "pin",
+        "layoutchanged",
+    )
+)
 DEBOUNCE_S = 0.04
 FAST_REFRESH_S = 0.5
 SLOW_REFRESH_S = 3.0
@@ -43,7 +74,7 @@ class GameState:
 def _int(v, default=0):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
         return default
-    return int(round(v))
+    return round(v)
 
 
 def _pair(v):
@@ -99,13 +130,20 @@ def game_state(clients, monitors, cls=GAME_CLASS):
     at, size = _pair(c.get("at")), _pair(c.get("size"))
     if at is None or size is None or size[0] <= 0 or size[1] <= 0:
         return None
-    mon = next((m for m in monitors if isinstance(m, dict) and m.get("id") == c.get("monitor")), None) \
-        if isinstance(monitors, list) else None
+    mon = (
+        next((m for m in monitors if isinstance(m, dict) and m.get("id") == c.get("monitor")), None)
+        if isinstance(monitors, list)
+        else None
+    )
     rect = monitor_logical_rect(mon) if mon else None
     if rect is None:
         return None
-    visible = (c.get("mapped") is not False and not c.get("hidden")
-               and not mon.get("disabled") and window_on_visible_workspace(c, mon))
+    visible = (
+        c.get("mapped") is not False
+        and not c.get("hidden")
+        and not mon.get("disabled")
+        and window_on_visible_workspace(c, mon)
+    )
     return GameState(bool(visible), at[0], at[1], size[0], size[1], str(mon.get("name") or ""), *rect)
 
 
@@ -182,7 +220,6 @@ def query_state(sdir=None):
 
 
 class Watcher(threading.Thread):
-
     def __init__(self, callback, sdir=None):
         super().__init__(name="hypr-watch", daemon=True)
         self.callback = callback
@@ -258,7 +295,7 @@ class Watcher(threading.Thread):
                 buf = lines.pop()
                 if debounce_at is None and any(is_relevant(ln) for ln in lines):
                     debounce_at = time.monotonic() + DEBOUNCE_S
-            except socket.timeout:
+            except TimeoutError:
                 pass
             now = time.monotonic()
             if (debounce_at is not None and now >= debounce_at) or now >= next_periodic:
@@ -269,7 +306,9 @@ class Watcher(threading.Thread):
 
 def to_window_state(game):
     from .anchor import WindowState
+
     if game is None:
         return None
-    return WindowState(game.visible, game.x, game.y, game.w, game.h,
-                       game.mon_x, game.mon_y, game.mon_w, game.mon_h, game.monitor)
+    return WindowState(
+        game.visible, game.x, game.y, game.w, game.h, game.mon_x, game.mon_y, game.mon_w, game.mon_h, game.monitor
+    )

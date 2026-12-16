@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import tomllib
 from dataclasses import dataclass
 
@@ -81,6 +83,7 @@ def load(path=CONFIG_PATH, theme=None) -> UiSettings:
 
 def apply_theme(s, width_set):
     from . import themes
+
     t = themes.get(s.theme)
     s.theme = t.name
     if not width_set:

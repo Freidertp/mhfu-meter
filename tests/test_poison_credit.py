@@ -3,13 +3,13 @@ import unittest
 import cairo
 
 from mhfu_meter import analysis as A
+from mhfu_meter.config import Config
 from mhfu_meter.demo import DemoEngine
+from mhfu_meter.tracker import Tracker
 from mhfu_meter.ui import app as UA
 from mhfu_meter.ui import tooltip
 from mhfu_meter.ui import uistate as U
 from tests.e2e import ui_probe as P
-from mhfu_meter.config import Config
-from mhfu_meter.tracker import Tracker
 from tests.test_core import smp, src
 from tests.test_phase2 import PEND, ST, nd, pm
 
@@ -92,28 +92,58 @@ class PoisonCredit(unittest.TestCase):
 
 
 def hit(t, src_, dmg, **kw):
-    d = {"t": t, "src": src_, "m": "m", "part": 0, "raw": dmg, "dmg": dmg, "mot": 20, "dt": 1, "crit": 0, "ko": 0,
-         "pre": False, "syn": False, "est": False, "sec": 0, "hpb": 500}
+    d = {
+        "t": t,
+        "src": src_,
+        "m": "m",
+        "part": 0,
+        "raw": dmg,
+        "dmg": dmg,
+        "mot": 20,
+        "dt": 1,
+        "crit": 0,
+        "ko": 0,
+        "pre": False,
+        "syn": False,
+        "est": False,
+        "sec": 0,
+        "hpb": 500,
+    }
     d.update(kw)
     return d
 
 
 def log_of(hits, felyne=False):
-    return {"v": 1, "hits": hits, "monsters": {"m": {"name": "Rathian", "large": True, "max_hp": 1000, "species": 1}},
-            "hunters": {"0": {"weapon": "hbg", "name": "Hunter", "local": True, "felyne": False},
-                        "1": {"weapon": None, "name": "Palico", "local": False, "felyne": True}},
-            "taken": [], "faints": [], "shots": []}
+    return {
+        "v": 1,
+        "hits": hits,
+        "monsters": {"m": {"name": "Rathian", "large": True, "max_hp": 1000, "species": 1}},
+        "hunters": {
+            "0": {"weapon": "hbg", "name": "Hunter", "local": True, "felyne": False},
+            "1": {"weapon": None, "name": "Palico", "local": False, "felyne": True},
+        },
+        "taken": [],
+        "faints": [],
+        "shots": [],
+    }
 
 
-LABELS = {"h0": {"label": "Hunter", "local": True, "kind": "player", "weapon": "hbg"},
-          "h1": {"label": "Palico", "local": False, "kind": "comrade", "weapon": None}}
+LABELS = {
+    "h0": {"label": "Hunter", "local": True, "kind": "player", "weapon": "hbg"},
+    "h1": {"label": "Palico", "local": False, "kind": "comrade", "weapon": None},
+}
 
 
 class PoisonRows(unittest.TestCase):
     def setUp(self):
-        self.log = log_of([hit(1, "h0", 47, ammo=22, st={"poison": 30}), hit(2, "h0", 20, ammo=22),
-                           hit(5, "h0", 10, syn=True, dot=1, raw=0, mot=0, dt=0, ammo=None),
-                           hit(8, "h0", 10, syn=True, dot=1, raw=0, mot=0, dt=0, est=True)])
+        self.log = log_of(
+            [
+                hit(1, "h0", 47, ammo=22, st={"poison": 30}),
+                hit(2, "h0", 20, ammo=22),
+                hit(5, "h0", 10, syn=True, dot=1, raw=0, mot=0, dt=0, ammo=None),
+                hit(8, "h0", 10, syn=True, dot=1, raw=0, mot=0, dt=0, est=True),
+            ]
+        )
 
     def test_damage_row_includes_dot_without_counting_hits(self):
         t = A.damage_table(self.log, "quest", LABELS)
@@ -128,8 +158,10 @@ class PoisonRows(unittest.TestCase):
         by = {r["name"]: r for r in rows}
         self.assertEqual(set(by), {"Poison S Lv1", "Poison"})
         self.assertEqual((by["Poison S Lv1"]["damage"], by["Poison S Lv1"]["hits"]), (67, 2))
-        self.assertEqual((by["Poison"]["damage"], by["Poison"]["hits"], by["Poison"]["dot"], by["Poison"]["est"]),
-                         (20, 0, True, True))
+        self.assertEqual(
+            (by["Poison"]["damage"], by["Poison"]["hits"], by["Poison"]["dot"], by["Poison"]["est"]),
+            (20, 0, True, True),
+        )
         self.assertAlmostEqual(sum(r["pct"] for r in rows), 100.0, delta=0.2)
 
     def test_melee_weapon_gets_the_same_poison_row(self):
@@ -141,11 +173,19 @@ class PoisonRows(unittest.TestCase):
 
 class FelyneRows(unittest.TestCase):
     def test_felyne_attacks_grouped_by_power(self):
-        log = log_of([hit(1, "h1", 6, mot=10, dt=1), hit(2, "h1", 7, mot=10, dt=1), hit(3, "h1", 12, mot=12, dt=2, syn=True, raw=0),
-                      hit(4, "h1", 13, mot=12, dt=2, syn=True, raw=0)])
+        log = log_of(
+            [
+                hit(1, "h1", 6, mot=10, dt=1),
+                hit(2, "h1", 7, mot=10, dt=1),
+                hit(3, "h1", 12, mot=12, dt=2, syn=True, raw=0),
+                hit(4, "h1", 13, mot=12, dt=2, syn=True, raw=0),
+            ]
+        )
         rows = A.attacks(log, "quest", "h1")
-        self.assertEqual([(r["name"], r["damage"], r["hits"]) for r in rows],
-                         [("Attack (power 12)", 25, 2), ("Attack (power 10)", 13, 2)])
+        self.assertEqual(
+            [(r["name"], r["damage"], r["hits"]) for r in rows],
+            [("Attack (power 12)", 25, 2), ("Attack (power 10)", 13, 2)],
+        )
         self.assertTrue(all(not r["known"] for r in rows))
 
     def test_old_felyne_synced_hit_without_power(self):
@@ -169,10 +209,38 @@ def painted(log, drill=None, hover=None, **opts):
     snap = UA.sanitize(e.snapshot())
     snap["log"] = log
     snap["quest"]["carts"] = 2
-    snap["sources"] = [{"id": "h0", "kind": "player", "label": "Hunter", "local": True, "weapon": "hbg", "name": "Hunter",
-                        "damage": 1, "pct": 100.0, "dps": 1.0, "hits": 1, "max_hit": 1, "avg_hit": 1.0, "est_damage": 0},
-                       {"id": "h1", "kind": "comrade", "label": "Palico", "local": False, "weapon": None, "name": None,
-                        "damage": 1, "pct": 0.0, "dps": 0.0, "hits": 1, "max_hit": 1, "avg_hit": 1.0, "est_damage": 0}]
+    snap["sources"] = [
+        {
+            "id": "h0",
+            "kind": "player",
+            "label": "Hunter",
+            "local": True,
+            "weapon": "hbg",
+            "name": "Hunter",
+            "damage": 1,
+            "pct": 100.0,
+            "dps": 1.0,
+            "hits": 1,
+            "max_hit": 1,
+            "avg_hit": 1.0,
+            "est_damage": 0,
+        },
+        {
+            "id": "h1",
+            "kind": "comrade",
+            "label": "Palico",
+            "local": False,
+            "weapon": None,
+            "name": None,
+            "damage": 1,
+            "pct": 0.0,
+            "dps": 0.0,
+            "hits": 1,
+            "max_hit": 1,
+            "avg_hit": 1.0,
+            "est_damage": 0,
+        },
+    ]
     st = U.new_state(snap, Cfg(**opts), {})
     st["view"], st["drill"] = "damage", drill
     cr = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1))
@@ -186,12 +254,18 @@ def painted(log, drill=None, hover=None, **opts):
     return [i.text for i in cap.items if i.kind == "text"], st
 
 
-GUN = log_of([hit(1, "h0", 47, ammo=22, st={"poison": 30}), hit(2, "h0", 20, ammo=24, st={"s4": 25}),
-              hit(5, "h0", 10, syn=True, dot=1, raw=0, mot=0, dt=0), hit(8, "h0", 10, syn=True, dot=1, raw=0, mot=0, dt=0),
-              hit(9, "h1", 6, mot=10, dt=1)])
+GUN = log_of(
+    [
+        hit(1, "h0", 47, ammo=22, st={"poison": 30}),
+        hit(2, "h0", 20, ammo=24, st={"s4": 25}),
+        hit(5, "h0", 10, syn=True, dot=1, raw=0, mot=0, dt=0),
+        hit(8, "h0", 10, syn=True, dot=1, raw=0, mot=0, dt=0),
+        hit(9, "h1", 6, mot=10, dt=1),
+    ]
+)
 
 
-FULL = dict(drill_cols="full", status_inline=True, show_total=True)
+FULL = {"drill_cols": "full", "status_inline": True, "show_total": True}
 
 
 def tip_of(st, act):
@@ -291,6 +365,7 @@ class Views(unittest.TestCase):
     def test_defaults(self):
         self.assertEqual(U.new_state({"status": "village"}, None, {})["numbers"], "full")
         from mhfu_meter.ui import settings
+
         d = settings.UiSettings()
         self.assertEqual((d.numbers, d.drill_cols, d.status_inline, d.show_total), ("full", "short", False, False))
         st = U.new_state({"status": "village"}, None, {})

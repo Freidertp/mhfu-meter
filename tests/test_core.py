@@ -6,8 +6,8 @@ import unittest
 
 from mhfu_meter import addrs
 from mhfu_meter.config import Config, load_config
-from mhfu_meter.model import Sample, HunterS, MonsterS, NodeS
 from mhfu_meter.mem import same_file
+from mhfu_meter.model import HunterS, MonsterS, NodeS, Sample
 from mhfu_meter.store import Store
 from mhfu_meter.tracker import Tracker
 from tests.capture_adapter import samples
@@ -20,20 +20,53 @@ PTR = 0x090C7AE0
 
 def hunters(n=2, hp=100, state=0, sections=None):
     sections = sections or [0] * n
-    return [HunterS(index=i, ptr=0x090B3580 + i * 0x6000, vtable=VT, hp=hp, state=state, section=sections[i])
-            for i in range(n)]
+    return [
+        HunterS(index=i, ptr=0x090B3580 + i * 0x6000, vtable=VT, hp=hp, state=state, section=sections[i])
+        for i in range(n)
+    ]
 
 
-def mon(owned=1, section=0, hp=1000, acc=(0, 0, 0, 0), pend=None, species=8, max_hp=1000, ptr=PTR, flag=None, node=None, status=0):
+def mon(
+    owned=1,
+    section=0,
+    hp=1000,
+    acc=(0, 0, 0, 0),
+    pend=None,
+    species=8,
+    max_hp=1000,
+    ptr=PTR,
+    flag=None,
+    node=None,
+    status=0,
+):
     pend = pend or [0] * 8
-    return MonsterS(ptr=ptr, species=species, hp=hp, max_hp=max_hp, defmult=0.95, pending=pend,
-                    hit_flag=(2 if any(pend) else 0) if flag is None else flag, acc=list(acc),
-                    node=node, status_flags=status, section=section, owned=owned)
+    return MonsterS(
+        ptr=ptr,
+        species=species,
+        hp=hp,
+        max_hp=max_hp,
+        defmult=0.95,
+        pending=pend,
+        hit_flag=(2 if any(pend) else 0) if flag is None else flag,
+        acc=list(acc),
+        node=node,
+        status_flags=status,
+        section=section,
+        owned=owned,
+    )
 
 
 def smp(t, mons, timer=90000, hs=None, overlay="game_task.ovl", **kw):
-    return Sample(t=t, overlay=overlay, timer=timer, reward=2700, hunters=hunters() if hs is None else hs,
-                  monsters=mons, wall=1_800_000_000 + t, **kw)
+    return Sample(
+        t=t,
+        overlay=overlay,
+        timer=timer,
+        reward=2700,
+        hunters=hunters() if hs is None else hs,
+        monsters=mons,
+        wall=1_800_000_000 + t,
+        **kw,
+    )
 
 
 def src(snap, sid):
@@ -69,24 +102,30 @@ class Attribution(unittest.TestCase):
         return tr
 
     def test_basic_hit_and_hp_match(self):
-        tr = self.run_tracker([
-            smp(1, [mon()]),
-            smp(2, [mon(acc=(100, 0, 0, 0), pend=[0, 100, 0, 0, 0, 0, 0, 0])]),
-            smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0))])])
+        tr = self.run_tracker(
+            [
+                smp(1, [mon()]),
+                smp(2, [mon(acc=(100, 0, 0, 0), pend=[0, 100, 0, 0, 0, 0, 0, 0])]),
+                smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0))]),
+            ]
+        )
         s = tr.snapshot()
         self.assertEqual(src(s, "h0")["damage"], 95)
         self.assertEqual(s["totals"]["damage"], 95)
         self.assertEqual(s["hits"][0]["part"], 1)
 
     def test_slot_reuse_by_other_species(self):
-        tr = self.run_tracker([
-            smp(1, [mon()]),
-            smp(2, [mon(acc=(100, 0, 0, 0), pend=[100, 0, 0, 0, 0, 0, 0, 0])]),
-            smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0))]),
-            smp(3, [mon(hp=50, max_hp=50, species=13, acc=(500, 0, 0, 0))]),
-            smp(4, [mon(hp=2000, max_hp=2000, species=11)]),
-            smp(5, [mon(hp=2000, max_hp=2000, species=11, acc=(40, 0, 0, 0), pend=[40, 0, 0, 0, 0, 0, 0, 0])]),
-            smp(5.03, [mon(hp=1962, max_hp=2000, species=11, acc=(40, 0, 0, 0))])])
+        tr = self.run_tracker(
+            [
+                smp(1, [mon()]),
+                smp(2, [mon(acc=(100, 0, 0, 0), pend=[100, 0, 0, 0, 0, 0, 0, 0])]),
+                smp(2.03, [mon(hp=905, acc=(100, 0, 0, 0))]),
+                smp(3, [mon(hp=50, max_hp=50, species=13, acc=(500, 0, 0, 0))]),
+                smp(4, [mon(hp=2000, max_hp=2000, species=11)]),
+                smp(5, [mon(hp=2000, max_hp=2000, species=11, acc=(40, 0, 0, 0), pend=[40, 0, 0, 0, 0, 0, 0, 0])]),
+                smp(5.03, [mon(hp=1962, max_hp=2000, species=11, acc=(40, 0, 0, 0))]),
+            ]
+        )
         s = tr.snapshot()
         names = [m["name"] for m in s["monsters"]]
         self.assertEqual(names, ["Cephadrome", "Rathalos"])
@@ -95,36 +134,40 @@ class Attribution(unittest.TestCase):
 
     def test_acc_wrap_and_reset(self):
         hit = lambda acc: mon(hp=1000, acc=acc, pend=[10, 0, 0, 0, 0, 0, 0, 0])
-        tr = self.run_tracker([
-            smp(1, [mon(acc=(0xFFF0, 0, 0, 0))]),
-            smp(2, [hit((0x0005, 0, 0, 0))]),
-        ])
+        tr = self.run_tracker(
+            [
+                smp(1, [mon(acc=(0xFFF0, 0, 0, 0))]),
+                smp(2, [hit((0x0005, 0, 0, 0))]),
+            ]
+        )
         s = tr.snapshot()
         self.assertEqual(src(s, "h0")["hits"], 1)
         self.assertEqual(src(s, "h0")["damage"], 4)
 
     def test_acc_normal_increment_near_wrap(self):
-        tr = self.run_tracker([
-            smp(1, [mon(acc=(0x7FF0, 0, 0, 0))]),
-            smp(2, [mon(acc=(0x7FFA, 0, 0, 0), pend=[10, 0, 0, 0, 0, 0, 0, 0])])])
+        tr = self.run_tracker(
+            [smp(1, [mon(acc=(0x7FF0, 0, 0, 0))]), smp(2, [mon(acc=(0x7FFA, 0, 0, 0), pend=[10, 0, 0, 0, 0, 0, 0, 0])])]
+        )
         s = tr.snapshot()
         self.assertEqual(src(s, "h0")["hits"], 1)
 
     def test_overkill_cap(self):
-        tr = self.run_tracker([
-            smp(1, [mon(hp=40, max_hp=1000)]),
-            smp(2, [mon(hp=40, max_hp=1000, acc=(500, 0, 0, 0), pend=[500, 0, 0, 0, 0, 0, 0, 0])]),
-            smp(2.03, [mon(hp=0, max_hp=1000, acc=(500, 0, 0, 0))])])
+        tr = self.run_tracker(
+            [
+                smp(1, [mon(hp=40, max_hp=1000)]),
+                smp(2, [mon(hp=40, max_hp=1000, acc=(500, 0, 0, 0), pend=[500, 0, 0, 0, 0, 0, 0, 0])]),
+                smp(2.03, [mon(hp=0, max_hp=1000, acc=(500, 0, 0, 0))]),
+            ]
+        )
         s = tr.snapshot()
         self.assertEqual(src(s, "h0")["damage"], 40)
         self.assertEqual(s["totals"]["damage"], 40)
         self.assertTrue(s["monsters"][0]["dead"])
 
     def test_poison_only_loss(self):
-        tr = self.run_tracker([
-            smp(1, [mon(status=4)]),
-            smp(2, [mon(hp=996, status=4)]),
-            smp(3, [mon(hp=990, status=4)])])
+        tr = self.run_tracker(
+            [smp(1, [mon(status=4)]), smp(2, [mon(hp=996, status=4)]), smp(3, [mon(hp=990, status=4)])]
+        )
         s = tr.snapshot()
         self.assertEqual(src(s, "poison")["damage"], 10)
         self.assertIsNone(src(s, "other"))
@@ -136,16 +179,17 @@ class Attribution(unittest.TestCase):
 
     def test_monster_hit(self):
         node = NodeS(owner_ptr=0x090D4840, owner_class=1, owner_hunter_index=2, motion=0, dtype=1, crit_bits=0, ko=0)
-        tr = self.run_tracker([
-            smp(1, [mon()]),
-            smp(2, [mon(pend=[5, 0, 0, 0, 0, 0, 0, 0], node=node)]),
-            smp(2.03, [mon(hp=995)])])
+        tr = self.run_tracker(
+            [smp(1, [mon()]), smp(2, [mon(pend=[5, 0, 0, 0, 0, 0, 0, 0], node=node)]), smp(2.03, [mon(hp=995)])]
+        )
         self.assertEqual(src(tr.snapshot(), "monster")["damage"], 5)
 
     def test_small_monsters_ignored_unless_configured(self):
-        seq = [smp(1, [mon(species=13, max_hp=50, hp=50)]),
-               smp(2, [mon(species=13, max_hp=50, hp=50, acc=(30, 0, 0, 0), pend=[30, 0, 0, 0, 0, 0, 0, 0])]),
-               smp(2.03, [mon(species=13, max_hp=50, hp=22, acc=(30, 0, 0, 0))])]
+        seq = [
+            smp(1, [mon(species=13, max_hp=50, hp=50)]),
+            smp(2, [mon(species=13, max_hp=50, hp=50, acc=(30, 0, 0, 0), pend=[30, 0, 0, 0, 0, 0, 0, 0])]),
+            smp(2.03, [mon(species=13, max_hp=50, hp=22, acc=(30, 0, 0, 0))]),
+        ]
         self.assertEqual(self.run_tracker(seq).snapshot()["sources"], [])
         cfg = Config(include_small=True)
         s = self.run_tracker(seq, cfg).snapshot()
@@ -178,10 +222,10 @@ class Attribution(unittest.TestCase):
 
 class ComradeCarts(unittest.TestCase):
     def test_felyne_faint_is_not_a_cart(self):
-        hs = hunters(1) + [HunterS(index=1, ptr=0x090B9580, vtable=VT + 0x100, hp=100, state=0, section=0)]
+        hs = [*hunters(1), HunterS(index=1, ptr=151754112, vtable=VT + 256, hp=100, state=0, section=0)]
         tr = Tracker(Config())
         tr.feed(smp(1, [mon()], hs=hs))
-        hs2 = hunters(1) + [HunterS(index=1, ptr=0x090B9580, vtable=VT + 0x100, hp=0, state=3, section=0)]
+        hs2 = [*hunters(1), HunterS(index=1, ptr=151754112, vtable=VT + 256, hp=0, state=3, section=0)]
         tr.feed(smp(2, [mon()], hs=hs2))
         self.assertEqual(tr.snapshot()["quest"]["carts"], 0)
         hs3 = hunters(1, hp=0, state=3) + hs2[1:]
@@ -241,6 +285,7 @@ class RemoteAndRaces(unittest.TestCase):
     @unittest.skipUnless(HAVE_CAP, "local capture data not present")
     def test_recorded_full_quest_fail(self):
         from mhfu_meter.__main__ import replay_file
+
         snap = replay_file(os.path.join(os.path.dirname(CAP), "live-blangonga-2p-fail.jsonl"), Config())
         self.assertEqual(snap["status"], "ended")
         self.assertEqual((snap["quest"]["outcome"], snap["quest"]["carts"]), ("fail", 3))
@@ -252,8 +297,9 @@ class RemoteAndRaces(unittest.TestCase):
         self.assertEqual(snap["totals"]["est_damage"], 0)
 
     def node(self, hidx, ptr, motion=52):
-        return NodeS(owner_ptr=1, owner_class=0, owner_hunter_index=hidx, motion=motion, dtype=1,
-                     crit_bits=0, ko=0, ptr=ptr)
+        return NodeS(
+            owner_ptr=1, owner_class=0, owner_hunter_index=hidx, motion=motion, dtype=1, crit_bits=0, ko=0, ptr=ptr
+        )
 
     def remote_run(self, nodes, x, exact_first=None, n_players=2):
         tr = Tracker(Config())
@@ -267,8 +313,8 @@ class RemoteAndRaces(unittest.TestCase):
                 acc[hi] += raw
                 t += 1
                 tr.feed(smp(t, [mon(acc=acc, pend=[raw, 0, 0, 0, 0, 0, 0, 0], node=self.node(hi, 7, mot))], hs=hs))
-                hp -= int(raw * .95)
-                t += .03
+                hp -= int(raw * 0.95)
+                t += 0.03
                 tr.feed(smp(t, [mon(acc=acc, hp=hp)], hs=hs))
             base_acc, base_hp = acc, hp
         else:
@@ -276,11 +322,11 @@ class RemoteAndRaces(unittest.TestCase):
         t += 1
         tr.feed(smp(t, [mon(owned=0, acc=base_acc, hp=base_hp)], hs=hs))
         for hi, ptr, mot in nodes:
-            t += .03
+            t += 0.03
             tr.feed(smp(t, [mon(owned=0, acc=base_acc, hp=base_hp, node=self.node(hi, ptr, mot))], hs=hs))
-            t += .03
+            t += 0.03
             tr.feed(smp(t, [mon(owned=0, acc=base_acc, hp=base_hp)], hs=hs))
-        t += .03
+        t += 0.03
         tr.feed(smp(t, [mon(owned=0, acc=base_acc, hp=base_hp - x)], hs=hs))
         return tr.snapshot()
 
@@ -326,7 +372,9 @@ class RemoteAndRaces(unittest.TestCase):
 
     def test_carts_seed_from_penalty(self):
         tr = Tracker(Config())
-        tr.feed(smp(1, [mon()], penalty=1400).__class__(**{**smp(1, [mon()]).__dict__, "penalty": 1400, "reward": 2800}))
+        tr.feed(
+            smp(1, [mon()], penalty=1400).__class__(**{**smp(1, [mon()]).__dict__, "penalty": 1400, "reward": 2800})
+        )
         self.assertEqual(tr.snapshot()["quest"]["carts"], 1)
         hs = hunters()
         hs[1].hp = 0
@@ -343,7 +391,7 @@ class RemoteAndRaces(unittest.TestCase):
             h = hunters()
             h[0].hp = 0
             tr.feed(smp(t, [mon(hp=0)], hs=h))
-            tr.feed(smp(t + .5, [mon(hp=0)], hs=hunters()))
+            tr.feed(smp(t + 0.5, [mon(hp=0)], hs=hunters()))
         tr.feed(smp(9, [], overlay="lobby_task.ovl", hs=[]))
         self.assertEqual(tr.snapshot()["quest"]["outcome"], "fail")
 
@@ -406,7 +454,7 @@ class Lifecycle(unittest.TestCase):
             h = hunters()
             h[0].hp = 0
             tr.feed(smp(t, [mon()], hs=h))
-            tr.feed(smp(t + .5, [mon()], hs=hunters()))
+            tr.feed(smp(t + 0.5, [mon()], hs=hunters()))
         tr.feed(smp(9, [], overlay="lobby_task.ovl", hs=[]))
         self.assertEqual(tr.snapshot()["quest"]["outcome"], "fail")
         tr2 = Tracker(Config())
@@ -467,8 +515,10 @@ class ConfigTests(unittest.TestCase):
         try:
             self.assertEqual(load_config(os.path.join(d, "missing.toml")).poll_hz, 250)
             p = os.path.join(d, "c.toml")
-            open(p, "w").write('[meter]\npoll_hz = "fast"\ninclude_small = true\nmax_hits = 10\n'
-                               '[names]\nyou = "Hunter"\np2 = 5\n[ui]\nx = 1\n')
+            open(p, "w").write(
+                '[meter]\npoll_hz = "fast"\ninclude_small = true\nmax_hits = 10\n'
+                '[names]\nyou = "Hunter"\np2 = 5\n[ui]\nx = 1\n'
+            )
             c = load_config(p)
             self.assertEqual((c.poll_hz, c.include_small, c.max_hits), (250, True, 10))
             self.assertEqual((c.names["you"], c.names["p2"]), ("Hunter", "P2"))
@@ -488,6 +538,7 @@ class VisibilityTests(unittest.TestCase):
 
     def test_state_machine(self):
         from mhfu_meter.visibility import Visibility
+
         v = Visibility(30)
         self.assertFalse(v.update(self.snap("village", None), 0))
         self.assertFalse(v.update(self.snap("quest", None), 1))
@@ -507,6 +558,7 @@ class VisibilityTests(unittest.TestCase):
 class IdleHistoryVisibilityTests(unittest.TestCase):
     def test_idle_history(self):
         from mhfu_meter.visibility import Visibility
+
         has = [True]
         v = Visibility(30, True, lambda: has[0])
         boss = {"status": "quest", "monsters": [{"large": True}]}
@@ -525,9 +577,11 @@ class IdleHistoryVisibilityTests(unittest.TestCase):
         self.assertFalse(Visibility(30).update({"status": "village"}, 0))
 
     def test_count_ignores_sidecar(self):
-        import tempfile
         import os
+        import tempfile
+
         from mhfu_meter.store import Store
+
         d = tempfile.mkdtemp()
         s = Store(d)
         open(os.path.join(d, "quest-meta.json"), "w").write("{}")

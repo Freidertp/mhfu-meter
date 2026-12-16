@@ -43,24 +43,35 @@ def make_release_folder(folder, build):
     zp = make_zip(folder / G.ASSET, "v%d" % build)
     data = zp.read_bytes()
     sha = hashlib.sha256(data).hexdigest()
-    (folder / G.SUM_ASSET).write_text("%s  %s\n" % (sha, G.ASSET))
-    rel = {"tag_name": "v%d" % build, "draft": False, "prerelease": False,
-           "assets": [{"id": 11, "name": G.ASSET, "size": len(data), "state": "uploaded"},
-                      {"id": 12, "name": G.SUM_ASSET, "size": 90, "state": "uploaded"}]}
+    (folder / G.SUM_ASSET).write_text(f"{sha}  {G.ASSET}\n")
+    rel = {
+        "tag_name": "v%d" % build,
+        "draft": False,
+        "prerelease": False,
+        "assets": [
+            {"id": 11, "name": G.ASSET, "size": len(data), "state": "uploaded"},
+            {"id": 12, "name": G.SUM_ASSET, "size": 90, "state": "uploaded"},
+        ],
+    }
     (folder / "release.json").write_text(json.dumps(rel))
     return folder
 
 
 def release_json(tag="v13", **kw):
-    d = {"tag_name": tag, "draft": False, "prerelease": False,
-         "assets": [{"id": 11, "name": G.ASSET, "size": 1000, "state": "uploaded"},
-                    {"id": 12, "name": G.SUM_ASSET, "size": 90, "state": "uploaded"}]}
+    d = {
+        "tag_name": tag,
+        "draft": False,
+        "prerelease": False,
+        "assets": [
+            {"id": 11, "name": G.ASSET, "size": 1000, "state": "uploaded"},
+            {"id": 12, "name": G.SUM_ASSET, "size": 90, "state": "uploaded"},
+        ],
+    }
     d.update(kw)
     return d
 
 
 class FakeHttp:
-
     def __init__(self, routes):
         self.routes, self.calls = routes, []
 
@@ -94,8 +105,7 @@ class TestVersion(unittest.TestCase):
     def test_parse_tag(self):
         self.assertEqual(V.parse_tag("v13"), 13)
         self.assertEqual(V.parse_tag("v1"), 1)
-        for bad in ("dev", "v0", "v1.2", "13", None, "v013", "V13", "v-1", "v13 ", " v13", "", 13,
-                    "v1234567890"):
+        for bad in ("dev", "v0", "v1.2", "13", None, "v013", "V13", "v-1", "v13 ", " v13", "", 13, "v1234567890"):
             self.assertIsNone(V.parse_tag(bad), repr(bad))
 
     def test_parse_tag_trailing_newline(self):
@@ -135,8 +145,7 @@ class TestGitHub(Tmp):
 
     def test_redirect_drops_token(self):
         cdn = "https://objects.githubusercontent.com/blob/abc?sig=1"
-        c, http = self.client({API + "/releases/assets/11": (302, {"location": cdn}, b""),
-                               cdn: (200, {}, b"payload")})
+        c, http = self.client({API + "/releases/assets/11": (302, {"location": cdn}, b""), cdn: (200, {}, b"payload")})
         data = bytearray()
         c._get("/releases/assets/11", accept="application/octet-stream", sink=data.extend)
         self.assertEqual(bytes(data), b"payload")
@@ -173,28 +182,49 @@ class TestGitHub(Tmp):
             c.latest()
 
     def test_parse_release_rejects(self):
-        for d in (release_json(draft=True), release_json(prerelease=True), release_json(tag="dev"),
-                  release_json(tag="v1.2"), release_json(tag=None), [], None,
-                  release_json(assets="x"), release_json(assets=[]),
-                  release_json(assets=[{"id": 11, "name": G.ASSET, "size": 10}]),
-                  release_json(assets=[{"id": 12, "name": G.SUM_ASSET, "size": 10}]),
-                  release_json(assets=[{"id": 11, "name": G.ASSET, "size": G.MAX_ZIP + 1},
-                                       {"id": 12, "name": G.SUM_ASSET, "size": 9}]),
-                  release_json(assets=[{"id": 11, "name": G.ASSET, "size": 10, "state": "starter"},
-                                       {"id": 12, "name": G.SUM_ASSET, "size": 9}]),
-                  release_json(assets=[{"id": True, "name": G.ASSET, "size": 10},
-                                       {"id": 12, "name": G.SUM_ASSET, "size": 9}])):
+        for d in (
+            release_json(draft=True),
+            release_json(prerelease=True),
+            release_json(tag="dev"),
+            release_json(tag="v1.2"),
+            release_json(tag=None),
+            [],
+            None,
+            release_json(assets="x"),
+            release_json(assets=[]),
+            release_json(assets=[{"id": 11, "name": G.ASSET, "size": 10}]),
+            release_json(assets=[{"id": 12, "name": G.SUM_ASSET, "size": 10}]),
+            release_json(
+                assets=[{"id": 11, "name": G.ASSET, "size": G.MAX_ZIP + 1}, {"id": 12, "name": G.SUM_ASSET, "size": 9}]
+            ),
+            release_json(
+                assets=[
+                    {"id": 11, "name": G.ASSET, "size": 10, "state": "starter"},
+                    {"id": 12, "name": G.SUM_ASSET, "size": 9},
+                ]
+            ),
+            release_json(
+                assets=[{"id": True, "name": G.ASSET, "size": 10}, {"id": 12, "name": G.SUM_ASSET, "size": 9}]
+            ),
+        ):
             with self.assertRaises(G.UpdateError, msg=repr(d)[:80]):
                 G.parse_release(d)
 
     def test_parse_checksum(self):
         h = "ab" * 32
-        self.assertEqual(G.parse_checksum(("%s  %s\n" % (h, G.ASSET)).encode()), h)
+        self.assertEqual(G.parse_checksum((f"{h}  {G.ASSET}\n").encode()), h)
         self.assertEqual(G.parse_checksum(h.encode()), h)
         self.assertEqual(G.parse_checksum(h.upper().encode()), h)
-        self.assertEqual(G.parse_checksum(("%s *%s" % (h, G.ASSET)).encode()), h)
-        for bad in (("%s  other.zip" % h).encode(), b"garbage", b"", b"ab" * 31, (h + "00").encode(),
-                    b"\xff\xfe", ("zz" * 32).encode()):
+        self.assertEqual(G.parse_checksum((f"{h} *{G.ASSET}").encode()), h)
+        for bad in (
+            (f"{h}  other.zip").encode(),
+            b"garbage",
+            b"",
+            b"ab" * 31,
+            (h + "00").encode(),
+            b"\xff\xfe",
+            ("zz" * 32).encode(),
+        ):
             with self.assertRaises(G.UpdateError, msg=repr(bad)):
                 G.parse_checksum(bad)
 
@@ -221,7 +251,7 @@ class TestGitHub(Tmp):
 
     def test_checksum_fetch(self):
         h = "cd" * 32
-        c, _ = self.client({API + "/releases/assets/12": (200, {}, ("%s  %s" % (h, G.ASSET)).encode())})
+        c, _ = self.client({API + "/releases/assets/12": (200, {}, (f"{h}  {G.ASSET}").encode())})
         self.assertEqual(c.checksum(G.Release("v13", 13, 11, 1, 12)), h)
 
     def test_repr_hides_token(self):
@@ -310,8 +340,14 @@ class TestUpdater(Tmp):
         return 4242
 
     def updater(self, client=None, current=12):
-        return C.Updater(SimpleNamespace(token=""), current=current, install=self.install, dirs=self.dirs,
-                         client=client or C.DirClient(self.rel), spawn_fn=self.spawn)
+        return C.Updater(
+            SimpleNamespace(token=""),
+            current=current,
+            install=self.install,
+            dirs=self.dirs,
+            client=client or C.DirClient(self.rel),
+            spawn_fn=self.spawn,
+        )
 
     def test_stage_offer_install(self):
         up = self.updater()
@@ -373,8 +409,14 @@ class TestUpdater(Tmp):
 
     def test_running_from_updater_folder_refused(self):
         inside = make_build(self.dirs.local / "versions" / "v11", "v11")
-        up = C.Updater(SimpleNamespace(token=""), current=12, install=inside, dirs=self.dirs,
-                       client=C.DirClient(self.rel), spawn_fn=self.spawn)
+        up = C.Updater(
+            SimpleNamespace(token=""),
+            current=12,
+            install=inside,
+            dirs=self.dirs,
+            client=C.DirClient(self.rel),
+            spawn_fn=self.spawn,
+        )
         self.assertFalse(up.check_once())
 
     def test_bad_version_from_state_not_staged(self):
@@ -390,6 +432,7 @@ class TestUpdater(Tmp):
 
         def boom(*a, **k):
             raise OSError("nope")
+
         up.spawn_fn = boom
         self.assertFalse(up.install("village"))
         self.assertEqual(up.note(), "Update check failed")
@@ -412,9 +455,17 @@ class TestSafeExtract(Tmp):
 
     def test_rejects_unsafe(self):
         good = [("mhfu-meter/mhfu-meter.exe", "x"), ("mhfu-meter/_internal/a", "x")]
-        for evil in ("../x", "/abs/x", "mhfu-meter/../../x", "mhfu-meter/../x", "other/file.txt", "C:/x/y",
-                     "..\\x", "loose.txt"):
-            p = self.zip_with(good + [(evil, "bad")])
+        for evil in (
+            "../x",
+            "/abs/x",
+            "mhfu-meter/../../x",
+            "mhfu-meter/../x",
+            "other/file.txt",
+            "C:/x/y",
+            "..\\x",
+            "loose.txt",
+        ):
+            p = self.zip_with([*good, (evil, "bad")])
             out = self.tmp / "out"
             with self.assertRaises(I.InstallError, msg=evil):
                 I.safe_extract(p, out)
@@ -422,9 +473,7 @@ class TestSafeExtract(Tmp):
             self.assertFalse((self.tmp.parent / "x").exists())
 
     def test_missing_pieces(self):
-        for entries in ([("mhfu-meter/_internal/a", "x")],
-                        [("mhfu-meter/mhfu-meter.exe", "x")],
-                        []):
+        for entries in ([("mhfu-meter/_internal/a", "x")], [("mhfu-meter/mhfu-meter.exe", "x")], []):
             with self.assertRaises(I.InstallError):
                 I.safe_extract(self.zip_with(entries), self.tmp / "out")
 
@@ -463,6 +512,7 @@ class TestSwap(Tmp):
                 if len(set(seen)) >= 2:
                     raise OSError("disk says no")
             return real(src, dst, *a, **k)
+
         with mock.patch.object(I.os, "replace", fake), mock.patch.object(I.time, "sleep", lambda s: None):
             with self.assertRaises(I.InstallError):
                 I.swap_in(self.install, self.new)
@@ -511,8 +561,15 @@ class TestApply(Tmp):
         self.d = I.Dirs(local=self.tmp / "local")
         self.new = make_build(self.d.updates / "v13" / "mhfu-meter", "v13")
         self.prev = make_build(self.d.versions / "v12", "v12")
-        self.plan = {"wait_pid": self.OLD_PID, "install": str(self.install), "new_dir": str(self.new),
-                     "new_build": 13, "prev_dir": str(self.prev), "prev_build": 12, "args": ["--a"]}
+        self.plan = {
+            "wait_pid": self.OLD_PID,
+            "install": str(self.install),
+            "new_dir": str(self.new),
+            "new_build": 13,
+            "prev_dir": str(self.prev),
+            "prev_build": 12,
+            "args": ["--a"],
+        }
         self.t = [0.0]
         self.spawns = []
         self.killed = []
@@ -539,9 +596,19 @@ class TestApply(Tmp):
             if pid == self.OLD_PID:
                 return self.old_alive
             return kind(pid) == "hang" and pid not in self.killed
-        return I.apply(plan or self.plan, self.d, spawn_fn=self.spawn, alive=alive,
-                       healthy=lambda pid: kind(pid) == "ok", sleep=self.sleep, clock=self.clock,
-                       wait_old_s=60, watch_s=45, kill_fn=self.killed.append)
+
+        return I.apply(
+            plan or self.plan,
+            self.d,
+            spawn_fn=self.spawn,
+            alive=alive,
+            healthy=lambda pid: kind(pid) == "ok",
+            sleep=self.sleep,
+            clock=self.clock,
+            wait_old_s=60,
+            watch_s=45,
+            kill_fn=self.killed.append,
+        )
 
     def test_happy(self):
         self.assertEqual(self.run_apply(["ok"]), "installed")
@@ -617,13 +684,18 @@ class TestApply(Tmp):
         def alive(pid):
             n[0] += 1
             return n[0] < 4
+
         self.assertTrue(I.wait_exit(1, 10, alive, self.sleep, self.clock))
         self.assertFalse(I.wait_exit(1, 1, lambda p: True, self.sleep, self.clock))
 
     def test_launch_apply_and_helper_main(self):
         calls = []
-        pid = I.launch_apply(self.d, {"install": str(self.install)}, self.prev / I.EXE,
-                             spawn_fn=lambda exe, args, cwd=None: calls.append((exe, args, cwd)) or 7)
+        pid = I.launch_apply(
+            self.d,
+            {"install": str(self.install)},
+            self.prev / I.EXE,
+            spawn_fn=lambda exe, args, cwd=None: calls.append((exe, args, cwd)) or 7,
+        )
         self.assertEqual(pid, 7)
         exe, args, cwd = calls[0]
         self.assertEqual(Path(exe), self.prev / I.EXE)
@@ -714,8 +786,18 @@ class TestBoot(Tmp):
     def test_rollback_plan(self):
         self.record_install()
         plan = I.rollback_plan(self.d, self.tmp / "inst", ["--q"])
-        self.assertEqual(plan, {"wait_pid": os.getpid(), "install": str(self.tmp / "inst"), "new_build": None,
-                                "bad_build": 13, "prev_dir": str(self.prev), "prev_build": 12, "args": ["--q"]})
+        self.assertEqual(
+            plan,
+            {
+                "wait_pid": os.getpid(),
+                "install": str(self.tmp / "inst"),
+                "new_build": None,
+                "bad_build": 13,
+                "prev_dir": str(self.prev),
+                "prev_build": 12,
+                "args": ["--q"],
+            },
+        )
 
     def test_pid_alive(self):
         self.assertTrue(I.pid_alive(os.getpid()))
@@ -736,7 +818,7 @@ class TestConfig(Tmp):
         self.assertEqual(cfg.update.token, "")
 
     def test_parsed_and_repr_hides_token(self):
-        cfg = self.load('[update]\nenabled = false\ntoken = "  %s  "\n' % TOKEN)
+        cfg = self.load(f'[update]\nenabled = false\ntoken = "  {TOKEN}  "\n')
         self.assertFalse(cfg.update.enabled)
         self.assertEqual(cfg.update.token, TOKEN)
         self.assertNotIn(TOKEN, repr(cfg.update))
@@ -763,8 +845,13 @@ class TestConfig(Tmp):
 
 class TestNoop(Tmp):
     def test_boot_noop_when_not_frozen(self):
-        env = {"HOME": str(self.tmp), "LOCALAPPDATA": str(self.tmp), "USERPROFILE": str(self.tmp),
-               "XDG_STATE_HOME": str(self.tmp), "XDG_DATA_HOME": str(self.tmp)}
+        env = {
+            "HOME": str(self.tmp),
+            "LOCALAPPDATA": str(self.tmp),
+            "USERPROFILE": str(self.tmp),
+            "XDG_STATE_HOME": str(self.tmp),
+            "XDG_DATA_HOME": str(self.tmp),
+        }
         with mock.patch.dict(os.environ, env):
             self.assertFalse(C.boot(SimpleNamespace(enabled=True, token="")))
             self.assertFalse(C.boot())
@@ -772,8 +859,12 @@ class TestNoop(Tmp):
         self.assertEqual(list(self.tmp.iterdir()), [])
 
     def test_boot_noop_on_linux_even_if_frozen(self):
-        with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(V, "BUILD", 13), \
-                mock.patch.object(sys, "platform", "linux"), mock.patch.dict(os.environ, {"HOME": str(self.tmp)}):
+        with (
+            mock.patch.object(sys, "frozen", True, create=True),
+            mock.patch.object(V, "BUILD", 13),
+            mock.patch.object(sys, "platform", "linux"),
+            mock.patch.dict(os.environ, {"HOME": str(self.tmp)}),
+        ):
             self.assertFalse(C.boot())
         self.assertEqual(list(self.tmp.iterdir()), [])
 

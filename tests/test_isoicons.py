@@ -15,31 +15,41 @@ INV = bytes(I._DEC.index(i) for i in range(256))
 
 def encrypt(plain, lba):
     n = len(plain) // 4
-    w = array("I"); w.frombytes(plain[:n * 4])
-    k0 = (lba >> 16) or 0x2345; k1 = (lba & 0xFFFF) or 0x7F8D
+    w = array("I")
+    w.frombytes(plain[: n * 4])
+    k0 = (lba >> 16) or 0x2345
+    k1 = (lba & 0xFFFF) or 0x7F8D
     for i in range(n):
-        k0 = k0 * 0x2345 % 0xFFD9; k1 = k1 * 0x7F8D % 0xFFF1
+        k0 = k0 * 0x2345 % 0xFFD9
+        k1 = k1 * 0x7F8D % 0xFFF1
         w[i] ^= ((k0 << 16) + k1) & 0xFFFFFFFF
     return w.tobytes().translate(INV)
 
 
 def dirrec(name, lba, size):
     nm = name.encode()
-    ln = 33 + len(nm); ln += ln % 2
-    r = bytearray(ln); r[0] = ln
-    struct.pack_into("<I", r, 2, lba); struct.pack_into("<I", r, 10, size)
-    r[32] = len(nm); r[33:33 + len(nm)] = nm
+    ln = 33 + len(nm)
+    ln += ln % 2
+    r = bytearray(ln)
+    r[0] = ln
+    struct.pack_into("<I", r, 2, lba)
+    struct.pack_into("<I", r, 10, size)
+    r[32] = len(nm)
+    r[33 : 33 + len(nm)] = nm
     return bytes(r)
 
 
 def build_iso(path, product=b"ULUS-10391", volid=b"MHFU"):
     sec = [bytearray(2048) for _ in range(24)]
-    p = sec[16]; p[:6] = b"\x01CD001"; p[40:72] = volid.ljust(32)
-    struct.pack_into("<I", p, 158, 17); struct.pack_into("<I", p, 166, 2048)
+    p = sec[16]
+    p[:6] = b"\x01CD001"
+    p[40:72] = volid.ljust(32)
+    struct.pack_into("<I", p, 158, 17)
+    struct.pack_into("<I", p, 166, 2048)
     sec[17][:] = (dirrec("UMD_DATA.BIN;1", 20, 10) + dirrec("PSP_GAME", 18, 2048)).ljust(2048, b"\0")
     sec[18][:] = (dirrec("USRDIR", 19, 2048)).ljust(2048, b"\0")
     sec[19][:] = (dirrec("DATA.BIN;1", 21, 2048)).ljust(2048, b"\0")
-    sec[20][:len(product)] = product
+    sec[20][: len(product)] = product
     path.write_bytes(b"".join(bytes(s) for s in sec))
 
 
@@ -57,7 +67,9 @@ class T(unittest.TestCase):
                 for r in range(8):
                     data += bytes([band * 8 + r]) * 16 if bx == 0 else bytes([100 + band * 8 + r]) * 16
         rows = I.unswizzle(bytes(data), w, h)
-        self.assertEqual(rows[9][0], 9); self.assertEqual(rows[9][20], 109); self.assertEqual(len(rows), 16)
+        self.assertEqual(rows[9][0], 9)
+        self.assertEqual(rows[9][20], 109)
+        self.assertEqual(len(rows), 16)
 
     def test_tmh(self):
         bytes(range(256)) * 256
@@ -66,29 +78,33 @@ class T(unittest.TestCase):
         for band in range(32):
             for bx in range(16):
                 for r in range(8):
-                    sw += rows[band * 8 + r][bx * 16:bx * 16 + 16]
+                    sw += rows[band * 8 + r][bx * 16 : bx * 16 + 16]
         pbs = len(sw) + 16
         img = struct.pack("<IIIIIIIHH", 0, 0, 1, 1, pbs, 1, 5, 256, 256) + b"\0\0\0\0" * 0
         img = img[:0x20] + bytes(sw)
         clut = struct.pack("<IIII", 16 + 1024, 2, 3, 256) + b"".join(
-            struct.pack("<I", (200 << 24) | (i << 16) | (i << 8) | i) for i in range(256))
+            struct.pack("<I", (200 << 24) | (i << 16) | (i << 8) | i) for i in range(256)
+        )
         img += clut
         img = struct.pack("<I", len(img)) + img[4:]
         buf = b".TMH0.14" + struct.pack("<I", 1) + b"\0\0\0\0" + img
         w, h, got, pal = I.parse_tmh_first(buf)
         self.assertEqual((w, h), (256, 256))
-        self.assertEqual(bytes(got[3]), rows[3]); self.assertEqual(pal[7], (7, 7, 7, 200))
+        self.assertEqual(bytes(got[3]), rows[3])
+        self.assertEqual(pal[7], (7, 7, 7, 200))
         with self.assertRaises(I.IconError):
             I.parse_tmh_first(b"nope" * 20)
         cells, dig = I.crop_cells(got, pal)
-        self.assertEqual(len(cells), 11); self.assertEqual(len(dig), 64)
+        self.assertEqual(len(cells), 11)
+        self.assertEqual(len(dig), 64)
         pal[0:256] = [(0, 0, 0, 0)] * 256
         with self.assertRaises(I.IconError):
             I.crop_cells(got, pal)
 
     def test_iso_walk_and_product(self):
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "a.iso"; build_iso(p)
+            p = Path(d) / "a.iso"
+            build_iso(p)
             with open(p, "rb") as f:
                 rl, rs = I.check_product(f)
                 self.assertEqual(I._walk(f, (rl, rs), ("PSP_GAME", "USRDIR", "data.bin")), (21, 2048))
@@ -98,16 +114,19 @@ class T(unittest.TestCase):
             with open(p, "rb") as f, self.assertRaises(I.IconError):
                 I.check_product(f)
             ok, msg = I.extract(str(p), Path(d) / "c")
-            self.assertFalse(ok); self.assertIn("unsupported", msg)
+            self.assertFalse(ok)
+            self.assertIn("unsupported", msg)
             self.assertFalse(I.extract(str(Path(d) / "missing.iso"), Path(d) / "c")[0])
             self.assertEqual(I.load_sprites(Path(d) / "c"), {})
 
     def test_candidates(self):
         with tempfile.TemporaryDirectory() as d:
-            iso = Path(d) / "x.ISO"; iso.write_bytes(b"x")
+            iso = Path(d) / "x.ISO"
+            iso.write_bytes(b"x")
             ini = Path(d) / "ppsspp.ini"
             ini.write_text(f"[Recent]\nFileName0 = {iso}\nFileName1 = /y.iso\n[Other]\nFileName0 = zz\n")
-            cfg = Path(d) / "c.toml"; cfg.write_text('[icons]\niso_path = "/cfg/my.iso"\nstyle = "original"\n')
+            cfg = Path(d) / "c.toml"
+            cfg.write_text('[icons]\niso_path = "/cfg/my.iso"\nstyle = "original"\n')
             c = I.candidate_isos(cfg, ini)
             self.assertEqual(c, ["/cfg/my.iso", str(iso)])
             ini.write_text(f"[Recent]\nFileName0 = {iso}.txt\n")

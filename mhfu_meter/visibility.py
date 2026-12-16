@@ -1,9 +1,11 @@
+from __future__ import annotations
+
 GONE = ("no_emulator", "no_game", "unsupported")
 
 
 def food_open(snap) -> bool:
     k = snap.get("kitchen") if isinstance(snap, dict) else None
-    return bool(isinstance(k, dict) and k.get("open")) and snap.get("status") not in GONE + ("quest",)
+    return bool(isinstance(k, dict) and k.get("open")) and snap.get("status") not in (*GONE, "quest")
 
 
 def has_boss(snap) -> bool:

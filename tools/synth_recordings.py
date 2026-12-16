@@ -22,11 +22,13 @@ def load(path):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Write synthetic raw recordings of every capture in captures/ (one directory per capture)")
+    ap = argparse.ArgumentParser(
+        description="Write synthetic raw recordings of every capture in captures/ (one directory per capture)"
+    )
     ap.add_argument("--out", default=os.path.join(ROOT, "recordings", "synthetic"))
     args = ap.parse_args(argv)
     for path in sorted(glob.glob(os.path.join(ROOT, "captures", "*.jsonl"))):
-        name = os.path.basename(path)[:-len(".jsonl")]
+        name = os.path.basename(path)[: -len(".jsonl")]
         d = os.path.join(args.out, name)
         shutil.rmtree(d, ignore_errors=True)
         out = synthesize(load(path), d, source=os.path.relpath(path, ROOT))

@@ -8,10 +8,10 @@ import unittest
 
 from mhfu_meter import addrs
 from mhfu_meter.config import Config
-from mhfu_meter.engine import Poller, Engine
+from mhfu_meter.engine import Engine, Poller
 from mhfu_meter.mem_replay import ReplayMemory, replay
 from mhfu_meter.model import Sample
-from mhfu_meter.ramrec import (SparseImage, RecordingWriter, RecordingMemory, Frame, open_recording)
+from mhfu_meter.ramrec import Frame, RecordingMemory, RecordingWriter, SparseImage, open_recording
 from mhfu_meter.ramsynth import SynthMemory, synthesize
 from mhfu_meter.tracker import Tracker
 from tests.capture_adapter import samples as hitlog_samples
@@ -39,8 +39,10 @@ class SparseImageTests(unittest.TestCase):
 
 def rand_frames(n, seed=1):
     rnd = random.Random(seed)
-    base = {a: bytes(rnd.randrange(256) for _ in range(sz)) for a, sz in
-            ((0x09000000, 4), (0x09000100, 0x220), (0x09000400, 40))}
+    base = {
+        a: bytes(rnd.randrange(256) for _ in range(sz))
+        for a, sz in ((0x09000000, 4), (0x09000100, 0x220), (0x09000400, 40))
+    }
     frames = []
     for i in range(n):
         ev = []
@@ -83,7 +85,7 @@ class FormatTests(unittest.TestCase):
             with open(path, "rb") as f:
                 raw = f.read()
             with open(path, "wb") as f:
-                f.write(raw[:len(raw) // 2])
+                f.write(raw[: len(raw) // 2])
             part = list(open_recording(d).frames())
             self.assertTrue(0 < len(part) < 300)
             for a, b in zip(frames, part):
@@ -122,7 +124,6 @@ class FakeBackend(SynthMemory):
 
 @SKIP_CAP
 class PollerClockTests(unittest.TestCase):
-
     def _poller(self, mem):
         c, w = Clock(), Clock()
         return Poller(mem=mem, clock=c, wall_clock=w), c, w
@@ -135,6 +136,7 @@ class PollerClockTests(unittest.TestCase):
         class Dead(SynthMemory):
             def attach(self):
                 return "no_emulator"
+
         p, c, w = self._poller(Dead())
         self.assertIsNone(p.poll())
         self.assertEqual(c.n, 1)
@@ -174,8 +176,11 @@ class PollerClockTests(unittest.TestCase):
 @SKIP_CAP
 class EngineStepTests(unittest.TestCase):
     def test_step_period_and_finish(self):
-        s = next(x for x in list(hitlog_samples(os.path.join(ROOT, "captures", "hitlog-2p-cephadrome-part1.jsonl")))
-                 if x.overlay == addrs.OVERLAY_QUEST and x.monsters and x.hunters)
+        s = next(
+            x
+            for x in list(hitlog_samples(os.path.join(ROOT, "captures", "hitlog-2p-cephadrome-part1.jsonl")))
+            if x.overlay == addrs.OVERLAY_QUEST and x.monsters and x.hunters
+        )
         sm = SynthMemory()
         sm.set_sample(Sample(t=0, overlay="lobby_task.ovl"))
         with tempfile.TemporaryDirectory() as d:
@@ -241,8 +246,15 @@ class SyntheticTests(unittest.TestCase):
                         self.assertAlmostEqual(m.defmult, i.defmult, places=6)
                         self.assertEqual(m.node is None, i.node is None, k)
                         if i.node:
-                            for f in ("owner_ptr", "owner_class", "owner_hunter_index", "motion", "dtype",
-                                      "crit_bits", "ko"):
+                            for f in (
+                                "owner_ptr",
+                                "owner_class",
+                                "owner_hunter_index",
+                                "motion",
+                                "dtype",
+                                "crit_bits",
+                                "ko",
+                            ):
                                 if f in ("owner_class", "owner_hunter_index") and i.node.owner_ptr in known:
                                     continue
                                 self.assertEqual(getattr(m.node, f), getattr(i.node, f), (k, f))
@@ -250,8 +262,10 @@ class SyntheticTests(unittest.TestCase):
                         nslow += 1
                         for f in ("timer", "reward", "quest_state", "penalty", "local"):
                             self.assertEqual(getattr(d, f), getattr(s, f), (k, f))
-                        self.assertEqual([(h.index, h.ptr, h.vtable, h.hp, h.state, h.section) for h in d.hunters],
-                                         [(h.index, h.ptr, h.vtable, h.hp, h.state, h.section) for h in s.hunters])
+                        self.assertEqual(
+                            [(h.index, h.ptr, h.vtable, h.hp, h.state, h.section) for h in d.hunters],
+                            [(h.index, h.ptr, h.vtable, h.hp, h.state, h.section) for h in s.hunters],
+                        )
                         for m in d.monsters:
                             i = byptr.get(m.ptr)
                             if i is not None and k % 10 != 0:
@@ -262,21 +276,79 @@ class SyntheticTests(unittest.TestCase):
 
     def test_slow_fields_roundtrip(self):
         from mhfu_meter.model import HunterS, MonsterS, NodeS
-        h = HunterS(index=1, ptr=0x090B3580, vtable=addrs.HUNTER_VTABLE, hp=77, state=0, section=5,
-                    weapon="hammer", name="Partner", drawn=1, max_hp=150)
-        m = MonsterS(ptr=0x090D0000, species=7, hp=900, max_hp=1000, defmult=0.5, pending=[1, 2, 3, 4, 5, 6, 7, 8],
-                     hit_flag=2, acc=[1, 2, 3, 4], node=NodeS(0x090B3580, 0, 1, 52, 2, 0x81, 9, 0),
-                     status_flags=5, rage=-3, flags=0x20, section=3, owned=0,
-                     st_pend=[1, 2, 3, 4, 5], status={"s1": [1, 2], "s2": [3, 4], "poison": [5, 6], "s4": [7, 8], "ko": [9, 80]},
-                     part_mode=8, parts=[[1, 100 + i, i] for i in range(8)], broken=0x21, limp_r=0.3, cap_byte=-2, target=1)
-        s = Sample(t=1.0, overlay=addrs.OVERLAY_QUEST, timer=500, reward=2700, quest_state=1, penalty=900, local=1,
-                   hunters=[h], monsters=[m], wall=1.8e9)
+
+        h = HunterS(
+            index=1,
+            ptr=0x090B3580,
+            vtable=addrs.HUNTER_VTABLE,
+            hp=77,
+            state=0,
+            section=5,
+            weapon="hammer",
+            name="Partner",
+            drawn=1,
+            max_hp=150,
+        )
+        m = MonsterS(
+            ptr=0x090D0000,
+            species=7,
+            hp=900,
+            max_hp=1000,
+            defmult=0.5,
+            pending=[1, 2, 3, 4, 5, 6, 7, 8],
+            hit_flag=2,
+            acc=[1, 2, 3, 4],
+            node=NodeS(0x090B3580, 0, 1, 52, 2, 0x81, 9, 0),
+            status_flags=5,
+            rage=-3,
+            flags=0x20,
+            section=3,
+            owned=0,
+            st_pend=[1, 2, 3, 4, 5],
+            status={"s1": [1, 2], "s2": [3, 4], "poison": [5, 6], "s4": [7, 8], "ko": [9, 80]},
+            part_mode=8,
+            parts=[[1, 100 + i, i] for i in range(8)],
+            broken=0x21,
+            limp_r=0.3,
+            cap_byte=-2,
+            target=1,
+        )
+        s = Sample(
+            t=1.0,
+            overlay=addrs.OVERLAY_QUEST,
+            timer=500,
+            reward=2700,
+            quest_state=1,
+            penalty=900,
+            local=1,
+            hunters=[h],
+            monsters=[m],
+            wall=1.8e9,
+        )
         sm = SynthMemory()
         sm.set_sample(s)
         d = Poller(mem=sm, clock=lambda: 1.0, wall_clock=lambda: 1.8e9).poll()
         dm = d.monsters[0]
-        for f in ("species", "hp", "max_hp", "pending", "hit_flag", "acc", "owned", "status_flags", "rage", "flags",
-                  "section", "st_pend", "status", "part_mode", "parts", "broken", "cap_byte", "target"):
+        for f in (
+            "species",
+            "hp",
+            "max_hp",
+            "pending",
+            "hit_flag",
+            "acc",
+            "owned",
+            "status_flags",
+            "rage",
+            "flags",
+            "section",
+            "st_pend",
+            "status",
+            "part_mode",
+            "parts",
+            "broken",
+            "cap_byte",
+            "target",
+        ):
             self.assertEqual(getattr(dm, f), getattr(m, f), f)
         self.assertAlmostEqual(dm.limp_r, 0.3, places=6)
         self.assertEqual(d.hunters, [h])
@@ -343,8 +415,11 @@ class RecordingTapTests(unittest.TestCase):
 
     @SKIP_CAP
     def test_dumps_in_quest(self):
-        s = next(x for x in list(hitlog_samples(os.path.join(ROOT, "captures", "hitlog-2p-cephadrome-part1.jsonl")))
-                 if x.overlay == addrs.OVERLAY_QUEST and len(x.monsters) > 1 and x.hunters)
+        s = next(
+            x
+            for x in list(hitlog_samples(os.path.join(ROOT, "captures", "hitlog-2p-cephadrome-part1.jsonl")))
+            if x.overlay == addrs.OVERLAY_QUEST and len(x.monsters) > 1 and x.hunters
+        )
         sm = SynthMemory()
         sm.set_sample(s)
         with tempfile.TemporaryDirectory() as d:

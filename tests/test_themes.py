@@ -7,8 +7,7 @@ import cairo
 
 from mhfu_meter.demo import DemoEngine
 from mhfu_meter.ui import app as A
-from mhfu_meter.ui import settings
-from mhfu_meter.ui import themes
+from mhfu_meter.ui import settings, themes
 from mhfu_meter.ui import uistate as U
 
 
@@ -50,7 +49,7 @@ def paint(st, t):
 class Themes(unittest.TestCase):
     def assert_no_cut_numbers(self, st, what):
         bad = [s for s, role in st.get("_clipped", []) if role == "num"]
-        self.assertFalse(bad, "%s: numbers ellipsized %r" % (what, bad))
+        self.assertFalse(bad, f"{what}: numbers ellipsized {bad!r}")
 
     def test_default_theme_is_skada(self):
         self.assertEqual(themes.DEFAULT, "skada")
@@ -90,8 +89,11 @@ class Themes(unittest.TestCase):
             st, e = state(n)
             paint(st, t)
             local = next(s["id"] for s in st["snap"]["sources"] if s.get("local"))
-            for drill, view in ((("attacks", local), "damage"), (("koattacks", local), "ko"),
-                                (("taken", local), "taken")):
+            for drill, view in (
+                (("attacks", local), "damage"),
+                (("koattacks", local), "ko"),
+                (("taken", local), "taken"),
+            ):
                 st["view"], st["drill"] = view, drill
                 paint(st, t)
                 for r in [r for r in st["regions"] if r[4][0] in ("row", "drill")][:3]:
@@ -117,7 +119,7 @@ class Themes(unittest.TestCase):
             for n in themes.names():
                 t = themes.get(n)
                 with open(p, "w") as f:
-                    f.write('[ui]\ntheme = "%s"\n' % n)
+                    f.write(f'[ui]\ntheme = "{n}"\n')
                 s = settings.load(p)
                 self.assertEqual((s.theme, s.width), (n, t.layout_width))
                 self.assertAlmostEqual(s.scale, t.zoom)

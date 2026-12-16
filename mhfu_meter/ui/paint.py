@@ -1,15 +1,15 @@
+from __future__ import annotations
+
 import math
 
 import cairo
 
 from . import textengine
-from .icons import draw_weapon
-
 from . import themes as _themes
+from .icons import draw_weapon
 
 
 class _Active:
-
     def __init__(self):
         object.__setattr__(self, "_t", None)
 
@@ -121,8 +121,15 @@ def default_titlebar(p, w, th):
 def default_bar(p, x, y, w, h, frac, color, local, hover, has_bar):
     if has_bar:
         p.rect(x, y, w, h, K.ink, K.bar_track_alpha, K.bar_radius)
-        p.rect(x, y, max(w * frac, K.min_bar_w if frac > 0 else 0), h, color,
-               K.bar_alpha_local if local else K.bar_alpha, K.bar_radius)
+        p.rect(
+            x,
+            y,
+            max(w * frac, K.min_bar_w if frac > 0 else 0),
+            h,
+            color,
+            K.bar_alpha_local if local else K.bar_alpha,
+            K.bar_radius,
+        )
         if local and K.local_edge_w > 0:
             p.rect(x, y, K.local_edge_w, h, K.local_edge, 0.95, 1)
     if hover:
@@ -161,7 +168,6 @@ def hook(name):
 
 
 class Painter:
-
     def __init__(self, cr, width, opacity, draw):
         self.cr, self.W, self.opacity, self.draw = cr, width, opacity, draw
         self.regions = []
@@ -187,14 +193,14 @@ class Painter:
             if bold and K.weight_title:
                 weight = K.weight_title
         width = max(0, w) / K.text_condense if w is not None else None
-        return textengine.get().layout(self.cr, s, fam, weight, size * K.font_scale, K.tnum, spacing,
-                                       width, align if w is not None else None)
+        return textengine.get().layout(
+            self.cr, s, fam, weight, size * K.font_scale, K.tnum, spacing, width, align if w is not None else None
+        )
 
     def measure(self, s, size=11, bold=False, role=None, spacing=0.0):
         return self._layout(s, size, bold, role=role, spacing=spacing).size()[0] * K.text_condense
 
-    def text(self, s, x, y, h, size=11, bold=False, color=None, alpha=1.0, w=None, align="l", role=None,
-             spacing=0.0):
+    def text(self, s, x, y, h, size=11, bold=False, color=None, alpha=1.0, w=None, align="l", role=None, spacing=0.0):
         if color is None:
             color = K.txt
         if align == "r":
@@ -302,8 +308,19 @@ class Painter:
 
     def label(self, s, x, y, h, w=None, align="l", color=None, alpha=None):
         s = str(s).upper() if K.header_upper else s
-        self.text(s, x, y, h, K.header_size, False, K.dim if color is None else color,
-                  K.header_alpha if alpha is None else alpha, w=w, align=align, spacing=K.header_spacing)
+        self.text(
+            s,
+            x,
+            y,
+            h,
+            K.header_size,
+            False,
+            K.dim if color is None else color,
+            K.header_alpha if alpha is None else alpha,
+            w=w,
+            align=align,
+            spacing=K.header_spacing,
+        )
 
     def header(self, y, titles, cols, h=14, tips=None):
         self._hdr = list(titles)
@@ -347,13 +364,14 @@ class Painter:
             w = cols[i]
             c = cells[i] if i < len(cells) else ""
             if c != "":
-                self.text(c, x, y, rh, cs, (i == 0 and not dim) or local, K.dim if dim else K.txt, w=w, align="r",
-                          role="num")
+                self.text(
+                    c, x, y, rh, cs, (i == 0 and not dim) or local, K.dim if dim else K.txt, w=w, align="r", role="num"
+                )
             x -= w
         lx = PAD + 7
         label = str(spec.get("label", "?"))
         if K.rank_inline and self.ranks and spec.get("rank"):
-            label = "%s. %s" % (spec["rank"], label)
+            label = "{}. {}".format(spec["rank"], label)
         elif self.ranks and spec.get("rank"):
             self.text(f"{spec['rank']}.", lx - 2, y, rh, 9.5, False, K.dim, w=17, role="num")
             lx += 16
@@ -386,8 +404,7 @@ class Painter:
     def kv(self, y, k, v, h=16, vcolor=None):
         self.text(k, K.pad + 4, y, h, 10, False, K.dim)
         kw = self.measure(k, 10) + 12
-        self.text(v, self.W - K.pad - 4, y, h, 10, False, vcolor, w=self.W - 2 * K.pad - 8 - kw, align="r",
-                  role="num")
+        self.text(v, self.W - K.pad - 4, y, h, 10, False, vcolor, w=self.W - 2 * K.pad - 8 - kw, align="r", role="num")
         return h
 
     def hp_block(self, m, y, bars=None):
@@ -401,12 +418,25 @@ class Painter:
         name = str(m.get("name") or "?")
         tgt = None if dead else m.get("target_label")
         tw = min(100, self.measure("\u2192 " + str(tgt), 9.5) + 8) if tgt else 0
-        self.text(name, PAD, y, 18, K.monster_size, True, K.dim if dead else K.txt, w=self.W - 2 * PAD - max(44, tw + 6),
-                  role="title")
+        self.text(
+            name,
+            PAD,
+            y,
+            18,
+            K.monster_size,
+            True,
+            K.dim if dead else K.txt,
+            w=self.W - 2 * PAD - max(44, tw + 6),
+            role="title",
+        )
         rx = self.W - PAD
         area = None if dead else m.get("area")
         if area:
-            ax = PAD + min(self.measure(name, K.monster_size, True, role="title"), self.W - 2 * PAD - max(44, tw + 6) - 60) + 10
+            ax = (
+                PAD
+                + min(self.measure(name, K.monster_size, True, role="title"), self.W - 2 * PAD - max(44, tw + 6) - 60)
+                + 10
+            )
             self.text(str(area), ax, y + 2, 16, 9.5, False, K.dim, w=max(20, rx - max(44, tw + 6) - ax))
         if dead:
             self.text("DEAD", rx, y, 18, 9.5, True, K.dim, align="r")
@@ -429,8 +459,7 @@ class Painter:
             self.text(s, rx - used, y + 18, 14, 9.5, True, c, align="r")
             used += w
         hp = f"{fmt_int(max(0, fnum(m.get('hp'))))} / {fmt_int(m.get('max_hp'))}  ({pct:.1f}%)"
-        self.text(hp, PAD, y + 18, 14, 10.5, False, K.dim if dead else K.txt, w=self.W - 2 * PAD - used - 4,
-                  role="num")
+        self.text(hp, PAD, y + 18, 14, 10.5, False, K.dim if dead else K.txt, w=self.W - 2 * PAD - used - 4, role="num")
         by = y + 34
         bw = self.W - 2 * PAD
         bh = K.hp_bar_h
@@ -456,8 +485,18 @@ class Painter:
             if trig:
                 self.text(b["word"], x + cw, ry, 11, 9.5, True, col, w=cw * 0.6, align="r")
             else:
-                self.text("%s / %s" % (fmt_int(int(b["acc"])), fmt_int(int(b["thr"]))), x + cw, ry, 11, 9.5, False,
-                          K.txt, w=cw * 0.62, align="r", role="num")
+                self.text(
+                    "{} / {}".format(fmt_int(int(b["acc"])), fmt_int(int(b["thr"]))),
+                    x + cw,
+                    ry,
+                    11,
+                    9.5,
+                    False,
+                    K.txt,
+                    w=cw * 0.62,
+                    align="r",
+                    role="num",
+                )
             self.rect(x, ry + 12, cw, 2, K.ink, 0.14, 0)
             if b["frac"] > 0:
                 self.rect(x, ry + 12, max(1.0, cw * b["frac"]), 2, col, 0.95 if trig else 0.8, 0)

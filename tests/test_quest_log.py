@@ -14,10 +14,18 @@ from mhfu_meter.ui import uistate as U
 
 
 def rec(i, **kw):
-    d = {"id": "20260101-%06d" % i, "started": "2026-01-01T10:%02d:00" % (i % 60), "duration_s": 100 + i,
-         "outcome": "clear", "captured": False, "carts": 0, "targets": ["Rathalos"], "target_species": [1],
-         "players": [{"label": "You", "local": True, "damage": 1000 + i, "pct": 100.0, "dps": 10.0}],
-         "total_damage": 1000 + i}
+    d = {
+        "id": "20260101-%06d" % i,
+        "started": "2026-01-01T10:%02d:00" % (i % 60),
+        "duration_s": 100 + i,
+        "outcome": "clear",
+        "captured": False,
+        "carts": 0,
+        "targets": ["Rathalos"],
+        "target_species": [1],
+        "players": [{"label": "You", "local": True, "damage": 1000 + i, "pct": 100.0, "dps": 10.0}],
+        "total_damage": 1000 + i,
+    }
     d.update(kw)
     return d
 
@@ -148,8 +156,15 @@ class ControllerLog(unittest.TestCase):
         snap = A.sanitize(self.eng.snapshot())
         st = U.new_state(snap, None, {})
         st["view"] = "history"
-        self.ctl = U.Controller(self.eng, st, 320, 0.85, render_fn=A.render, clock=lambda: self.t,
-                                pref_file=os.path.join(self.tmp, "ui.json"))
+        self.ctl = U.Controller(
+            self.eng,
+            st,
+            320,
+            0.85,
+            render_fn=A.render,
+            clock=lambda: self.t,
+            pref_file=os.path.join(self.tmp, "ui.json"),
+        )
         self.ctl._reload_history()
 
     def tearDown(self):
@@ -165,7 +180,7 @@ class ControllerLog(unittest.TestCase):
         for r in reversed(self.ctl.state["menu_regions"] + self.ctl.state["regions"]):
             if r[4] == act:
                 return (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
-        self.fail("no region for %r" % (act,))
+        self.fail(f"no region for {act!r}")
 
     def click(self, act):
         x, y = self.center(act)
@@ -257,8 +272,18 @@ class ControllerLog(unittest.TestCase):
     def test_session_row_and_total(self):
         st = self.ctl.state
         self.assertNotIn(("open_session",), [r[4] for r in st.get("regions") or []])
-        full = [dict(rec(i), log={"hits": [{"t": 1.0, "src": "h0", "dmg": 100, "raw": 100},
-                                           {"t": 9.0, "src": "h0", "dmg": 50, "raw": 50}]}) for i in (1, 2)]
+        full = [
+            dict(
+                rec(i),
+                log={
+                    "hits": [
+                        {"t": 1.0, "src": "h0", "dmg": 100, "raw": 100},
+                        {"t": 9.0, "src": "h0", "dmg": 50, "raw": 50},
+                    ]
+                },
+            )
+            for i in (1, 2)
+        ]
         tab = analysis.session_table(full)
         self.assertEqual(tab["quests"], 2)
         line = history.session_line(tab)

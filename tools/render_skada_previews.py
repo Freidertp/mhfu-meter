@@ -10,8 +10,8 @@ sys.path.insert(0, ROOT.as_posix())
 sys.path.insert(0, (ROOT / "tools").as_posix())
 
 import cairo
-
 import render_previews as RP
+
 from mhfu_meter import mem_replay
 from mhfu_meter.ui import app as A
 from mhfu_meter.ui import themes
@@ -66,7 +66,7 @@ def panel(st, theme, scale, hover=None):
     probe = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1))
     h = A.render(probe, st, W, 0.85, draw=False)
     k = scale * t.zoom
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(math.ceil(W * k)), int(math.ceil(h * k)))
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, math.ceil(W * k), math.ceil(h * k))
     cr = cairo.Context(surf)
     cr.scale(k, k)
     A.render(cr, st, W, 0.85, draw=True)

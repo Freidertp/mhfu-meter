@@ -9,8 +9,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import cairo
-
 import render_previews as RP
+
 from mhfu_meter.ui import app as A
 from mhfu_meter.ui import themes, tooltip
 from mhfu_meter.ui.paint import Painter
@@ -29,7 +29,7 @@ def render(theme, drill, out, scale=2):
     st["hover"] = r[4]
     k = scale * t.zoom
     m = int(RP.MARGIN * scale) + 120
-    pw, ph = int(math.ceil(W * k)), int(math.ceil(h * k))
+    pw, ph = math.ceil(W * k), math.ceil(h * k)
     img = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw + 2 * m, ph + 2 * m)
     cr = cairo.Context(img)
     bg = RP.big_bg(scale)
@@ -50,7 +50,9 @@ def render(theme, drill, out, scale=2):
     w, hh, _ = tooltip.layout(p, tip)
     cr.restore()
     gx, gy = m + px * k, m + py * k
-    x, y = tooltip.place(int(w * k), int(hh * k), gx, gy, img.get_width(), img.get_height(), int(14 * scale), int(16 * scale))
+    x, y = tooltip.place(
+        int(w * k), int(hh * k), gx, gy, img.get_width(), img.get_height(), int(14 * scale), int(16 * scale)
+    )
     cr.save()
     cr.translate(x, y)
     cr.scale(k, k)
@@ -69,8 +71,8 @@ def main(argv=None):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     for th in args.themes.split(","):
-        render(th, False, out / ("%s_damage_tooltip.png" % th))
-        render(th, True, out / ("%s_drilldown_tooltip.png" % th))
+        render(th, False, out / (f"{th}_damage_tooltip.png"))
+        render(th, True, out / (f"{th}_drilldown_tooltip.png"))
 
 
 if __name__ == "__main__":

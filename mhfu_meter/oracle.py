@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import struct
 from dataclasses import dataclass, field
 
@@ -6,7 +8,12 @@ MON_TABLE, MON_TABLE_N = 0x09C12240, 20
 HUNTER_MGR, HUNTER_LIST_OFF, HUNTER_LIST_N = 0x09A4F204, 0x0C, 6
 LOCAL_PTR, LOCAL_IDX_OFF = 0x089CC558, 0x28
 QUEST_TIMER, QUEST_STATE0, QUEST_STATE6, QUEST_REWARD, QUEST_PENALTY = (
-    0x09A05F10, 0x09A05F00, 0x09A05F06, 0x09A05F14, 0x09A05F18)
+    0x09A05F10,
+    0x09A05F00,
+    0x09A05F06,
+    0x09A05F14,
+    0x09A05F18,
+)
 PTR_MIN, PTR_MAX = 0x08800000, 0x0A000000
 VT_MIN, VT_MAX, HUNTER_VT = 0x089B0000, 0x089C8000, 0x089BB3CC
 E_HIDX, E_SPECIES, E_CLASS = 0x1E6, 0x1E8, 0x1E9
@@ -17,8 +24,13 @@ E_OWNED, E_STATUS, E_RAGE, E_FLAGS, E_BROKEN, E_TARGET = 0x6DB, 0x522, 0x56C, 0x
 E_PART_MODE, E_PART_BASE, E_CAP, E_EQUIP = 0x4C2, 0x57C, 0x4BC, 0x4E8
 E_PEND_POISON = 0x390
 ENRAGED = 0x20
-STATUS = {"s1": (0x44C, 0x44A, 0x01), "s2": (0x446, 0x444, 0x02), "poison": (0x388, 0x450, 0x04),
-          "s4": (0x458, 0x456, 0x08), "ko": (0x440, 0x566, 0x10)}
+STATUS = {
+    "s1": (0x44C, 0x44A, 0x01),
+    "s2": (0x446, 0x444, 0x02),
+    "poison": (0x388, 0x450, 0x04),
+    "s4": (0x458, 0x456, 0x08),
+    "ko": (0x440, 0x566, 0x10),
+}
 PARTY_BASE, PARTY_STRIDE, PARTY_SLOTS, PARTY_NAME, PARTY_EQUIP = 0x09A1FFD8, 0xC8, 4, 0x08, 0x40
 LOCAL_CHAR, LOCAL_CHAR_EQUIP = 0x0999A240, 0x20
 SPECIES_TABLE, SPECIES_STRIDE, SPECIES_LIMP = 0x09BB8AB0, 0x1D0, 0x108
@@ -26,20 +38,82 @@ NEVER_CAPTURE = frozenset({54, 59, 60, 64, 65, 76, 79, 80, 88})
 FPS = 30
 OVERKILL_WINDOW_S = 0.5
 RECENT_S = 1.0
-WEAPONS = {0: "gs", 1: "hbg", 2: "hammer", 3: "lance", 4: "sns", 5: "lbg", 6: "db", 7: "ls", 8: "hh", 9: "gl", 10: "bow"}
+WEAPONS = {
+    0: "gs",
+    1: "hbg",
+    2: "hammer",
+    3: "lance",
+    4: "sns",
+    5: "lbg",
+    6: "db",
+    7: "ls",
+    8: "hh",
+    9: "gl",
+    10: "bow",
+}
 LARGE = {
-    1: "Rathian", 2: "Fatalis", 6: "Yian Kut-Ku", 7: "Lao-Shan Lung", 8: "Cephadrome", 11: "Rathalos",
-    14: "Diablos", 15: "Khezu", 17: "Gravios", 20: "Gypceros", 21: "Plesioth", 22: "Basarios", 26: "Monoblos",
-    27: "Velocidrome", 28: "Gendrome", 31: "Iodrome", 33: "Kirin", 36: "Crimson Fatalis", 37: "Pink Rathian",
-    38: "Blue Yian Kut-Ku", 39: "Purple Gypceros", 40: "Yian Garuga", 41: "Silver Rathalos", 42: "Gold Rathian",
-    43: "Black Diablos", 44: "White Monoblos", 45: "Red Khezu", 46: "Green Plesioth", 47: "Black Gravios",
-    48: "Daimyo Hermitaur", 49: "Azure Rathalos", 50: "Ashen Lao-Shan Lung", 51: "Blangonga", 52: "Congalala",
-    53: "Rajang", 54: "Kushala Daora", 55: "Shen Gaoren", 58: "Yama Tsukami", 59: "Chameleos",
-    60: "Rusted Kushala Daora", 64: "Lunastra", 65: "Teostra", 67: "Shogun Ceanataur", 68: "Bulldrome",
-    71: "White Fatalis", 72: "Yama Tsukami", 75: "Tigrex", 76: "Akantor", 77: "Giadrome", 78: "Yian Garuga",
-    79: "King Shakalaka", 80: "Vespoid Queen", 81: "Nargacuga", 82: "Hypnocatrice", 83: "Lavasioth",
-    84: "Copper Blangonga", 85: "Emerald Congalala", 86: "Plum Daimyo Hermitaur", 87: "Terra Shogun Ceanataur",
-    88: "Ukanlos", 89: "Furious Rajang"}
+    1: "Rathian",
+    2: "Fatalis",
+    6: "Yian Kut-Ku",
+    7: "Lao-Shan Lung",
+    8: "Cephadrome",
+    11: "Rathalos",
+    14: "Diablos",
+    15: "Khezu",
+    17: "Gravios",
+    20: "Gypceros",
+    21: "Plesioth",
+    22: "Basarios",
+    26: "Monoblos",
+    27: "Velocidrome",
+    28: "Gendrome",
+    31: "Iodrome",
+    33: "Kirin",
+    36: "Crimson Fatalis",
+    37: "Pink Rathian",
+    38: "Blue Yian Kut-Ku",
+    39: "Purple Gypceros",
+    40: "Yian Garuga",
+    41: "Silver Rathalos",
+    42: "Gold Rathian",
+    43: "Black Diablos",
+    44: "White Monoblos",
+    45: "Red Khezu",
+    46: "Green Plesioth",
+    47: "Black Gravios",
+    48: "Daimyo Hermitaur",
+    49: "Azure Rathalos",
+    50: "Ashen Lao-Shan Lung",
+    51: "Blangonga",
+    52: "Congalala",
+    53: "Rajang",
+    54: "Kushala Daora",
+    55: "Shen Gaoren",
+    58: "Yama Tsukami",
+    59: "Chameleos",
+    60: "Rusted Kushala Daora",
+    64: "Lunastra",
+    65: "Teostra",
+    67: "Shogun Ceanataur",
+    68: "Bulldrome",
+    71: "White Fatalis",
+    72: "Yama Tsukami",
+    75: "Tigrex",
+    76: "Akantor",
+    77: "Giadrome",
+    78: "Yian Garuga",
+    79: "King Shakalaka",
+    80: "Vespoid Queen",
+    81: "Nargacuga",
+    82: "Hypnocatrice",
+    83: "Lavasioth",
+    84: "Copper Blangonga",
+    85: "Emerald Congalala",
+    86: "Plum Daimyo Hermitaur",
+    87: "Terra Shogun Ceanataur",
+    88: "Ukanlos",
+    89: "Furious Rajang",
+}
 
 
 def capture_math(r, cap_byte, hp, max_hp, species):
@@ -58,7 +132,6 @@ def _ptr_ok(p):
 
 
 class _Rd:
-
     def __init__(self, mem):
         self.mem = mem
 
@@ -117,8 +190,11 @@ def _hunter_name(rd, ptr, idx):
     if not eq or not any(eq):
         return None
     slots = [idx] + [i for i in range(PARTY_SLOTS) if i != idx]
-    places = [(PARTY_BASE + i * PARTY_STRIDE + PARTY_NAME, PARTY_BASE + i * PARTY_STRIDE + PARTY_EQUIP)
-              for i in slots if 0 <= i < PARTY_SLOTS]
+    places = [
+        (PARTY_BASE + i * PARTY_STRIDE + PARTY_NAME, PARTY_BASE + i * PARTY_STRIDE + PARTY_EQUIP)
+        for i in slots
+        if 0 <= i < PARTY_SLOTS
+    ]
     places.append((LOCAL_CHAR, LOCAL_CHAR + LOCAL_CHAR_EQUIP))
     for nat, eat in places:
         if rd.b(eat, 0x48) == eq:
@@ -146,14 +222,23 @@ def decode_raw(mem, limp_cache=None):
     if hdr is None:
         return {"overlay": None}
     ov = hdr[OVL_NAME_OFF:].split(b"\0", 1)[0].decode("ascii", "replace") if hdr[:4] == OVL_MAGIC else ""
-    f = {"overlay": ov, "timer": None, "reward": None, "penalty": None, "qs0": None, "qs6": None, "local": None,
-         "hunters": None, "monsters": None}
+    f = {
+        "overlay": ov,
+        "timer": None,
+        "reward": None,
+        "penalty": None,
+        "qs0": None,
+        "qs6": None,
+        "local": None,
+        "hunters": None,
+        "monsters": None,
+    }
     if ov != OVL_QUEST:
         return f
     f["timer"], f["reward"], f["penalty"] = rd.u32(QUEST_TIMER), rd.u32(QUEST_REWARD), rd.u32(QUEST_PENALTY)
     f["qs0"], f["qs6"] = rd.u8(QUEST_STATE0), rd.u8(QUEST_STATE6)
     lp = rd.u32(LOCAL_PTR)
-    f["local"] = (rd.u8(lp + LOCAL_IDX_OFF) if _ptr_ok(lp) else 0)
+    f["local"] = rd.u8(lp + LOCAL_IDX_OFF) if _ptr_ok(lp) else 0
     mgr = rd.u32(HUNTER_MGR)
     if _ptr_ok(mgr):
         lst = rd.b(mgr + HUNTER_LIST_OFF, 4 * HUNTER_LIST_N)
@@ -167,10 +252,17 @@ def decode_raw(mem, limp_cache=None):
                 if vt is None or not VT_MIN <= vt < VT_MAX or idx is None or idx > 3 or hp is None or st is None:
                     continue
                 player = vt == HUNTER_VT and ident is not None and ident[1] == 0
-                hs.append({"index": idx, "vtable": vt, "hp": hp, "state": st,
-                           "weapon": WEAPONS.get(ident[0]) if player and ident else None,
-                           "ammo": _ammo(rd, p, WEAPONS.get(ident[0]) if player and ident else None),
-                           "name": _hunter_name(rd, p, idx) if player else _comrade_name(rd)})
+                hs.append(
+                    {
+                        "index": idx,
+                        "vtable": vt,
+                        "hp": hp,
+                        "state": st,
+                        "weapon": WEAPONS.get(ident[0]) if player and ident else None,
+                        "ammo": _ammo(rd, p, WEAPONS.get(ident[0]) if player and ident else None),
+                        "name": _hunter_name(rd, p, idx) if player else _comrade_name(rd),
+                    }
+                )
             f["hunters"] = hs
     elif mgr is not None:
         f["hunters"] = []
@@ -187,10 +279,22 @@ def decode_raw(mem, limp_cache=None):
             mx, hp = rd.s16(p + E_MAXHP), rd.s16(p + E_HP)
             if mx is None or hp is None or mx <= 0:
                 continue
-            m = {"ptr": p, "species": sp, "hp": hp, "max_hp": mx, "defmult": rd.f32(p + E_DEFMULT),
-                 "owned": rd.u8(p + E_OWNED), "flags": rd.u32(p + E_FLAGS), "rage": rd.s16(p + E_RAGE),
-                 "sflags": rd.u8(p + E_STATUS), "broken": rd.u8(p + E_BROKEN), "part_mode": rd.u8(p + E_PART_MODE),
-                 "cap": rd.s8(p + E_CAP), "target": rd.u8(p + E_TARGET), "section": rd.u16(p + E_SECTION)}
+            m = {
+                "ptr": p,
+                "species": sp,
+                "hp": hp,
+                "max_hp": mx,
+                "defmult": rd.f32(p + E_DEFMULT),
+                "owned": rd.u8(p + E_OWNED),
+                "flags": rd.u32(p + E_FLAGS),
+                "rage": rd.s16(p + E_RAGE),
+                "sflags": rd.u8(p + E_STATUS),
+                "broken": rd.u8(p + E_BROKEN),
+                "part_mode": rd.u8(p + E_PART_MODE),
+                "cap": rd.s8(p + E_CAP),
+                "target": rd.u8(p + E_TARGET),
+                "section": rd.u16(p + E_SECTION),
+            }
             acc = rd.b(p + E_ACC, 8)
             m["acc"] = list(struct.unpack("<4H", acc)) if acc else None
             st = {}
@@ -221,24 +325,56 @@ def decode_raw(mem, limp_cache=None):
 def decode_sample(s):
     hs = []
     for h in s.hunters:
-        hs.append({"index": h.index, "vtable": h.vtable, "hp": h.hp, "state": h.state,
-                   "weapon": getattr(h, "weapon", None), "name": getattr(h, "name", None),
-                   "ammo": getattr(h, "ammo", None)})
+        hs.append(
+            {
+                "index": h.index,
+                "vtable": h.vtable,
+                "hp": h.hp,
+                "state": h.state,
+                "weapon": getattr(h, "weapon", None),
+                "name": getattr(h, "name", None),
+                "ammo": getattr(h, "ammo", None),
+            }
+        )
     ms = []
     for m in s.monsters:
-        ms.append({"ptr": m.ptr, "species": m.species, "hp": m.hp, "max_hp": m.max_hp, "defmult": m.defmult,
-                   "owned": m.owned, "flags": m.flags, "rage": m.rage, "sflags": m.status_flags if m.status else None,
-                   "broken": m.broken if m.parts else None, "part_mode": m.part_mode if m.parts else None,
-                   "cap": m.cap_byte if m.limp_r is not None else None, "target": m.target, "section": m.section,
-                   "acc": list(m.acc), "status": {k: list(v) for k, v in m.status.items()} or None,
-                   "pend_poison": m.st_pend[2] if m.status else None,
-                   "parts": [list(p) for p in m.parts] or None, "limp_r": m.limp_r})
-    return {"overlay": s.overlay, "timer": s.timer, "reward": s.reward, "penalty": s.penalty or None,
-            "qs0": s.quest_state, "qs6": None, "local": s.local, "hunters": hs, "monsters": ms}
+        ms.append(
+            {
+                "ptr": m.ptr,
+                "species": m.species,
+                "hp": m.hp,
+                "max_hp": m.max_hp,
+                "defmult": m.defmult,
+                "owned": m.owned,
+                "flags": m.flags,
+                "rage": m.rage,
+                "sflags": m.status_flags if m.status else None,
+                "broken": m.broken if m.parts else None,
+                "part_mode": m.part_mode if m.parts else None,
+                "cap": m.cap_byte if m.limp_r is not None else None,
+                "target": m.target,
+                "section": m.section,
+                "acc": list(m.acc),
+                "status": {k: list(v) for k, v in m.status.items()} or None,
+                "pend_poison": m.st_pend[2] if m.status else None,
+                "parts": [list(p) for p in m.parts] or None,
+                "limp_r": m.limp_r,
+            }
+        )
+    return {
+        "overlay": s.overlay,
+        "timer": s.timer,
+        "reward": s.reward,
+        "penalty": s.penalty or None,
+        "qs0": s.quest_state,
+        "qs6": None,
+        "local": s.local,
+        "hunters": hs,
+        "monsters": ms,
+    }
 
 
 class MixedImage:
-
     def __init__(self, main, extra):
         self.main, self.extra = main, extra
 
@@ -302,7 +438,11 @@ class _Q:
         self.timer_zero = False
         self.reward_start = f["reward"]
         self.penalty = f["penalty"] or 0
-        seed = round((3 * self.penalty - f["reward"]) / self.penalty) if self.penalty > 0 and f["reward"] is not None else 0
+        seed = (
+            round((3 * self.penalty - f["reward"]) / self.penalty)
+            if self.penalty > 0 and f["reward"] is not None
+            else 0
+        )
         self.seed = seed if 0 <= seed <= 3 else 0
         self.local = f["local"] or 0
         self.hunters = {}
@@ -370,9 +510,21 @@ class Oracle:
 
     def _hunters(self, q, hs, t):
         for h in hs:
-            st = q.hunters.setdefault(h["index"], {"vtable": h["vtable"], "weapon": None, "name": None, "down": None,
-                                                   "hp": None, "taken": 0, "taken_hits": 0, "healed": 0, "max_hit": 0,
-                                                   "ammo_log": []})
+            st = q.hunters.setdefault(
+                h["index"],
+                {
+                    "vtable": h["vtable"],
+                    "weapon": None,
+                    "name": None,
+                    "down": None,
+                    "hp": None,
+                    "taken": 0,
+                    "taken_hits": 0,
+                    "healed": 0,
+                    "max_hit": 0,
+                    "ammo_log": [],
+                },
+            )
             st["vtable"] = h["vtable"]
             am = h.get("ammo")
             if am is not None and (not st["ammo_log"] or st["ammo_log"][-1][1] != am):
@@ -404,8 +556,13 @@ class Oracle:
             m = q.cur.get(f["ptr"])
             if m is not None:
                 hp = f["hp"]
-                reborn = (hp >= f["max_hp"] and hp > m.hp_prev and f["acc"] is not None and not any(f["acc"])
-                          and any(m.acc_last))
+                reborn = (
+                    hp >= f["max_hp"]
+                    and hp > m.hp_prev
+                    and f["acc"] is not None
+                    and not any(f["acc"])
+                    and any(m.acc_last)
+                )
                 if m.species != f["species"] or m.max_hp != f["max_hp"] or reborn:
                     m.present = False
                     m = None
@@ -532,8 +689,14 @@ class Oracle:
                 pt = m.parts.get(i)
                 isb = i >= 0 and bool(br >> i & 1)
                 if pt is None:
-                    pt = m.parts[i] = {"dur": dur, "max": dur, "count": cnt, "broken": isb, "t": None,
-                                       "start_done": isb or cnt > 0}
+                    pt = m.parts[i] = {
+                        "dur": dur,
+                        "max": dur,
+                        "count": cnt,
+                        "broken": isb,
+                        "t": None,
+                        "start_done": isb or cnt > 0,
+                    }
                 else:
                     pt["max"] = max(pt["max"], dur)
                     if not pt["start_done"] and (cnt > pt["count"] or (isb and not pt["broken"])):
@@ -588,16 +751,30 @@ class Oracle:
             outcome = "clear"
         else:
             outcome = "ended"
-        captured = bool(outcome == "clear" and large and any(not m.dead for m in large)
-                        and all(m.dead or m.procs.get("s1", 0) > 0 for m in large))
+        captured = bool(
+            outcome == "clear"
+            and large
+            and any(not m.dead for m in large)
+            and all(m.dead or m.procs.get("s1", 0) > 0 for m in large)
+        )
         end = q.all_dead_t if q.all_dead_t is not None else q.t_last
         combat = max(0.0, end - q.combat_start) if q.combat_start is not None else 0.0
         elapsed = max(0, (q.timer_start or 0) - (q.timer_last or 0)) / FPS
         hun = {}
         for i, st in q.hunters.items():
-            hun[i] = {"index": i, "weapon": st["weapon"], "name": st["name"], "local": i == q.local,
-                      "player": st["vtable"] == HUNTER_VT, "felyne": st["vtable"] != HUNTER_VT, "taken": st["taken"], "taken_hits": st["taken_hits"],
-                      "healed": st["healed"], "max_taken": st["max_hit"], "ammo_log": list(st["ammo_log"])}
+            hun[i] = {
+                "index": i,
+                "weapon": st["weapon"],
+                "name": st["name"],
+                "local": i == q.local,
+                "player": st["vtable"] == HUNTER_VT,
+                "felyne": st["vtable"] != HUNTER_VT,
+                "taken": st["taken"],
+                "taken_hits": st["taken_hits"],
+                "healed": st["healed"],
+                "max_taken": st["max_hit"],
+                "ammo_log": list(st["ammo_log"]),
+            }
         mons = []
         for m in q.mons:
             if not m.large:
@@ -611,39 +788,110 @@ class Oracle:
                     if tt >= td - OVERKILL_WINDOW_S:
                         slack[i] += g
             gen = sum(1 for x in q.mons if x.ptr == m.ptr and x is not m and q.mons.index(x) < q.mons.index(m)) + 1
-            mons.append({
-                "key_prefix": "%08x" % m.ptr, "ptr": m.ptr, "gen": gen, "species": m.species, "name": LARGE[m.species],
-                "max_hp": m.max_hp, "hp_first": m.hp_first, "hp_final": m.hp_final, "hp_lost": m.hp_lost,
-                "lost_before": max(0, m.max_hp - m.hp_first), "dead": m.dead, "death_t": m.dead_t, "first_t": m.first_t - q.t0,
-                "defmult": m.defmult, "dm_first": m.dm_first, "owned_all": m.owned_all, "remote_frames": m.remote_frames, "remote_drop": m.remote_drop,
-                "remote_drops": m.remote_drops,
-                "frames": m.frames, "present": m.present,
-                "acc": [{"pre": m.acc_pre[i], "alive": m.acc_alive[i], "dead": m.acc_dead[i], "hits": m.hit_frames[i],
-                         "est": m.est[i], "slack": slack[i], "max_dmg": m.max_dmg[i],
-                         "total": m.acc_pre[i] + m.acc_alive[i]} for i in range(4)],
-                "enraged": m.enraged, "poisoned": bool(m.sflags & 0x04), "sflags": m.sflags, "section": m.section, "hit_log": list(m.hit_log), "last_dmg_t": m.last_dmg_t, "first_dmg_t": m.first_dmg_t, "recent_est": recent, "rage": [list(r) for r in m.rage],
-                "rage_data": m.flags_seen, "rage_left": getattr(m, "rage_left", None),
-                "poison": {"data": m.pend_seen, "drop": dict(m.pdrop), "drop_all": dict(m.pdrop_all), "share": {k: dict(v) for k, v in m.pshare.items()},
-                           "ambiguous": sorted(m.pamb)},
-                "procs": dict(m.procs), "events": list(m.events), "status": dict(m.status_final), "status_data": m.status_seen,
-                "parts": {i: dict(p) for i, p in m.parts.items()}, "part_mode": m.part_mode, "part_breaks": list(m.breaks),
-                "parts_data": m.parts_seen, "broken_mask": m.broken_last,
-                "limp_pct": lp, "capture_pct": cp, "capturable": cb, "capture_data": m.limp_r is not None,
-                "target": None if m.dead or not m.present else m.target, "target_data": m.target_seen})
+            mons.append(
+                {
+                    "key_prefix": f"{m.ptr:08x}",
+                    "ptr": m.ptr,
+                    "gen": gen,
+                    "species": m.species,
+                    "name": LARGE[m.species],
+                    "max_hp": m.max_hp,
+                    "hp_first": m.hp_first,
+                    "hp_final": m.hp_final,
+                    "hp_lost": m.hp_lost,
+                    "lost_before": max(0, m.max_hp - m.hp_first),
+                    "dead": m.dead,
+                    "death_t": m.dead_t,
+                    "first_t": m.first_t - q.t0,
+                    "defmult": m.defmult,
+                    "dm_first": m.dm_first,
+                    "owned_all": m.owned_all,
+                    "remote_frames": m.remote_frames,
+                    "remote_drop": m.remote_drop,
+                    "remote_drops": m.remote_drops,
+                    "frames": m.frames,
+                    "present": m.present,
+                    "acc": [
+                        {
+                            "pre": m.acc_pre[i],
+                            "alive": m.acc_alive[i],
+                            "dead": m.acc_dead[i],
+                            "hits": m.hit_frames[i],
+                            "est": m.est[i],
+                            "slack": slack[i],
+                            "max_dmg": m.max_dmg[i],
+                            "total": m.acc_pre[i] + m.acc_alive[i],
+                        }
+                        for i in range(4)
+                    ],
+                    "enraged": m.enraged,
+                    "poisoned": bool(m.sflags & 0x04),
+                    "sflags": m.sflags,
+                    "section": m.section,
+                    "hit_log": list(m.hit_log),
+                    "last_dmg_t": m.last_dmg_t,
+                    "first_dmg_t": m.first_dmg_t,
+                    "recent_est": recent,
+                    "rage": [list(r) for r in m.rage],
+                    "rage_data": m.flags_seen,
+                    "rage_left": getattr(m, "rage_left", None),
+                    "poison": {
+                        "data": m.pend_seen,
+                        "drop": dict(m.pdrop),
+                        "drop_all": dict(m.pdrop_all),
+                        "share": {k: dict(v) for k, v in m.pshare.items()},
+                        "ambiguous": sorted(m.pamb),
+                    },
+                    "procs": dict(m.procs),
+                    "events": list(m.events),
+                    "status": dict(m.status_final),
+                    "status_data": m.status_seen,
+                    "parts": {i: dict(p) for i, p in m.parts.items()},
+                    "part_mode": m.part_mode,
+                    "part_breaks": list(m.breaks),
+                    "parts_data": m.parts_seen,
+                    "broken_mask": m.broken_last,
+                    "limp_pct": lp,
+                    "capture_pct": cp,
+                    "capturable": cb,
+                    "capture_data": m.limp_r is not None,
+                    "target": None if m.dead or not m.present else m.target,
+                    "target_data": m.target_seen,
+                }
+            )
         rf = q.rf
         w0 = q.combat_start - q.t0 if q.combat_start is not None else 0.0
         ev_t = [x[0] for x in q.taken_events] + [m["last_dmg_t"] for m in mons if m["last_dmg_t"] is not None]
         w1 = w0 + combat
-        return {"win": (w0, max(w1, w0)), "last_event_t": max(ev_t or [0.0]),
-            "ended": ended, "t0": q.t0, "t_end": q.t_last, "elapsed_s": elapsed,
-            "timer_start": q.timer_start, "timer_last": q.timer_last,
-            "timer_left_s": (q.timer_last or 0) / FPS, "timer_zero": q.timer_zero,
-            "carts": carts, "carts_seed": q.seed, "faints": [dict(x) for x in player_faints],
+        return {
+            "win": (w0, max(w1, w0)),
+            "last_event_t": max(ev_t or [0.0]),
+            "ended": ended,
+            "t0": q.t0,
+            "t_end": q.t_last,
+            "elapsed_s": elapsed,
+            "timer_start": q.timer_start,
+            "timer_last": q.timer_last,
+            "timer_left_s": (q.timer_last or 0) / FPS,
+            "timer_zero": q.timer_zero,
+            "carts": carts,
+            "carts_seed": q.seed,
+            "faints": [dict(x) for x in player_faints],
             "comrade_faints": [dict(x) for x in q.faints if x["vtable"] != HUNTER_VT],
-            "reward_faints": rf[0] if rf else None, "reward_faints_carts": rf[1] if rf else None,
-            "penalty": q.penalty, "outcome": outcome, "captured": captured, "qs0_cleared": q.qs0_cleared, "qs6": q.qs6,
-            "local": q.local, "hunters": hun, "taken_events": list(q.taken_events), "combat_s": combat, "monsters": mons,
-            "players": sum(1 for h in hun.values() if h["player"]) or len(hun)}
+            "reward_faints": rf[0] if rf else None,
+            "reward_faints_carts": rf[1] if rf else None,
+            "penalty": q.penalty,
+            "outcome": outcome,
+            "captured": captured,
+            "qs0_cleared": q.qs0_cleared,
+            "qs6": q.qs6,
+            "local": q.local,
+            "hunters": hun,
+            "taken_events": list(q.taken_events),
+            "combat_s": combat,
+            "monsters": mons,
+            "players": sum(1 for h in hun.values() if h["player"]) or len(hun),
+        }
 
 
 @dataclass
@@ -655,7 +903,7 @@ class Mismatch:
     where: str = "record"
 
     def __str__(self):
-        return "%s[%s]: expected %r, got %r (%s)" % (self.id, self.where, self.expected, self.actual, self.detail)
+        return f"{self.id}[{self.where}]: expected {self.expected!r}, got {self.actual!r} ({self.detail})"
 
 
 @dataclass
@@ -698,15 +946,31 @@ def _norm(obj, snapshot):
     log = obj.get("log") or {}
     if snapshot:
         q = obj.get("quest") or {}
-        return {"duration": q.get("elapsed_s"), "timer_left": q.get("timer_left_s"), "carts": q.get("carts"),
-                "outcome": q.get("outcome"), "captured": q.get("captured"), "combat": (obj.get("totals") or {}).get("combat_s"),
-                "sources": obj.get("sources") or [], "monsters": obj.get("monsters") or [], "log": log,
-                "totals": obj.get("totals") or {}}
+        return {
+            "duration": q.get("elapsed_s"),
+            "timer_left": q.get("timer_left_s"),
+            "carts": q.get("carts"),
+            "outcome": q.get("outcome"),
+            "captured": q.get("captured"),
+            "combat": (obj.get("totals") or {}).get("combat_s"),
+            "sources": obj.get("sources") or [],
+            "monsters": obj.get("monsters") or [],
+            "log": log,
+            "totals": obj.get("totals") or {},
+        }
     srcs = obj.get("sources") or []
-    return {"duration": obj.get("duration_s"), "timer_left": None, "carts": obj.get("carts"),
-            "outcome": obj.get("outcome"), "captured": obj.get("captured"), "combat": obj.get("combat_s"), "sources": srcs,
-            "monsters": obj.get("monsters") or [], "log": log,
-            "totals": {"damage": obj.get("total_damage"), "combat_s": obj.get("combat_s")}}
+    return {
+        "duration": obj.get("duration_s"),
+        "timer_left": None,
+        "carts": obj.get("carts"),
+        "outcome": obj.get("outcome"),
+        "captured": obj.get("captured"),
+        "combat": obj.get("combat_s"),
+        "sources": srcs,
+        "monsters": obj.get("monsters") or [],
+        "log": log,
+        "totals": {"damage": obj.get("total_damage"), "combat_s": obj.get("combat_s")},
+    }
 
 
 def map_monsters(truth, log):
@@ -739,41 +1003,87 @@ def _compare_one(r, truth, v, where):
     log = v["log"]
     ck = lambda cid, ok, e, a, d="": r.check(cid, ok, e, a, d, where)
     sk = lambda cid, why: r.skip(cid, why, where)
-    hits = [h for h in log.get("hits", [])]
+    hits = list(log.get("hits", []))
     map_monsters(truth, log)
 
-    ck("time.elapsed", _near(v["duration"], truth["elapsed_s"], 0.1), truth["elapsed_s"], v["duration"],
-       "timer %s -> %s frames" % (truth["timer_start"], truth["timer_last"]))
+    ck(
+        "time.elapsed",
+        _near(v["duration"], truth["elapsed_s"], 0.1),
+        truth["elapsed_s"],
+        v["duration"],
+        "timer {} -> {} frames".format(truth["timer_start"], truth["timer_last"]),
+    )
     if v["timer_left"] is not None:
-        ck("time.timer_left", _near(v["timer_left"], truth["timer_left_s"], 0.1), truth["timer_left_s"], v["timer_left"])
+        ck(
+            "time.timer_left",
+            _near(v["timer_left"], truth["timer_left_s"], 0.1),
+            truth["timer_left_s"],
+            v["timer_left"],
+        )
     else:
         sk("time.timer_left", "records do not store the timer")
-    ck("time.combat", _near(v["combat"], truth["combat_s"], 0.15), truth["combat_s"], v["combat"],
-       "first damaging frame .. all large dead / quest end")
-    ck("carts.count", v["carts"] == truth["carts"], truth["carts"], v["carts"],
-       "seed %s + %d faint edges" % (truth["carts_seed"], len(truth["faints"])))
+    ck(
+        "time.combat",
+        _near(v["combat"], truth["combat_s"], 0.15),
+        truth["combat_s"],
+        v["combat"],
+        "first damaging frame .. all large dead / quest end",
+    )
+    ck(
+        "carts.count",
+        v["carts"] == truth["carts"],
+        truth["carts"],
+        v["carts"],
+        "seed %s + %d faint edges" % (truth["carts_seed"], len(truth["faints"])),
+    )
     lf = [(f["index"], f["t"]) for f in log.get("faints", [])]
     tf = [(f["index"], f["t"]) for f in truth["faints"]]
-    ck("carts.faints", len(lf) == len(tf) and all(a[0] == b[0] and _near(a[1], b[1], 0.011) for a, b in zip(lf, tf)),
-       tf, lf, "hunter index + time of each faint edge (hp > 0 -> <= 0 or state -> 3)")
+    ck(
+        "carts.faints",
+        len(lf) == len(tf) and all(a[0] == b[0] and _near(a[1], b[1], 0.011) for a, b in zip(lf, tf)),
+        tf,
+        lf,
+        "hunter index + time of each faint edge (hp > 0 -> <= 0 or state -> 3)",
+    )
     if truth["comrade_faints"]:
-        ck("carts.comrade", len(lf) == len(tf), len(tf), len(lf),
-           "faints of non-player hunters (vtable != 0x089BB3CC): %s" % truth["comrade_faints"])
+        ck(
+            "carts.comrade",
+            len(lf) == len(tf),
+            len(tf),
+            len(lf),
+            "faints of non-player hunters (vtable != 0x089BB3CC): {}".format(truth["comrade_faints"]),
+        )
     if truth["reward_faints"] is not None:
-        ck("carts.reward", truth["reward_faints"] == truth["reward_faints_carts"], truth["reward_faints_carts"],
-           truth["reward_faints"], "(3*penalty - reward)/penalty before clear vs faint edges + seed")
+        ck(
+            "carts.reward",
+            truth["reward_faints"] == truth["reward_faints_carts"],
+            truth["reward_faints_carts"],
+            truth["reward_faints"],
+            "(3*penalty - reward)/penalty before clear vs faint edges + seed",
+        )
     else:
         sk("carts.reward", "penalty/reward unknown")
     if truth["ended"]:
-        ck("outcome", v["outcome"] == truth["outcome"], truth["outcome"], v["outcome"],
-           "carts=%s timer_zero=%s qs0_cleared=%s all large dead=%s" % (
-               truth["carts"], truth["timer_zero"], truth["qs0_cleared"], [m["dead"] for m in truth["monsters"]]))
-        ck("outcome.captured", bool(v.get("captured")) == truth["captured"], truth["captured"], v.get("captured"),
-           "cleared with a large monster alive and its tranquilizer flag 0x01 set (+0x522)")
+        ck(
+            "outcome",
+            v["outcome"] == truth["outcome"],
+            truth["outcome"],
+            v["outcome"],
+            "carts={} timer_zero={} qs0_cleared={} all large dead={}".format(
+                truth["carts"], truth["timer_zero"], truth["qs0_cleared"], [m["dead"] for m in truth["monsters"]]
+            ),
+        )
+        ck(
+            "outcome.captured",
+            bool(v.get("captured")) == truth["captured"],
+            truth["captured"],
+            v.get("captured"),
+            "cleared with a large monster alive and its tranquilizer flag 0x01 set (+0x522)",
+        )
         if truth["qs6"] is not None:
             want = {4: "clear", 5: "fail", 7: "abandoned"}.get(truth["qs6"])
             if want:
-                ck("outcome.qs6", v["outcome"] == want, want, v["outcome"], "u8 0x09A05F06 = %s" % truth["qs6"])
+                ck("outcome.qs6", v["outcome"] == want, want, v["outcome"], "u8 0x09A05F06 = {}".format(truth["qs6"]))
         else:
             sk("outcome.qs6", "0x09A05F06 not available")
     else:
@@ -782,31 +1092,45 @@ def _compare_one(r, truth, v, where):
 
     lmons = log.get("monsters") or {}
     tkeys = {m["_key"] for m in truth["monsters"] if m.get("_key")}
-    ck("mon.match", all(m.get("_key") for m in truth["monsters"]) and
-       {k for k, m in lmons.items() if m.get("large")} == tkeys,
-       [(m["key_prefix"], m["species"], m["max_hp"]) for m in truth["monsters"]],
-       [(k, m.get("species"), m.get("max_hp")) for k, m in lmons.items() if m.get("large")],
-       "large monster instances (pointer, species, max HP)")
+    ck(
+        "mon.match",
+        all(m.get("_key") for m in truth["monsters"]) and {k for k, m in lmons.items() if m.get("large")} == tkeys,
+        [(m["key_prefix"], m["species"], m["max_hp"]) for m in truth["monsters"]],
+        [(k, m.get("species"), m.get("max_hp")) for k, m in lmons.items() if m.get("large")],
+        "large monster instances (pointer, species, max HP)",
+    )
     mlist = {m["key"]: m for m in v["monsters"]}
     for tm in truth["monsters"]:
         k = tm.get("_key")
         if not k:
             continue
         lm = lmons[k]
-        tag = "%s(%s)" % (tm["name"], k)
+        tag = "{}({})".format(tm["name"], k)
         sm = mlist.get(k) or {}
         pct = round(100.0 * tm["hp_final"] / tm["max_hp"], 1)
-        ck("mon.final", sm.get("hp") == tm["hp_final"] and sm.get("max_hp") == tm["max_hp"] and sm.get("dead") == tm["dead"]
-           and _near(sm.get("pct"), pct, 0.001) and sm.get("name") == tm["name"],
-           (tm["hp_final"], tm["max_hp"], pct, tm["dead"], tm["name"]),
-           (sm.get("hp"), sm.get("max_hp"), sm.get("pct"), sm.get("dead"), sm.get("name")), tag)
+        ck(
+            "mon.final",
+            sm.get("hp") == tm["hp_final"]
+            and sm.get("max_hp") == tm["max_hp"]
+            and sm.get("dead") == tm["dead"]
+            and _near(sm.get("pct"), pct, 0.001)
+            and sm.get("name") == tm["name"],
+            (tm["hp_final"], tm["max_hp"], pct, tm["dead"], tm["name"]),
+            (sm.get("hp"), sm.get("max_hp"), sm.get("pct"), sm.get("dead"), sm.get("name")),
+            tag,
+        )
         mh = [h for h in hits if h["m"] == k]
         live = [h for h in mh if not h.get("pre")]
         pre = [h for h in mh if h.get("pre")]
         dsum = sum(h["dmg"] for h in live)
         pend = 0 if truth["ended"] else int(tm["recent_est"]) + 2
-        ck("dmg.total", tm["hp_lost"] <= dsum <= tm["hp_lost"] + pend, tm["hp_lost"], dsum,
-           "%s: sum of non-pre hit dmg vs sum of HP drops between frames while alive" % tag)
+        ck(
+            "dmg.total",
+            tm["hp_lost"] <= dsum <= tm["hp_lost"] + pend,
+            tm["hp_lost"],
+            dsum,
+            f"{tag}: sum of non-pre hit dmg vs sum of HP drops between frames while alive",
+        )
         psum = sum(h["dmg"] for h in pre)
         want_pre = sum(max(1, int(a * tm["dm_first"])) for a in (x["pre"] for x in tm["acc"]) if a > 0)
         lost_b = tm["lost_before"]
@@ -821,31 +1145,56 @@ def _compare_one(r, truth, v, where):
             hs = [h for h in mh if h["src"] == "h%d" % i]
             ns = [h for h in hs if not h.get("syn")]
             raw = sum(h["raw"] for h in ns)
-            ck("dmg.hunter_raw", raw == a["total"], a["total"], raw,
-               "%s h%d: sum raw of non-synced hits incl. pre vs acc[%d] growth (pre %d + %d)" % (
-                   tag, i, i, a["pre"], a["alive"]))
+            ck(
+                "dmg.hunter_raw",
+                raw == a["total"],
+                a["total"],
+                raw,
+                "%s h%d: sum raw of non-synced hits incl. pre vs acc[%d] growth (pre %d + %d)"
+                % (tag, i, i, a["pre"], a["alive"]),
+            )
             nlive = [h for h in ns if not h.get("pre")]
-            ck("dmg.hits", len(nlive) == a["hits"], a["hits"], len(nlive),
-               "%s h%d: non-synced hits vs frames in which acc[%d] grew" % (tag, i, i))
+            ck(
+                "dmg.hits",
+                len(nlive) == a["hits"],
+                a["hits"],
+                len(nlive),
+                "%s h%d: non-synced hits vs frames in which acc[%d] grew" % (tag, i, i),
+            )
             dm = sum(h["dmg"] for h in ns)
             est = a["pre"] * tm["dm_first"] * min(1.0, lost_b / max(1e-9, want_pre)) + a["est"]
             tol = len(ns) + 2
             lo, hi = est - tol - a["slack"], est + tol
-            ck("dmg.hunter_est", lo <= dm <= hi, "%.1f +-%d (-%.1f overkill)" % (est, tol, a["slack"]), dm,
-               "%s h%d: damage vs sum(acc growth * defmult of that frame)" % (tag, i))
+            ck(
+                "dmg.hunter_est",
+                lo <= dm <= hi,
+                "%.1f +-%d (-%.1f overkill)" % (est, tol, a["slack"]),
+                dm,
+                "%s h%d: damage vs sum(acc growth * defmult of that frame)" % (tag, i),
+            )
             if nlive and a["max_dmg"]:
                 mx = max(h["dmg"] for h in nlive)
                 top = a["max_dmg"]
-                ck("dmg.max_hit", mx <= top + 2 and (mx >= top - 2 or tm["dead"]), top, mx,
-                   "%s h%d: biggest hit vs biggest single-frame acc growth * defmult" % (tag, i))
+                ck(
+                    "dmg.max_hit",
+                    mx <= top + 2 and (mx >= top - 2 or tm["dead"]),
+                    top,
+                    mx,
+                    "%s h%d: biggest hit vs biggest single-frame acc growth * defmult" % (tag, i),
+                )
             if tm["remote_frames"] and tm["remote_drop"]:
                 sy = [h for h in hs if h.get("syn")]
                 ck("dmg.synced", all(h.get("syn") for h in sy), "synced", len(sy), tag)
         _poison_checks(ck, sk, tm, mh, tag)
         if tm["remote_drop"]:
             allsyn = [h for h in mh if h.get("syn") or h["src"] in ("remote", "other", "poison", "monster")]
-            ck("dmg.remote", sum(h["dmg"] for h in allsyn) >= 1, ">0 non-acc damage while remote-owned",
-               sum(h["dmg"] for h in allsyn), "%s: %d HP dropped while +0x6DB == 0" % (tag, tm["remote_drop"]))
+            ck(
+                "dmg.remote",
+                sum(h["dmg"] for h in allsyn) >= 1,
+                ">0 non-acc damage while remote-owned",
+                sum(h["dmg"] for h in allsyn),
+                "%s: %d HP dropped while +0x6DB == 0" % (tag, tm["remote_drop"]),
+            )
         else:
             sk("dmg.remote", "monster simulated locally on every frame")
         if tm["rage_data"]:
@@ -853,26 +1202,50 @@ def _compare_one(r, truth, v, where):
             tr = tm["rage"]
             ok = len(lr) == len(tr)
             for a, b in zip(lr, tr):
-                ok = ok and _near(a[0], b[0], 0.2) and ((a[1] is None) == (b[1] is None)) and (
-                    a[1] is None or _near(a[1], b[1], 0.2))
-            ck("rage.intervals", ok, tr, lr, "%s: flags & 0x20 edges relative to quest start" % tag)
+                ok = (
+                    ok
+                    and _near(a[0], b[0], 0.2)
+                    and ((a[1] is None) == (b[1] is None))
+                    and (a[1] is None or _near(a[1], b[1], 0.2))
+                )
+            ck("rage.intervals", ok, tr, lr, f"{tag}: flags & 0x20 edges relative to quest start")
         else:
             sk("rage.intervals", "no +0x638 flags in this data")
         if tm["status_data"]:
             lst = lm.get("status") or {}
             for slot, (acc, thr) in tm["status"].items():
                 e = lst.get(slot) or {}
-                ck("status.values", e.get("acc") == acc and e.get("thr") == thr, (acc, thr), (e.get("acc"), e.get("thr")),
-                   "%s %s: final buildup/threshold" % (tag, slot))
-                ck("status.procs", e.get("count") == tm["procs"].get(slot, 0), tm["procs"].get(slot, 0), e.get("count"),
-                   "%s %s: rising edges of the +0x522 bit" % (tag, slot))
+                ck(
+                    "status.values",
+                    e.get("acc") == acc and e.get("thr") == thr,
+                    (acc, thr),
+                    (e.get("acc"), e.get("thr")),
+                    f"{tag} {slot}: final buildup/threshold",
+                )
+                ck(
+                    "status.procs",
+                    e.get("count") == tm["procs"].get(slot, 0),
+                    tm["procs"].get(slot, 0),
+                    e.get("count"),
+                    f"{tag} {slot}: rising edges of the +0x522 bit",
+                )
             ev = [e for e in lm.get("events", []) if e[1] != "break"]
             tev = tm["events"]
-            ck("status.events", len(ev) == len(tev) and all(
-                a[1] == b[1] and _near(a[0], b[0], 0.011) for a, b in zip(ev, tev)), tev, ev, tag)
+            ck(
+                "status.events",
+                len(ev) == len(tev) and all(a[1] == b[1] and _near(a[0], b[0], 0.011) for a, b in zip(ev, tev)),
+                tev,
+                ev,
+                tag,
+            )
             stuns = [e for e in tev if e[1] == "stun"]
-            ck("status.stun", len([e for e in lm.get("events", []) if e[1] == "stun"]) == len(stuns), len(stuns),
-               len([e for e in lm.get("events", []) if e[1] == "stun"]), tag)
+            ck(
+                "status.stun",
+                len([e for e in lm.get("events", []) if e[1] == "stun"]) == len(stuns),
+                len(stuns),
+                len([e for e in lm.get("events", []) if e[1] == "stun"]),
+                tag,
+            )
         else:
             sk("status.values", "no status accumulators in this data")
             sk("status.procs", "no status accumulators in this data")
@@ -883,32 +1256,54 @@ def _compare_one(r, truth, v, where):
             ck("parts.set", set(lp) == set(tm["parts"]), sorted(tm["parts"]), sorted(lp), tag)
             for i, pt in tm["parts"].items():
                 e = lp.get(i, {})
-                ck("parts.state", (e.get("dur"), e.get("count"), e.get("broken"), e.get("max")) ==
-                   (pt["dur"], pt["count"], pt["broken"], pt["max"]),
-                   (pt["dur"], pt["count"], pt["broken"], pt["max"]),
-                   (e.get("dur"), e.get("count"), e.get("broken"), e.get("max")), "%s part %d" % (tag, i))
+                ck(
+                    "parts.state",
+                    (e.get("dur"), e.get("count"), e.get("broken"), e.get("max"))
+                    == (pt["dur"], pt["count"], pt["broken"], pt["max"]),
+                    (pt["dur"], pt["count"], pt["broken"], pt["max"]),
+                    (e.get("dur"), e.get("count"), e.get("broken"), e.get("max")),
+                    "%s part %d" % (tag, i),
+                )
                 if i >= 0:
-                    ck("parts.time", (e.get("t") is None) == (pt["t"] is None) and (
-                        pt["t"] is None or _near(e.get("t"), pt["t"], 0.011)), pt["t"], e.get("t"),
-                       "%s part %d: first depletion time" % (tag, i))
+                    ck(
+                        "parts.time",
+                        (e.get("t") is None) == (pt["t"] is None)
+                        and (pt["t"] is None or _near(e.get("t"), pt["t"], 0.011)),
+                        pt["t"],
+                        e.get("t"),
+                        "%s part %d: first depletion time" % (tag, i),
+                    )
             lb = [(e[2], e[0]) for e in lm.get("events", []) if e[1] == "break"]
             tb = [(i, t) for t, i in tm["part_breaks"]]
-            ck("parts.break", len(lb) == len(tb) and all(a[0] == b[0] and _near(a[1], b[1], 0.011) for a, b in zip(lb, tb)),
-               tb, lb, "%s: rising bits of +0x577" % tag)
+            ck(
+                "parts.break",
+                len(lb) == len(tb) and all(a[0] == b[0] and _near(a[1], b[1], 0.011) for a, b in zip(lb, tb)),
+                tb,
+                lb,
+                f"{tag}: rising bits of +0x577",
+            )
         else:
             sk("parts.set", "no part blocks in this data")
             sk("parts.state", "no part blocks in this data")
             sk("parts.time", "no part blocks in this data")
             sk("parts.break", "no part blocks in this data")
         if tm["capture_data"]:
-            ck("capture", (sm.get("limp_pct"), sm.get("capture_pct"), sm.get("capturable")) ==
-               (tm["limp_pct"], tm["capture_pct"], tm["capturable"]),
-               (tm["limp_pct"], tm["capture_pct"], tm["capturable"]),
-               (sm.get("limp_pct"), sm.get("capture_pct"), sm.get("capturable")), tag)
-            ck("capture.log", (lm.get("limp_pct"), lm.get("capture_pct"), lm.get("capturable")) ==
-               (tm["limp_pct"], tm["capture_pct"], tm["capturable"]),
-               (tm["limp_pct"], tm["capture_pct"], tm["capturable"]),
-               (lm.get("limp_pct"), lm.get("capture_pct"), lm.get("capturable")), tag)
+            ck(
+                "capture",
+                (sm.get("limp_pct"), sm.get("capture_pct"), sm.get("capturable"))
+                == (tm["limp_pct"], tm["capture_pct"], tm["capturable"]),
+                (tm["limp_pct"], tm["capture_pct"], tm["capturable"]),
+                (sm.get("limp_pct"), sm.get("capture_pct"), sm.get("capturable")),
+                tag,
+            )
+            ck(
+                "capture.log",
+                (lm.get("limp_pct"), lm.get("capture_pct"), lm.get("capturable"))
+                == (tm["limp_pct"], tm["capture_pct"], tm["capturable"]),
+                (tm["limp_pct"], tm["capture_pct"], tm["capturable"]),
+                (lm.get("limp_pct"), lm.get("capture_pct"), lm.get("capturable")),
+                tag,
+            )
         else:
             sk("capture", "no species limp ratio in this data")
             sk("capture.log", "no species limp ratio in this data")
@@ -940,18 +1335,32 @@ def _compare_one(r, truth, v, where):
             continue
         any_ammo = True
         mine = [x for x in hits if x["src"] == "h%d" % i and not x.get("pre") and not x.get("syn")]
-        bad = [(x["t"], x.get("ammo"), [a for _t, a in alog if _t <= x["t"] + 0.1][-1:] or None) for x in mine
-               if x.get("ammo") not in ammo_window(alog, x["t"])]
-        ck("ammo.hits", not bad, "every hit tagged with the ammo loaded around it (u8 +0x689)",
-           "%d of %d hits differ: %s" % (len(bad), len(mine), bad[:5]), "hunter %d" % i)
+        bad = [
+            (x["t"], x.get("ammo"), [a for _t, a in alog if _t <= x["t"] + 0.1][-1:] or None)
+            for x in mine
+            if x.get("ammo") not in ammo_window(alog, x["t"])
+        ]
+        ck(
+            "ammo.hits",
+            not bad,
+            "every hit tagged with the ammo loaded around it (u8 +0x689)",
+            "%d of %d hits differ: %s" % (len(bad), len(mine), bad[:5]),
+            "hunter %d" % i,
+        )
     if not any_ammo:
         sk("ammo.hits", "no gunner ammo byte in this data")
-    tk = [e for e in log.get("taken", [])]
+    tk = list(log.get("taken", []))
     for i, h in truth["hunters"].items():
         mine = [e for e in tk if e.get("h") == i]
         hit = [-e["d"] for e in mine if e.get("kind") == "hit"]
         heal = sum(e["d"] for e in mine if e.get("kind") == "heal")
-        ck("taken.total", sum(hit) == h["taken"], h["taken"], sum(hit), "hunter %d: HP lost while up (+0x2E4 drops)" % i)
+        ck(
+            "taken.total",
+            sum(hit) == h["taken"],
+            h["taken"],
+            sum(hit),
+            "hunter %d: HP lost while up (+0x2E4 drops)" % i,
+        )
         ck("taken.hits", len(hit) == h["taken_hits"], h["taken_hits"], len(hit), "hunter %d: HP drop events" % i)
         ck("taken.max", max(hit or [0]) == h["max_taken"], h["max_taken"], max(hit or [0]), "hunter %d" % i)
         ck("taken.heal", heal == h["healed"], h["healed"], heal, "hunter %d: HP gained while up (merged heals)" % i)
@@ -961,24 +1370,58 @@ def _compare_one(r, truth, v, where):
         sh = [h for h in hits if h["src"] == s["id"]]
         ck("src.sum", s["damage"] == sum(h["dmg"] for h in sh), sum(h["dmg"] for h in sh), s["damage"], s["id"])
         nl = [h for h in sh if not h.get("pre")]
-        ck("src.hits", s["hits"] == len([h for h in nl if not h.get("dot")]), len([h for h in nl if not h.get("dot")]), s["hits"],
-           s["id"] + " (poison ticks are damage over time, not hits)")
+        ck(
+            "src.hits",
+            s["hits"] == len([h for h in nl if not h.get("dot")]),
+            len([h for h in nl if not h.get("dot")]),
+            s["hits"],
+            s["id"] + " (poison ticks are damage over time, not hits)",
+        )
         ns = [h for h in nl if not h.get("syn")]
-        ck("src.max", s["max_hit"] == max([h["dmg"] for h in ns] or [0]), max([h["dmg"] for h in ns] or [0]), s["max_hit"], s["id"])
-        ck("src.pct", total > 0 and _near(s["pct"], 100.0 * s["damage"] / total, 0.051), round(100.0 * s["damage"] / total, 1) if total else 0,
-           s["pct"], s["id"])
+        ck(
+            "src.max",
+            s["max_hit"] == max([h["dmg"] for h in ns] or [0]),
+            max([h["dmg"] for h in ns] or [0]),
+            s["max_hit"],
+            s["id"],
+        )
+        ck(
+            "src.pct",
+            total > 0 and _near(s["pct"], 100.0 * s["damage"] / total, 0.051),
+            round(100.0 * s["damage"] / total, 1) if total else 0,
+            s["pct"],
+            s["id"],
+        )
         liv = sum(h["dmg"] for h in nl)
         lo, hi = liv / max(comb + 0.05, 1.0), liv / max(comb - 0.05, 1.0)
-        ck("src.dps", (lo - 0.011 <= s["dps"] <= hi + 0.011) if comb > 0 else s["dps"] == 0, "%.2f..%.2f" % (lo, hi), s["dps"], s["id"])
+        ck(
+            "src.dps",
+            (lo - 0.011 <= s["dps"] <= hi + 0.011) if comb > 0 else s["dps"] == 0,
+            f"{lo:.2f}..{hi:.2f}",
+            s["dps"],
+            s["id"],
+        )
         if s["id"].startswith("h") and s["id"][1:].isdigit():
             i = int(s["id"][1:])
             h = truth["hunters"].get(i)
             if h:
                 ck("src.local", bool(s["local"]) == h["local"], h["local"], s["local"], s["id"])
                 if h["name"] and not h["player"]:
-                    ck("src.label", s["label"] == h["name"], h["name"], s["label"], s["id"] + " (Felyne record 0x09A03FB0)")
+                    ck(
+                        "src.label",
+                        s["label"] == h["name"],
+                        h["name"],
+                        s["label"],
+                        s["id"] + " (Felyne record 0x09A03FB0)",
+                    )
                 elif h["name"]:
-                    ck("src.label", s["label"] == h["name"] and s["name"] == h["name"], h["name"], (s["label"], s["name"]), s["id"])
+                    ck(
+                        "src.label",
+                        s["label"] == h["name"] and s["name"] == h["name"],
+                        h["name"],
+                        (s["label"], s["name"]),
+                        s["id"],
+                    )
                 else:
                     sk("src.label", "hunter names unknown")
                 if h["weapon"]:
@@ -988,9 +1431,14 @@ def _compare_one(r, truth, v, where):
     lost = sum(m["hp_lost"] + m["lost_before"] for m in truth["monsters"])
     n_pre = sum(sum(1 for a in m["acc"] if a["pre"] > 0) for m in truth["monsters"] if m["lost_before"])
     pend = 0 if truth["ended"] else sum(int(m["recent_est"]) + 2 for m in truth["monsters"])
-    ck("dmg.all", lost - n_pre <= total <= lost + pend, lost, total,
-       "all sources vs HP actually lost on large monsters (incl. %d lost before the first frame; the pre-start "
-       "seeding rounds down by <= 1 per hunter)" % sum(m["lost_before"] for m in truth["monsters"]))
+    ck(
+        "dmg.all",
+        lost - n_pre <= total <= lost + pend,
+        lost,
+        total,
+        "all sources vs HP actually lost on large monsters (incl. %d lost before the first frame; the pre-start "
+        "seeding rounds down by <= 1 per hunter)" % sum(m["lost_before"] for m in truth["monsters"]),
+    )
 
 
 def _poison_checks(ck, sk, tm, mh, tag):
@@ -1012,9 +1460,13 @@ def _poison_checks(ck, sk, tm, mh, tag):
         loose = pz["drop_all"].get(k, 0)
         tot = sum(got.values())
         share = {i: v for i, v in (pz["share"].get(k) or {}).items() if v > 0}
-        ck("poison.credit", tot <= loose and drop - tot <= other + 2,
-           "%d..%d HP of poison ticks (<= %d of it not a hunter's)" % (drop - other - 2, loose, other),
-           tot, "%s poisoning %d: dot damage vs HP lost in frames with the poison flag and no hunter hit" % (tag, k))
+        ck(
+            "poison.credit",
+            tot <= loose and drop - tot <= other + 2,
+            "%d..%d HP of poison ticks (<= %d of it not a hunter's)" % (drop - other - 2, loose, other),
+            tot,
+            "%s poisoning %d: dot damage vs HP lost in frames with the poison flag and no hunter hit" % (tag, k),
+        )
         if k in pz["ambiguous"]:
             sk("poison.share", "%s poisoning %d: buildup of simultaneous hits" % (tag, k))
             continue
@@ -1023,9 +1475,15 @@ def _poison_checks(ck, sk, tm, mh, tag):
             continue
         s_tot = float(sum(share.values()))
         ok = set(got) <= {"h%d" % i for i in share} and all(
-            abs(got.get("h%d" % i, 0) - tot * v / s_tot) <= 1.0001 for i, v in share.items())
-        ck("poison.share", ok, {"h%d" % i: round(tot * v / s_tot, 1) for i, v in share.items()}, got,
-           "%s poisoning %d: share of the buildup %s" % (tag, k, share))
+            abs(got.get("h%d" % i, 0) - tot * v / s_tot) <= 1.0001 for i, v in share.items()
+        )
+        ck(
+            "poison.share",
+            ok,
+            {"h%d" % i: round(tot * v / s_tot, 1) for i, v in share.items()},
+            got,
+            "%s poisoning %d: share of the buildup %s" % (tag, k, share),
+        )
 
 
 def ammo_window(alog, t, flight=0.6, slack=0.1):

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import sys
 import time
 
@@ -96,8 +98,12 @@ class MeterCore:
 
     def refresh_history(self, snap, prev_status):
         st = self.state
-        need = (st["view"] == "history" or snap["status"] in ("village", "ended") or not st["history_all"]
-                or (snap["status"] != prev_status))
+        need = (
+            st["view"] == "history"
+            or snap["status"] in ("village", "ended")
+            or not st["history_all"]
+            or (snap["status"] != prev_status)
+        )
         now = self.clock()
         if need and (now - self.hist_at > HISTORY_TTL_S or snap["status"] != prev_status):
             self.hist_at = now

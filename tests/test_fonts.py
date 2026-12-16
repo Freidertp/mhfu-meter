@@ -8,9 +8,12 @@ class BundledFonts(unittest.TestCase):
         if not fonts.FONT_DIR.is_dir():
             self.skipTest("no assets/fonts")
         import gi
+
         gi.require_version("PangoCairo", "1.0")
         from gi.repository import PangoCairo
+
         from mhfu_meter.ui import themes
+
         self.assertTrue(fonts.register())
         names = {f.get_name() for f in PangoCairo.FontMap.get_default().list_families()}
         self.assertIn("Archivo Meter Condensed", names)

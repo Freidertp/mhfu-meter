@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 _TABLE = []
 for _lv in (1, 2, 3):
     _TABLE.append(("Normal S Lv%d" % _lv, "Normal %d" % _lv, None))
@@ -10,7 +12,7 @@ for _lv in (1, 2, 3):
 for _lv in (1, 2, 3):
     _TABLE.append(("Clust S Lv%d" % _lv, "Clust %d" % _lv, None))
 for _n in ("Flaming", "Water", "Thunder", "Freeze", "Dragon"):
-    _TABLE.append(("%s S" % _n, _n, None))
+    _TABLE.append((f"{_n} S", _n, None))
 for _lv in (1, 2):
     _TABLE.append(("Recov S Lv%d" % _lv, "Recov %d" % _lv, None))
 for _n, _st in (("Poison", "poison"), ("Para", "s4"), ("Sleep", "s2")):

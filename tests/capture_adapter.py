@@ -1,6 +1,6 @@
 import json
 
-from mhfu_meter.model import Sample, HunterS, MonsterS, NodeS
+from mhfu_meter.model import HunterS, MonsterS, NodeS, Sample
 
 VT = 0x089BB3CC
 
@@ -8,8 +8,15 @@ VT = 0x089BB3CC
 def _node(info):
     b = bytes.fromhex(info["b1e_30"])
     cls, hidx, _ = info["own_cls_hidx"]
-    return NodeS(owner_ptr=int(info["own"], 16), owner_class=cls, owner_hunter_index=hidx or 0,
-                 motion=b[0], dtype=b[1], crit_bits=b[13], ko=b[18])
+    return NodeS(
+        owner_ptr=int(info["own"], 16),
+        owner_class=cls,
+        owner_hunter_index=hidx or 0,
+        motion=b[0],
+        dtype=b[1],
+        crit_bits=b[13],
+        ko=b[18],
+    )
 
 
 def samples(path, faint_reward=True):
@@ -59,8 +66,26 @@ def samples(path, faint_reward=True):
             for p, m in mons.items():
                 if "max" not in m or "hp" not in m:
                     continue
-                ms.append(MonsterS(ptr=int(p, 16), species=m["sp"], hp=m["hp"], max_hp=m["max"], defmult=0.95,
-                                   pending=list(m["pend"]), hit_flag=m["hit"], acc=[a & 0xFFFF for a in m["acc"]],
-                                   node=lastinfo.get(p) if m.get("node") else None))
-        yield Sample(t=t, overlay=overlay, timer=timer, reward=reward, local=0,
-                     hunters=hunters if in_quest else [], monsters=ms, wall=1_800_000_000 + t)
+                ms.append(
+                    MonsterS(
+                        ptr=int(p, 16),
+                        species=m["sp"],
+                        hp=m["hp"],
+                        max_hp=m["max"],
+                        defmult=0.95,
+                        pending=list(m["pend"]),
+                        hit_flag=m["hit"],
+                        acc=[a & 0xFFFF for a in m["acc"]],
+                        node=lastinfo.get(p) if m.get("node") else None,
+                    )
+                )
+        yield Sample(
+            t=t,
+            overlay=overlay,
+            timer=timer,
+            reward=reward,
+            local=0,
+            hunters=hunters if in_quest else [],
+            monsters=ms,
+            wall=1_800_000_000 + t,
+        )

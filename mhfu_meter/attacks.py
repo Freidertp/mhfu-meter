@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 GUNNERS = frozenset({"lbg", "hbg", "bow"})
 _IMPACT = frozenset({"hammer", "hh"})
 

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 import subprocess
@@ -9,10 +11,20 @@ from pathlib import Path
 from .. import history, paths
 
 MODES = (
-    ("damage", "Damage"), ("attacks", "My attacks"), ("parts", "Parts"), ("taken", "Taken"),
-    ("carts", "Carts"), ("ko", "Stun"), ("status", "Status"), ("activity", "Activity"),
-    ("areas", "Areas"), ("timeline", "Timeline"), ("hits", "Hits"), ("compare", "Compare"),
-    ("history", "History"), ("food", "Food"),
+    ("damage", "Damage"),
+    ("attacks", "My attacks"),
+    ("parts", "Parts"),
+    ("taken", "Taken"),
+    ("carts", "Carts"),
+    ("ko", "Stun"),
+    ("status", "Status"),
+    ("activity", "Activity"),
+    ("areas", "Areas"),
+    ("timeline", "Timeline"),
+    ("hits", "Hits"),
+    ("compare", "Compare"),
+    ("history", "History"),
+    ("food", "Food"),
 )
 MODE_IDS = tuple(m for m, _ in MODES)
 MODE_TITLES = dict(MODES)
@@ -70,18 +82,39 @@ def save_prefs(prefs: dict, path=None) -> bool:
 
 
 DEFAULTS = {
-    "view": "damage", "segment": "quest", "drill": None, "menu": None, "compact": False,
-    "history": [], "history_all": [], "local_label": None, "hdr_bottom": 28, "saved": None,
-    "session": [], "numbers": "full", "rank_numbers": False, "locked": False, "hover": None,
-    "compare_with": None, "chips": {}, "regions": [], "menu_regions": [], "tips": {}, "tip_rows": {},
-    "hist_off": 0, "confirm": None, "food_style": "a", "food_more": False,
-    "drill_cols": "short", "status_inline": False, "show_total": False,
+    "view": "damage",
+    "segment": "quest",
+    "drill": None,
+    "menu": None,
+    "compact": False,
+    "history": [],
+    "history_all": [],
+    "local_label": None,
+    "hdr_bottom": 28,
+    "saved": None,
+    "session": [],
+    "numbers": "full",
+    "rank_numbers": False,
+    "locked": False,
+    "hover": None,
+    "compare_with": None,
+    "chips": {},
+    "regions": [],
+    "menu_regions": [],
+    "tips": {},
+    "tip_rows": {},
+    "hist_off": 0,
+    "confirm": None,
+    "food_style": "a",
+    "food_more": False,
+    "drill_cols": "short",
+    "status_inline": False,
+    "show_total": False,
 }
 
 
 def new_state(snap, cfg=None, prefs=None):
-    st = {k: (dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v)
-          for k, v in DEFAULTS.items()}
+    st = {k: (dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v) for k, v in DEFAULTS.items()}
     st["snap"] = snap
     st["cache"] = {}
     if cfg is not None:
@@ -144,8 +177,9 @@ def hit_test(state, x, y, button):
 
 
 def popen_runner(argv, data: bytes) -> bool:
-    p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
+    p = subprocess.Popen(
+        argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
+    )
 
     def feed():
         try:
@@ -163,9 +197,19 @@ def popen_runner(argv, data: bytes) -> bool:
 
 
 class Controller:
-
-    def __init__(self, engine, state, width=320, opacity=0.85, render_fn=None, runner=popen_runner,
-                 pref_file=None, pictures_dir=None, clock=time.monotonic, summary_fn=None):
+    def __init__(
+        self,
+        engine,
+        state,
+        width=320,
+        opacity=0.85,
+        render_fn=None,
+        runner=popen_runner,
+        pref_file=None,
+        pictures_dir=None,
+        clock=time.monotonic,
+        summary_fn=None,
+    ):
         self.engine, self.state = engine, ensure(state)
         self.width, self.opacity = width, opacity
         self.render_fn = render_fn
@@ -182,8 +226,16 @@ class Controller:
     def _save(self):
         st = self.state
         seg = st["segment"] if st["segment"] in ("quest", "session") else "quest"
-        save_prefs({"mode": st["view"], "segment": seg, "numbers": st["numbers"],
-                    "rank_numbers": st["rank_numbers"], "locked": st["locked"]}, self.pref_file)
+        save_prefs(
+            {
+                "mode": st["view"],
+                "segment": seg,
+                "numbers": st["numbers"],
+                "rank_numbers": st["rank_numbers"],
+                "locked": st["locked"],
+            },
+            self.pref_file,
+        )
 
     def click(self, x, y, button):
         act = hit_test(self.state, x, y, button)
@@ -304,8 +356,9 @@ class Controller:
 
     def _hist_move(self, delta):
         st = self.state
-        st["hist_off"] = history.clamp_off(st.get("hist_off", 0) + delta, len(st.get("history_all") or []),
-                                           HISTORY_ROWS)
+        st["hist_off"] = history.clamp_off(
+            st.get("hist_off", 0) + delta, len(st.get("history_all") or []), HISTORY_ROWS
+        )
 
     def scroll(self, dy):
         st = self.state
@@ -370,6 +423,7 @@ class Controller:
 
     def summary(self):
         from .. import analysis
+
         fn = self.summary_fn or analysis.summary_text
         st = self.state
         seg = st["segment"] if st["segment"] != "session" else "quest"
@@ -396,6 +450,7 @@ class Controller:
 
     def save_png(self):
         import cairo
+
         st = dict(self.state, menu=None, hover=None, chips={})
         st.pop("hint_h", None)
         try:

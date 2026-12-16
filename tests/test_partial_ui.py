@@ -11,8 +11,15 @@ from mhfu_meter.ui import uistate as U
 
 
 def _rec(i, dur, outcome="clear", partial=None, sp="rathalos"):
-    r = {"id": i, "started": "2026-01-0%dT10:00:00" % i, "duration_s": dur, "outcome": outcome,
-         "target_species": [sp], "players": [], "carts": 0}
+    r = {
+        "id": i,
+        "started": "2026-01-0%dT10:00:00" % i,
+        "duration_s": dur,
+        "outcome": outcome,
+        "target_species": [sp],
+        "players": [],
+        "carts": 0,
+    }
     if partial:
         r["partial"] = partial
     return r
@@ -20,7 +27,9 @@ def _rec(i, dur, outcome="clear", partial=None, sp="rathalos"):
 
 class PartialAnalysis(unittest.TestCase):
     def test_outcome_word(self):
-        self.assertEqual(A.outcome_word({"outcome": "clear", "captured": True, "partial": "start"}), ("partial", "PARTIAL"))
+        self.assertEqual(
+            A.outcome_word({"outcome": "clear", "captured": True, "partial": "start"}), ("partial", "PARTIAL")
+        )
         self.assertEqual(A.outcome_word({"outcome": "ended", "partial": "both"}), ("partial", "PARTIAL"))
         self.assertEqual(A.outcome_word({"outcome": "clear", "partial": None}), ("clear", "CLEAR"))
         self.assertEqual(A.outcome_word({"outcome": "clear", "captured": True}), ("clear", "CAPTURED"))
@@ -48,6 +57,7 @@ class PartialRender(unittest.TestCase):
             numbers = "full"
             rank_numbers = False
             theme = "glassmin_a"
+
         e = DemoEngine(skip=0)
         e.force_status("village")
         e.start()
@@ -63,6 +73,7 @@ class PartialRender(unittest.TestCase):
         def spy(self, s, *a, **k):
             seen.append(str(s))
             return orig(self, s, *a, **k)
+
         with mock.patch.object(paint.Painter, "text", spy):
             surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 320, 600)
             APP.render(cairo.Context(surf), st, 320, 0.85, draw=True)

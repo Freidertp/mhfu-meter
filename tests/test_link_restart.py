@@ -4,7 +4,8 @@ import threading
 import time
 import unittest
 
-from mhfu_meter import addrs, link as L, questsync
+from mhfu_meter import addrs, questsync
+from mhfu_meter import link as L
 from mhfu_meter.config import Config, LinkConfig
 from mhfu_meter.engine import Engine
 from mhfu_meter.linksynth import Plan, views
@@ -19,12 +20,43 @@ FPS = addrs.FRAMES_PER_SEC
 
 
 def _q(t, timer, hp=1000, wall=1.8e9):
-    h = HunterS(index=0, ptr=0x09C80000, vtable=addrs.HUNTER_VTABLE, hp=100, state=0, section=92, weapon="gs",
-                name="Hunter", drawn=1, max_hp=100)
-    m = MonsterS(ptr=0x09D00000, species=52, hp=hp, max_hp=1400, defmult=1.0, pending=[0] * 8, hit_flag=0,
-                 acc=[0, 0, 0, 0], node=None, owned=1, section=92)
-    return Sample(t=t, overlay=addrs.OVERLAY_QUEST, timer=timer, reward=2700, local=0, hunters=[h], monsters=[m],
-                  quest_state=1, penalty=900, wall=wall + t)
+    h = HunterS(
+        index=0,
+        ptr=0x09C80000,
+        vtable=addrs.HUNTER_VTABLE,
+        hp=100,
+        state=0,
+        section=92,
+        weapon="gs",
+        name="Hunter",
+        drawn=1,
+        max_hp=100,
+    )
+    m = MonsterS(
+        ptr=0x09D00000,
+        species=52,
+        hp=hp,
+        max_hp=1400,
+        defmult=1.0,
+        pending=[0] * 8,
+        hit_flag=0,
+        acc=[0, 0, 0, 0],
+        node=None,
+        owned=1,
+        section=92,
+    )
+    return Sample(
+        t=t,
+        overlay=addrs.OVERLAY_QUEST,
+        timer=timer,
+        reward=2700,
+        local=0,
+        hunters=[h],
+        monsters=[m],
+        quest_state=1,
+        penalty=900,
+        wall=wall + t,
+    )
 
 
 def _lobby(t, wall=1.8e9):
@@ -85,8 +117,11 @@ class TrackerPartialTests(unittest.TestCase):
 
 
 def _key(wall0, wall1, timer0, timer1, names=("Hunter", "Partner"), mons=((52, 1400),)):
-    return {"span": {"wall0": wall0, "wall1": wall1, "timer0": timer0, "timer1": timer1},
-            "mons": [list(m) for m in mons], "names": list(names)}
+    return {
+        "span": {"wall0": wall0, "wall1": wall1, "timer0": timer0, "timer1": timer1},
+        "mons": [list(m) for m in mons],
+        "names": list(names),
+    }
 
 
 class SameQuestTests(unittest.TestCase):
@@ -132,12 +167,16 @@ class SameQuestTests(unittest.TestCase):
 
 class AdoptTests(unittest.TestCase):
     def test_local_flag_follows_this_meter(self):
-        peer = {"id": "20261215-213850", "started": "2026-12-15T21:38:50", "partial": None, "meal": {"x": 1},
-                "players": [{"name": "Hunter", "local": True}, {"name": "Partner", "local": False}],
-                "sources": [{"id": "h1", "name": "Hunter", "local": True}, {"id": "h0", "name": "Partner",
-                                                                            "local": False}],
-                "log": {"hunters": {"1": {"name": "Hunter", "local": True}, "0": {"name": "Partner", "local": False}}},
-                "link": {"merged": True, "exact": True, "peer": "Partner"}}
+        peer = {
+            "id": "20261215-213850",
+            "started": "2026-12-15T21:38:50",
+            "partial": None,
+            "meal": {"x": 1},
+            "players": [{"name": "Hunter", "local": True}, {"name": "Partner", "local": False}],
+            "sources": [{"id": "h1", "name": "Hunter", "local": True}, {"id": "h0", "name": "Partner", "local": False}],
+            "log": {"hunters": {"1": {"name": "Hunter", "local": True}, "0": {"name": "Partner", "local": False}}},
+            "link": {"merged": True, "exact": True, "peer": "Partner"},
+        }
         parts = [{"id": "20261215-214455", "players": [{"name": "Partner", "local": True}], "meal": {"y": 2}}]
         rec = questsync.adopt(peer, parts, "", "Hunter")
         self.assertEqual([p["local"] for p in rec["players"]], [False, True])
@@ -162,6 +201,7 @@ class WireTests(unittest.TestCase):
         self.assertEqual(L.unpack_json_z(L.pack_json_z(obj)), obj)
         self.assertIsNone(L.unpack_json_z(b"not deflate"))
         import zlib
+
         z = zlib.compressobj(9, zlib.DEFLATED, -15)
         bomb = z.compress(b"[" + b" " * (L.MAX_RECORD_INFLATE + 10) + b"]") + z.flush()
         self.assertIsNone(L.unpack_json_z(bomb))
@@ -200,10 +240,16 @@ class _Poller:
 
 
 def _rec(rid, wall0, wall1, timer0, timer1, partial=None, local="Partner"):
-    r = {"id": rid, "started": "2026-12-15T21:38:50", "outcome": "clear", "captured": True, "duration_s": 1.0,
-         "players": [{"name": n, "label": n, "local": n == local, "damage": 1} for n in ("Hunter", "Partner")],
-         "monsters": [{"large": True, "species": 52, "max_hp": 1400}],
-         "span": {"wall0": wall0, "wall1": wall1, "timer0": timer0, "timer1": timer1}}
+    r = {
+        "id": rid,
+        "started": "2026-12-15T21:38:50",
+        "outcome": "clear",
+        "captured": True,
+        "duration_s": 1.0,
+        "players": [{"name": n, "label": n, "local": n == local, "damage": 1} for n in ("Hunter", "Partner")],
+        "monsters": [{"large": True, "species": 52, "max_hp": 1400}],
+        "span": {"wall0": wall0, "wall1": wall1, "timer0": timer0, "timer1": timer1},
+    }
     if partial:
         r["partial"] = partial
     return r
@@ -247,7 +293,7 @@ class EngineAdoptTests(unittest.TestCase):
             self.assertEqual(lk.sent, [("record", "20261215-220000")])
 
 
-PLAN = dict(duration=40.0, owners=[(0.0, "A"), (8.0, "B"), (14.0, "A"), (30.0, "B")], max_hp=3000, hz=50.0)
+PLAN = {"duration": 40.0, "owners": [(0.0, "A"), (8.0, "B"), (14.0, "A"), (30.0, "B")], "max_hp": 3000, "hz": 50.0}
 CUT_S, GAP_S = 15.0, 9.0
 
 
@@ -257,6 +303,7 @@ def _engine(rec_dir, lc, data_dir):
     if lc is None:
         rm = ReplayMemory(rec_dir)
         from mhfu_meter.engine import Poller
+
         return Engine(cfg, poller=Poller(mem=rm, clock=rm.clock, wall_clock=rm.wall_clock), clock=rm.now), None, rm
     lnk = L.Link(lc, log=QUIET)
     lnk.flush_s = 0.01
@@ -281,6 +328,7 @@ class RestartTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from mhfu_meter import merge
+
         cls._saved = (merge.MAX_WAIT_S, merge.PEER_LIVE_S)
         merge.MAX_WAIT_S = merge.PEER_LIVE_S = 12.0
         cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -296,6 +344,7 @@ class RestartTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         from mhfu_meter import merge
+
         merge.MAX_WAIT_S, merge.PEER_LIVE_S = cls._saved
         cls.tmp.cleanup()
 
@@ -402,6 +451,7 @@ class RestartTests(unittest.TestCase):
         core.refresh_session()
         self.assertEqual(core.state["session"], [])
         from mhfu_meter import analysis as A
+
         self.assertEqual(A.outcome_word(rows[0]), ("partial", "PARTIAL"))
 
 

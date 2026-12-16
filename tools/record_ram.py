@@ -22,7 +22,6 @@ TAIL_S = 10.0
 
 
 class Segment:
-
     def __init__(self, cfg, inner, meta, dump_every, out):
         self.t0 = time.monotonic()
         self.inner = inner
@@ -30,8 +29,9 @@ class Segment:
         self.writer = RecordingWriter(None, meta)
         self.rec = RecordingMemory(inner, self.writer, dump_every_s=dump_every)
         self.cfg = dataclasses.replace(cfg, data_dir=os.path.join(out, ".candidate"))
-        self.eng = Engine(self.cfg, poller=Poller(self.rec, clock=self.rec.clock, wall_clock=self.rec.wall_clock),
-                          clock=self.rec.now)
+        self.eng = Engine(
+            self.cfg, poller=Poller(self.rec, clock=self.rec.clock, wall_clock=self.rec.wall_clock), clock=self.rec.now
+        )
         self.dir = None
         self.last_quest = None
 
@@ -58,15 +58,23 @@ class Segment:
         rec = recs[-1] if recs else None
         summary = {"stopped": why, "quests_saved": len(recs)}
         if rec:
-            summary.update(outcome=rec.get("outcome"), targets=rec.get("targets"),
-                           target_species=rec.get("target_species"), quest_id=rec.get("id"),
-                           quest_duration_s=rec.get("duration_s"), players=len(rec.get("players", [])),
-                           total_damage=rec.get("total_damage"))
+            summary.update(
+                outcome=rec.get("outcome"),
+                targets=rec.get("targets"),
+                target_species=rec.get("target_species"),
+                quest_id=rec.get("id"),
+                quest_duration_s=rec.get("duration_s"),
+                players=len(rec.get("players", [])),
+                total_damage=rec.get("total_damage"),
+            )
         self.writer.close(summary)
         dur = (self.writer.last_t - self.writer.first_t) if self.writer.frames else 0.0
-        return (f"{os.path.basename(self.dir)}: {self.writer.frames} frames, {dur:.0f} s, "
-                f"{self.writer.bytes / 1e6:.2f} MB, {summary.get('outcome') or 'no result'}"
-                + (f", {', '.join(summary['targets'])}" if summary.get("targets") else "") + f" ({why})")
+        return (
+            f"{os.path.basename(self.dir)}: {self.writer.frames} frames, {dur:.0f} s, "
+            f"{self.writer.bytes / 1e6:.2f} MB, {summary.get('outcome') or 'no result'}"
+            + (f", {', '.join(summary['targets'])}" if summary.get("targets") else "")
+            + f" ({why})"
+        )
 
 
 def main(argv=None):
@@ -86,8 +94,7 @@ def main(argv=None):
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     inner = PSPMemory()
-    meta = default_meta(poll_hz=cfg.poll_hz, source="live",
-                        recorder={k: v for k, v in vars(args).items()})
+    meta = default_meta(poll_hz=cfg.poll_hz, source="live", recorder=dict(vars(args).items()))
     cpu0, wall0 = time.process_time(), time.monotonic()
     seg = Segment(cfg, inner, meta, args.dump_every, out)
     nxt = time.monotonic()

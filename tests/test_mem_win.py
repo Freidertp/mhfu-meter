@@ -1,17 +1,22 @@
 import ctypes
 import unittest
 
-from mhfu_meter import addrs, mem
-from mhfu_meter import mem_win
+from mhfu_meter import addrs, mem, mem_win
 from mhfu_meter.engine import Poller
-from mhfu_meter.mem_win import (WindowsMemory, Win32Api, WM_USER_GET_BASE_POINTER, RAM_SPAN, BASE_RECHECK_S,
-                                STILL_ACTIVE, PROCESSENTRY32W)
+from mhfu_meter.mem_win import (
+    BASE_RECHECK_S,
+    PROCESSENTRY32W,
+    RAM_SPAN,
+    STILL_ACTIVE,
+    WM_USER_GET_BASE_POINTER,
+    Win32Api,
+    WindowsMemory,
+)
 
 GID = addrs.GAME_ID_ADDR
 
 
 class FakeApi:
-
     def __init__(self, procs=None, bases=None, ram=None):
         self.procs = procs or {}
         self.bases = bases or {}
@@ -54,7 +59,7 @@ class FakeApi:
         off = address - base - addrs.RAM_BASE
         if off < 0 or off + n > len(self.ram):
             return None
-        return bytes(self.ram[off:off + n])
+        return bytes(self.ram[off : off + n])
 
     def bases_for(self, handle):
         pid = handle - 1000
@@ -70,7 +75,7 @@ class FakeApi:
 
     def put(self, addr, data):
         off = (addr & 0x3FFFFFFF) - addrs.RAM_BASE
-        self.ram[off:off + len(data)] = data
+        self.ram[off : off + len(data)] = data
 
 
 def ppsspp(hwnd_base=0x7F0000000000, game=True, hwnd=11, pid=100):
@@ -117,16 +122,20 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(WindowsMemory(api).attach(), "unsupported")
 
     def test_prefers_ppssppwnd(self):
-        api = FakeApi({1: ("PPSSPPWindows64.exe", [(7, "Other", True), (8, "PPSSPPWnd", False), (9, "PPSSPPWnd", True)])},
-                      {7: 0x1000_0000, 8: 0x2000_0000, 9: 0x3000_0000})
+        api = FakeApi(
+            {1: ("PPSSPPWindows64.exe", [(7, "Other", True), (8, "PPSSPPWnd", False), (9, "PPSSPPWnd", True)])},
+            {7: 0x1000_0000, 8: 0x2000_0000, 9: 0x3000_0000},
+        )
         m = WindowsMemory(api)
         m.attach()
         self.assertEqual(m.hwnd, 9)
         self.assertEqual(api.queries[0][0], 9)
 
     def test_only_main_window_is_queried(self):
-        api = FakeApi({1: ("PPSSPPWindows64.exe", [(7, "Other", True), (8, "PPSSPPDebugger", True)])},
-                      {7: 0x1000_0000, 8: 0x2000_0000})
+        api = FakeApi(
+            {1: ("PPSSPPWindows64.exe", [(7, "Other", True), (8, "PPSSPPDebugger", True)])},
+            {7: 0x1000_0000, 8: 0x2000_0000},
+        )
         m = WindowsMemory(api)
         self.assertEqual(m.attach(), "no_emulator")
         self.assertEqual(api.queries, [])
@@ -134,8 +143,10 @@ class AttachTests(unittest.TestCase):
         self.assertIn("main window", m.detail)
 
     def test_second_process(self):
-        api = FakeApi({1: ("PPSSPPWindows64.exe", [(5, "PPSSPPWnd", True)]),
-                       2: ("PPSSPPWindows.exe", [(6, "PPSSPPWnd", True)])}, {5: 0x10000000, 6: 0x20000000})
+        api = FakeApi(
+            {1: ("PPSSPPWindows64.exe", [(5, "PPSSPPWnd", True)]), 2: ("PPSSPPWindows.exe", [(6, "PPSSPPWnd", True)])},
+            {5: 0x10000000, 6: 0x20000000},
+        )
         api.deny.add(1)
         api.put(GID, addrs.GAME_ID)
         m = WindowsMemory(api)
@@ -177,8 +188,13 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(self.m.u8(0x08001000), ord("h"))
 
     def test_out_of_range(self):
-        for a, n in ((0x07FFFFFF, 1), (0x08000000 + RAM_SPAN, 1), (0x08000000 + RAM_SPAN - 2, 4), (0x08001000, 0),
-                     (0x08001000, -1)):
+        for a, n in (
+            (0x07FFFFFF, 1),
+            (0x08000000 + RAM_SPAN, 1),
+            (0x08000000 + RAM_SPAN - 2, 4),
+            (0x08001000, 0),
+            (0x08001000, -1),
+        ):
             self.assertIsNone(self.m.read(a, n))
         self.assertEqual(self.api.reads, [])
         self.m.close()

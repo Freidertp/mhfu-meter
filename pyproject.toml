@@ -30,7 +30,7 @@ dependencies = []
 [project.optional-dependencies]
 linux-gtk = ["PyGObject", "pycairo"]
 windows-qt = ["PySide6-Essentials", "pycairo"]
-dev = ["ruff"]
+dev = ["ruff==0.17.7", "mypy==2.4.1", "coverage==7.18.0", "pre-commit"]
 
 [project.urls]
 Homepage = "https://github.com/Freidertp/mhfu-meter"
@@ -49,14 +49,51 @@ mhfu_meter = ["**/*.css", "**/*.ttf", "**/*.txt", "**/*.md"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-extend-exclude = ["from-monster-session", "recordings", "captures", "previews", "dist", "build", ".backup-*"]
+extend-exclude = ["recordings", "captures", "previews", "dist", "build", ".backup-*", "tools/render_font_preview.py"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "B"]
-ignore = ["E501", "E701", "E702", "E731", "E741", "B905", "B007"]
+select = [
+    "E", "W", "F", "B", "I", "UP", "SIM", "C4", "RUF", "PIE", "RET", "PGH", "ISC", "LOG", "PERF", "FURB", "PLE",
+    "PLW", "FA", "ANN",
+]
+ignore = ["E501", "E731", "E741", "B905", "ANN401", "PLW2901", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.isort]
+required-imports = ["from __future__ import annotations"]
+known-first-party = ["mhfu_meter"]
 
 [tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN", "I002"]
+"tools/**" = ["ANN", "I002", "E402"]
+"packaging/**" = ["ANN", "I002"]
+"tests/e2e/harness.py" = ["E402"]
 "mhfu_meter/ui/app.py" = ["E402", "F401"]
 "mhfu_meter/ui/views.py" = ["F401"]
-"tests/e2e/harness.py" = ["E402"]
-"tools/**" = ["E402"]
+
+[tool.ruff.format]
+line-ending = "lf"
+
+[tool.mypy]
+python_version = "3.11"
+files = ["mhfu_meter"]
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+no_implicit_optional = true
+strict_equality = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["gi", "gi.*", "cairo", "PySide6", "PySide6.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.coverage.run]
+source = ["mhfu_meter"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+precision = 1

@@ -10,7 +10,9 @@ from mhfu_meter.ramsynth import synthesize
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Write two synthetic recordings of one 2-player quest, as seen by each console, for a local two-meter live link test")
+    ap = argparse.ArgumentParser(
+        description="Write two synthetic recordings of one 2-player quest, as seen by each console, for a local two-meter live link test"
+    )
     ap.add_argument("out")
     ap.add_argument("--duration", type=float, default=100.0)
     ap.add_argument("--seed", type=int, default=7)
@@ -23,7 +25,7 @@ def main():
     lines = ["%s %d" % (plan.names[i], per[i]) for i in range(2)]
     with open(os.path.join(a.out, "expected.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
-    print("wrote %s/A and %s/B; expected exact damage:\n  %s" % (a.out, a.out, "\n  ".join(lines)))
+    print("wrote {}/A and {}/B; expected exact damage:\n  {}".format(a.out, a.out, "\n  ".join(lines)))
 
 
 if __name__ == "__main__":
