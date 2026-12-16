@@ -6,6 +6,14 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
+## [14]
+
+Maintenance release. The meter behaves exactly as in v13.
+
+### Changed
+
+- CI: updated GitHub Actions (checkout, setup-python, upload-artifact and download-artifact).
+
 ## [13]
 
 Maintenance release: code quality, tests and documentation. The meter behaves exactly as in v12.
