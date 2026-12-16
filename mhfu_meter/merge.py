@@ -350,8 +350,10 @@ class LinkMerger:
                     pm = None
             elif pm is not None:
                 v.div_since = None
+            lost = 0
             if pm is None:
                 v.lp = v.ppend = v.pown = v.php = None
+                lost = v.cred["P"]
                 v.cred["P"] = 0
             prev = {"L": (v.lhp, v.lpend), "P": (v.php, v.ppend)}
             dl = _delta(m.acc, v.la)
@@ -411,6 +413,9 @@ class LinkMerger:
             if v.deficit > 0 and not switched and s.t > v.def_until:
                 self._note(f"HP of the two consoles did not converge after a switch ({v.deficit} HP)")
                 v.deficit = 0
+            if lost > 0 and src == "L":
+                v.deficit = max(v.deficit, lost)
+                v.def_until = s.t + HOLD_S
             v.src = src
             d = deltas[src]
             if carry is not None and old is not None:
