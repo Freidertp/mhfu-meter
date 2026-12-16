@@ -53,7 +53,9 @@ The result screen after a quest, with the live link chip:
 1. Download `mhfu-meter-windows.zip` from the [Releases](https://github.com/Freidertp/mhfu-meter/releases) page and
    unzip it anywhere you can write to. Keep `mhfu-meter.exe` and the `_internal` folder together.
 2. Start PPSSPP and load the game, then run `mhfu-meter.exe`. A bar-chart icon appears in the tray.
-3. Windows SmartScreen may warn on first start. Choose More info, then Run anyway.
+3. Releases are not code signed yet, so Windows SmartScreen may warn the first time. To avoid it, right-click the
+   zip before unzipping, open Properties, tick Unblock and press OK. Otherwise choose More info, then Run anyway.
+   Updates installed by the meter itself do not trigger the warning.
 
 The meter checks GitHub Releases for new versions and always asks before installing one. No Python or admin rights are
 needed. See [docs/windows.md](docs/windows.md).
@@ -167,8 +169,9 @@ Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## Code signing
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/). See the [code signing policy](docs/code-signing-policy.md).
+Windows builds are currently unsigned. Every release is built from this repository by GitHub Actions and ships with a
+SHA-256 checksum. Signing will follow the [code signing policy](docs/code-signing-policy.md) once a certificate is
+available.
 
 ## License
 

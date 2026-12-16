@@ -6,6 +6,13 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
+## [12]
+
+### Changed
+
+- README and code signing policy now state that Windows builds are not signed yet, and explain how to avoid the
+  SmartScreen warning on first install.
+
 ## [11] - Initial public release
 
 ### Added
