@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import sys
 from pathlib import Path
 
@@ -16,6 +17,14 @@ from mhfu_meter.ui import uistate as U
 
 
 def main(argv):
+    ap = argparse.ArgumentParser(description="Render the food menu preview to a PNG.")
+    ap.add_argument("snapshot", nargs="?", help="kitchen snapshot (default: captures/kitchen/menu3.bin)")
+    ap.add_argument("output", nargs="?", help="output PNG (default: previews/food_menu3.png)")
+    ap.add_argument("--hover", metavar="[KIND:]INDEX", help="hover a row, e.g. 3 or food:3")
+    ap.add_argument("--style", default="list", help="food style (default: list)")
+    ap.add_argument("--more", action="store_true", help="show the extended list")
+    ap.add_argument("-v", action="store_true", help="also print the combos")
+    ap.parse_args(argv)
     hover = None
     if "--hover" in argv:
         i = argv.index("--hover")
