@@ -803,10 +803,10 @@ class Tracker:
             return
         q.end_t = q.last_t
         large = [x for x in list(q.tracks.values()) + q.retired if x.large]
-        if q.qend == 7:
-            q.outcome = "abandoned"
-        elif q.carts >= 3 or q.timer_zero or q.qend == 5:
+        if q.carts >= 3 or q.timer_zero or q.qend == 5:
             q.outcome = "fail"
+        elif q.qend == 7:
+            q.outcome = "abandoned"
         elif q.qstate_cleared or (large and all(x.dead for x in large)):
             q.outcome = "clear"
         else:

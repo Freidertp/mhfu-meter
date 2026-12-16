@@ -10,6 +10,7 @@ at v11. `pyproject.toml` carries the same number as its static version.
 
 ### Fixed
 
+- A quest that ends after three carts is saved as FAIL, not as abandoned (the game sets the same end byte for both).
 - Updater: when Windows (Smart App Control or another App Control policy) blocked the restart of the freshly
   installed meter, the update helper crashed with a traceback and the user thought the update had failed. The helper
   now retries through the shell and, if that is blocked too, shows "MHFU Meter was updated to vN. Windows blocked the

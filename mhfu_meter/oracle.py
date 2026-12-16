@@ -761,10 +761,10 @@ class Oracle:
         large = [m for m in q.mons if m.large]
         player_faints = [x for x in q.faints if x["vtable"] == HUNTER_VT]
         carts = q.seed + len(player_faints)
-        if q.qs6 == 7:
-            outcome = "abandoned"
-        elif carts >= 3 or q.timer_zero:
+        if carts >= 3 or q.timer_zero:
             outcome = "fail"
+        elif q.qs6 == 7:
+            outcome = "abandoned"
         elif q.qs0_cleared or (large and all(m.dead for m in large)):
             outcome = "clear"
         else:
@@ -1106,7 +1106,7 @@ def _compare_one(r: Result, truth: Truth, v: dict[str, Any], where: str) -> None
             "cleared with a large monster alive and its tranquilizer flag 0x01 set (+0x522)",
         )
         if truth["qs6"] is not None:
-            want = {4: "clear", 5: "fail", 7: "abandoned"}.get(truth["qs6"])
+            want = {4: "clear", 5: "fail", 7: "fail" if truth["outcome"] == "fail" else "abandoned"}.get(truth["qs6"])
             if want:
                 ck("outcome.qs6", v["outcome"] == want, want, v["outcome"], "u8 0x09A05F06 = {}".format(truth["qs6"]))
         else:

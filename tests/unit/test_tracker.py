@@ -405,6 +405,22 @@ class Lifecycle(unittest.TestCase):
         tr2.feed(smp(3, [], overlay="lobby_task.ovl"))
         self.assertEqual(tr2.snapshot()["quest"]["outcome"], "clear")
 
+    def test_three_carts_fail_even_with_abandon_byte(self):
+        tr = Tracker(Config())
+        tr.feed(smp(1, [mon()], hs=hunters()))
+        for t in (2, 3, 4):
+            h = hunters()
+            h[0].hp = 0
+            tr.feed(smp(t, [mon()], hs=h, quest_end=7))
+            tr.feed(smp(t + 0.5, [mon()], hs=hunters(), quest_end=7))
+        tr.feed(smp(9, [], overlay="lobby_task.ovl", hs=[], quest_end=7))
+        self.assertEqual(tr.snapshot()["quest"]["outcome"], "fail")
+        tr2 = Tracker(Config())
+        tr2.feed(smp(1, [mon()], hs=hunters()))
+        tr2.feed(smp(2, [mon()], hs=hunters(), quest_end=7))
+        tr2.feed(smp(3, [], overlay="lobby_task.ovl", hs=[], quest_end=7))
+        self.assertEqual(tr2.snapshot()["quest"]["outcome"], "abandoned")
+
     def test_old_recording_defaults_to_owned(self):
         d = smp(1, [mon()]).to_dict()
         for m in d["monsters"]:
