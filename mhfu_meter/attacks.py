@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from typing import Any
+
 GUNNERS = frozenset({"lbg", "hbg", "bow"})
 _IMPACT = frozenset({"hammer", "hh"})
 
-TABLE = {
+TABLE: dict[str, dict[Any, str]] = {
     "gs": {
         48: "Overhead Slash / Draw Attack",
         36: "Side Slash",
@@ -89,7 +91,7 @@ TABLE = {
 NO_POWER = "Item / other (no power)"
 
 
-def _lookup(weapon, motion, dtype):
+def _lookup(weapon: str, motion: int, dtype: Any) -> str | None:
     t = TABLE.get(weapon)
     if not t:
         return None
@@ -100,29 +102,29 @@ def _lookup(weapon, motion, dtype):
     return t.get(motion)
 
 
-def _mot(motion):
+def _mot(motion: Any) -> int:
     try:
         return int(motion)
     except (TypeError, ValueError):
         return 0
 
 
-def is_known(weapon, motion, dtype=None) -> bool:
+def is_known(weapon: str, motion: Any, dtype: Any = None) -> bool:
     m = _mot(motion)
     return m == 0 or _lookup(weapon, m, dtype) is not None
 
 
-def attack_name(weapon, motion, dtype=None) -> str:
+def attack_name(weapon: str, motion: Any, dtype: Any = None) -> str:
     m = _mot(motion)
     if m == 0:
         return NO_POWER
     n = _lookup(weapon, m, dtype)
     if n:
         return n
-    return "Shot (power %d)" % m if weapon in GUNNERS else "Unknown attack (power %d)" % m
+    return f"Shot (power {m})" if weapon in GUNNERS else f"Unknown attack (power {m})"
 
 
-def damage_kind(weapon):
+def damage_kind(weapon: str) -> str | None:
     if weapon in _IMPACT:
         return "Impact"
     if weapon in GUNNERS:
