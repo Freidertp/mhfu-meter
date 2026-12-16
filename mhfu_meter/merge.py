@@ -29,6 +29,8 @@ SUM_TOL = 3
 WALL_TOL_S = 300.0
 DIVERGE_HP = 0.15
 DIVERGE_S = 6.0
+IDLE_S = 5.0
+LOCAL = ""
 
 
 def _delta(new: Sequence[int], old: Sequence[int] | None) -> list[int]:
@@ -94,49 +96,48 @@ def _iqr(v: Iterable[float]) -> float:
     return ordered[(3 * n) // 4] - ordered[n // 4] if n >= 4 else 0.0
 
 
+class _SM:
+    __slots__ = ("acc", "bad", "claim_t", "cred", "div_since", "hp", "own", "pend", "ptr")
+
+    def __init__(self) -> None:
+        self.acc: list[int] | None = None
+        self.pend: list[int] | None = None
+        self.own: int | None = None
+        self.hp: int | None = None
+        self.ptr: int | None = None
+        self.div_since: float | None = None
+        self.bad = False
+        self.cred = 0
+        self.claim_t = -1e9
+
+    def reset(self) -> None:
+        self.acc = self.pend = self.own = self.hp = None
+
+
 class _VMon:
-    __slots__ = (
-        "bad",
-        "cred",
-        "def_until",
-        "deficit",
-        "div_since",
-        "hp",
-        "la",
-        "lhp",
-        "lown",
-        "lp",
-        "lpend",
-        "old",
-        "old_until",
-        "peer_ptr",
-        "php",
-        "pown",
-        "ppend",
-        "src",
-        "vacc",
-    )
+    __slots__ = ("def_until", "deficit", "hp", "old", "old_until", "s", "src", "vacc")
 
     def __init__(self, acc: Sequence[int]) -> None:
         self.vacc = list(acc)
-        self.la: list[int] | None = None
-        self.lp: list[int] | None = None
-        self.lpend: list[int] | None = None
-        self.ppend: list[int] | None = None
-        self.lown: int | None = None
-        self.pown: int | None = None
+        self.s: dict[str, _SM] = {LOCAL: _SM()}
         self.src: str | None = None
-        self.lhp: int | None = None
-        self.php: int | None = None
         self.deficit = 0
         self.def_until = -1e9
         self.hp: int | None = None
-        self.peer_ptr: int | None = None
-        self.div_since: float | None = None
-        self.bad = False
-        self.cred = {"L": 0, "P": 0}
         self.old: str | None = None
         self.old_until = -1e9
+
+
+class _Source:
+    __slots__ = ("al", "gen", "idle_since", "last_arrival", "s", "t")
+
+    def __init__(self) -> None:
+        self.t: list[float] = []
+        self.s: list[Sample] = []
+        self.gen: int | None = None
+        self.last_arrival = -1e9
+        self.al = Aligner()
+        self.idle_since: float | None = None
 
 
 class LinkMerger:
@@ -144,11 +145,7 @@ class LinkMerger:
         self.tracker = Tracker(cfg)
         self.log: Callable[[str], None] = log or (lambda m: None)
         self.q: deque[tuple[float, Sample | None, str | None]] = deque()
-        self.peer_t: list[float] = []
-        self.peer_s: list[Sample] = []
-        self.peer_gen: int | None = None
-        self.last_arrival = -1e9
-        self.al = Aligner()
+        self.srcs: dict[str, _Source] = {}
         self.vm: dict[tuple[int, int, int], _VMon] = {}
         self.quest_id: str | None = None
         self.stats = self._new_stats()
@@ -192,34 +189,47 @@ class LinkMerger:
         if peer_name:
             self.peer_name = peer_name
 
-    def add_peer(self, gen: int | None, s: Sample | None, now: float) -> None:
-        if gen != self.peer_gen:
-            self.peer_gen = gen
-            self.peer_t, self.peer_s = [], []
-            self.al = Aligner()
+    def set_sources(self, sources: dict[str, str]) -> None:
+        for k in [k for k in self.srcs if k not in sources]:
+            del self.srcs[k]
+
+    def add_peer(self, gen: int | None, s: Sample | None, now: float, src: str = "p") -> None:
+        sc = self.srcs.get(src)
+        if sc is None:
+            sc = self.srcs[src] = _Source()
+        if gen != sc.gen:
+            sc.gen = gen
+            sc.t, sc.s = [], []
+            sc.al = Aligner()
             for v in self.vm.values():
-                v.lp = v.ppend = v.pown = v.php = None
-        self.last_arrival = now
+                c = v.s.get(src)
+                if c is not None:
+                    c.reset()
+        sc.last_arrival = now
         if s is None or s.overlay != addrs.OVERLAY_QUEST:
-            if self.peer_s and (s is None or s.overlay != addrs.OVERLAY_QUEST):
-                self.peer_t, self.peer_s = [], []
+            if sc.idle_since is None:
+                sc.idle_since = now
+            if sc.s:
+                sc.t, sc.s = [], []
             if s is not None:
-                self.al.peer(s)
+                sc.al.peer(s)
             return
-        self.al.peer(s)
-        if self.peer_t and s.t < self.peer_t[-1]:
-            self.peer_t, self.peer_s = [], []
-        self.peer_t.append(s.t)
-        self.peer_s.append(s)
-        if self.peer_t[0] < s.t - PEER_KEEP_S - 2:
-            k = bisect.bisect_left(self.peer_t, s.t - PEER_KEEP_S)
-            del self.peer_t[:k]
-            del self.peer_s[:k]
+        sc.idle_since = None
+        sc.al.peer(s)
+        if sc.t and s.t < sc.t[-1]:
+            sc.t, sc.s = [], []
+        sc.t.append(s.t)
+        sc.s.append(s)
+        if sc.t[0] < s.t - PEER_KEEP_S - 2:
+            k = bisect.bisect_left(sc.t, s.t - PEER_KEEP_S)
+            del sc.t[:k]
+            del sc.s[:k]
 
     def push_local(self, t: float, s: Sample | None, status: str | None = None) -> None:
         self.q.append((t, s, status))
         if s is not None:
-            self.al.local(s)
+            for sc in self.srcs.values():
+                sc.al.local(s)
 
     def pump(self, now: float, flush: bool = False) -> None:
         while self.q:
@@ -247,26 +257,41 @@ class LinkMerger:
     def _wait(self, t: float, s: Sample, now: float) -> bool:
         if not self.connected or s.overlay != addrs.OVERLAY_QUEST:
             return False
-        if now - t >= MAX_WAIT_S or now - self.last_arrival > PEER_LIVE_S:
+        if now - t >= MAX_WAIT_S:
             return False
-        if self.al.offset is None:
-            return True
-        return not (self.peer_t and self.peer_t[-1] + self.al.offset >= t)
+        for sc in self.srcs.values():
+            if now - sc.last_arrival > PEER_LIVE_S:
+                continue
+            if sc.idle_since is not None and now - sc.idle_since > IDLE_S:
+                continue
+            if sc.s and isinstance(self._match(s, sc.s[-1]), str):
+                continue
+            if sc.al.offset is None or not (sc.t and sc.t[-1] + sc.al.offset >= t):
+                return True
+        return False
 
-    def _peer_at(self, t: float) -> Sample | None:
-        if self.al.offset is None or not self.peer_t:
+    def _peer_at(self, sc: _Source, t: float) -> Sample | None:
+        if sc.al.offset is None or not sc.t:
             return None
-        if self.al.spread is not None and self.al.spread > SPREAD_MAX_S:
+        if sc.al.spread is not None and sc.al.spread > SPREAD_MAX_S:
             return None
-        tp = t - self.al.offset
-        k = bisect.bisect_right(self.peer_t, tp) - 1
-        if k < 0 or tp - self.peer_t[k] > PEER_STALE_S:
+        tp = t - sc.al.offset
+        k = bisect.bisect_right(sc.t, tp) - 1
+        if k < 0 or tp - sc.t[k] > PEER_STALE_S:
             return None
-        return self.peer_s[k]
+        return sc.s[k]
 
     @staticmethod
     def _players(hs: Iterable[HunterS]) -> list[HunterS]:
         return [h for h in hs if h.vtable == addrs.HUNTER_VTABLE]
+
+    def _match(self, s: Sample, p: Sample) -> dict[int, int] | str:
+        if s.wall and p.wall and abs(s.wall - p.wall) > WALL_TOL_S:
+            return f"the partner's stream is from another time (clocks {s.wall - p.wall:.0f} s apart); not merged"
+        hmap = self._hunter_map(s, p)
+        if hmap is None:
+            return "the partner's stream is a different party or quest; not merged"
+        return hmap
 
     def _hunter_map(self, s: Sample, p: Sample) -> dict[int, int] | None:
         loc = {h.index: h for h in s.hunters}
@@ -285,18 +310,18 @@ class LinkMerger:
             return None
         return out
 
-    def _pair(self, m: MonsterS, v: _VMon, p: Sample) -> MonsterS | None:
+    def _pair(self, m: MonsterS, v: _VMon, k: str, c: _SM, p: Sample) -> MonsterS | None:
         cands = [pm for pm in p.monsters if pm.species == m.species and pm.max_hp == m.max_hp]
         if not cands:
             return None
-        if v.peer_ptr is not None:
+        if c.ptr is not None:
             for pm in cands:
-                if pm.ptr == v.peer_ptr:
+                if pm.ptr == c.ptr:
                     return pm
-        taken = {x.peer_ptr for x in self.vm.values() if x is not v}
+        taken = {x.s[k].ptr for x in self.vm.values() if x is not v and k in x.s}
         free = [pm for pm in cands if pm.ptr not in taken] or cands
         pm = min(free, key=lambda x: abs(x.hp - m.hp))
-        v.peer_ptr = pm.ptr
+        c.ptr = pm.ptr
         return pm
 
     def merge(self, s: Sample) -> Sample:
@@ -304,29 +329,35 @@ class LinkMerger:
             return s
         st = self.stats
         st["samples"] += 1
-        p = self._peer_at(s.t) if self.connected else None
-        hmap: dict[int, int] | None = None
-        if p is not None and s.wall and p.wall and abs(s.wall - p.wall) > WALL_TOL_S:
-            self._note(f"the partner's stream is from another time (clocks {s.wall - p.wall:.0f} s apart); not merged")
-            p = None
-        if p is not None:
-            hmap = self._hunter_map(s, p)
-            if hmap is None:
-                self._note("the partner's stream is a different party or quest; not merged")
-                p = None
-            else:
-                st["with_peer"] += 1
+        use: dict[str, tuple[Sample, dict[int, int]]] = {}
+        fails: list[str] = []
+        if self.connected:
+            for k in sorted(self.srcs):
+                p = self._peer_at(self.srcs[k], s.t)
+                if p is None:
+                    continue
+                r = self._match(s, p)
+                if isinstance(r, str):
+                    fails.append(r)
+                    continue
+                use[k] = (p, r)
+        if use:
+            st["with_peer"] += 1
+            for p, _hm in use.values():
                 for h in p.hunters:
                     if h.index == p.local and h.name:
                         st["peer_names"].add(h.name)
-        elif self.connected and any(m.owned == 0 for m in s.monsters if is_large(m.species)):
-            st["est_risk"] += 1
-            self._note(
-                "no aligned data from the partner (link slow, or not in the same quest yet)"
-                if self.al.offset is not None
-                else "waiting for the quest timer to align the streams",
-                quiet=250,
-            )
+        else:
+            if fails:
+                self._note(fails[0])
+            if self.connected and any(m.owned == 0 for m in s.monsters if is_large(m.species)):
+                st["est_risk"] += 1
+                self._note(
+                    "no aligned data from the partner (link slow, or not in the same quest yet)"
+                    if any(sc.al.offset is not None for sc in self.srcs.values())
+                    else "waiting for the quest timer to align the streams",
+                    quiet=250,
+                )
         lptr = {h.index: h.ptr for h in s.hunters}
         mons: list[MonsterS] = []
         changed = False
@@ -338,92 +369,135 @@ class LinkMerger:
             v = self.vm.get(key)
             if v is None:
                 v = self.vm[key] = _VMon(m.acc)
-            pm = self._pair(m, v, p) if p is not None and not v.bad else None
-            if pm is not None and abs(pm.hp - m.hp) > DIVERGE_HP * max(1, m.max_hp):
-                if v.div_since is None:
-                    v.div_since = s.t
-                elif s.t - v.div_since > DIVERGE_S:
-                    v.bad = True
-                    self._note(
-                        f"the partner's {species_name(m.species)} HP does not follow ours; that monster is not merged"
-                    )
-                    pm = None
-            elif pm is not None:
-                v.div_since = None
+            side: dict[str, MonsterS] = {LOCAL: m}
+            deltas: dict[str, list[int]] = {}
+            prev: dict[str, tuple[int | None, list[int] | None]] = {}
+            hm: dict[str, dict[int, int]] = {}
+            fresh: set[str] = set()
             lost = 0
-            if pm is None:
-                v.lp = v.ppend = v.pown = v.php = None
-                lost = v.cred["P"]
-                v.cred["P"] = 0
-            prev = {"L": (v.lhp, v.lpend), "P": (v.php, v.ppend)}
-            dl = _delta(m.acc, v.la)
-            if v.lown == 0 and m.owned and _acq_jump(dl, m, v.lpend, v.lhp):
-                st["acq_sync"] += 1
-                self._note("this console's acc[] jumped when it took the monster over; jump ignored")
-                dl = [0, 0, 0, 0]
-            v.la, v.lpend, v.lown, v.lhp = list(m.acc), list(m.pending), m.owned, m.hp
-            dp = [0, 0, 0, 0]
-            paired = pm is not None and hmap is not None
-            if pm is not None and hmap is not None:
+            for k in sorted((set(v.s) | set(use)) - {LOCAL}):
+                c = v.s.get(k)
+                pm = None
+                if k in use and (c is None or not c.bad):
+                    if c is None:
+                        c = v.s[k] = _SM()
+                    pm = self._pair(m, v, k, c, use[k][0])
+                    if pm is not None and abs(pm.hp - m.hp) > DIVERGE_HP * max(1, m.max_hp):
+                        if c.div_since is None:
+                            c.div_since = s.t
+                        elif s.t - c.div_since > DIVERGE_S:
+                            c.bad = True
+                            self._note(
+                                f"the partner's {species_name(m.species)} HP does not follow ours; that monster is not merged"
+                            )
+                            pm = None
+                    elif pm is not None:
+                        c.div_since = None
+                if c is None:
+                    continue
+                if pm is None:
+                    c.reset()
+                    lost += c.cred
+                    c.cred = 0
+                    if k not in self.srcs:
+                        del v.s[k]
+                    continue
+                hmap = use[k][1]
                 pacc = [0, 0, 0, 0]
                 for i, a in enumerate(pm.acc[:4]):
                     j = hmap.get(i, i)
                     if 0 <= j < 4:
                         pacc[j] = a
-                dp = _delta(pacc, v.lp)
-                if v.pown == 0 and pm.owned and _acq_jump(dp, pm, v.ppend, v.php):
+                dp = _delta(pacc, c.acc)
+                if c.own == 0 and pm.owned and _acq_jump(dp, pm, c.pend, c.hp):
                     st["acq_sync"] += 1
                     self._note("the partner's acc[] jumped when it took the monster over; jump ignored")
                     dp = [0, 0, 0, 0]
-                v.lp, v.ppend, v.pown, v.php = pacc, list(pm.pending), pm.owned, pm.hp
-            peer_wins = paired and not m.owned and bool(pm is not None and pm.owned)
-            src = "P" if peer_wins else "L"
-            side: dict[str, MonsterS] = {"L": m}
-            if pm is not None and paired:
-                side["P"] = pm
-            deltas = {"L": dl, "P": dp}
+                prev[k] = (c.hp, c.pend)
+                if c.own == 0 and pm.owned:
+                    fresh.add(k)
+                    c.claim_t = s.t
+                c.acc, c.pend, c.own, c.hp = pacc, list(pm.pending), pm.owned, pm.hp
+                side[k] = pm
+                deltas[k] = dp
+                hm[k] = hmap
+            lc = v.s[LOCAL]
+            prev[LOCAL] = (lc.hp, lc.pend)
+            dl = _delta(m.acc, lc.acc)
+            if lc.own == 0 and m.owned and _acq_jump(dl, m, lc.pend, lc.hp):
+                st["acq_sync"] += 1
+                self._note("this console's acc[] jumped when it took the monster over; jump ignored")
+                dl = [0, 0, 0, 0]
+            lc.acc, lc.pend, lc.own, lc.hp = list(m.acc), list(m.pending), m.owned, m.hp
+            deltas[LOCAL] = dl
+            if m.owned:
+                src = LOCAL
+            else:
+                claim = [k for k in sorted(side) if k != LOCAL and side[k].owned]
+                keep = [v.src] if v.src in claim else []
+                src = next(iter([k for k in claim if k in fresh] + keep + claim + [LOCAL]))
             src_hp = side[src].hp
             switched = src != v.src and v.src is not None
             if switched:
                 v.old, v.old_until = v.src, s.t + TRAIL_S
             old = v.old if v.old != src and v.old in side and s.t <= v.old_until else None
-            carry: MonsterS | None = None
-            if old is not None and any(deltas[old]):
-                om, (ohp, opend) = side[old], prev[old]
-                if _pend_growth(om.pending, opend) > 0 or (ohp is not None and om.hp < ohp):
-                    carry = om
-                    v.cred[old] += _dmg(deltas[old], om.defmult)
-            v.cred[src] += _dmg(deltas[src], side[src].defmult)
+            trail = {old} if old is not None else set()
+            trail.update(
+                k
+                for k in side
+                if k not in (src, old) and (v.s[k].cred > 0 or (k != LOCAL and s.t - v.s[k].claim_t <= TRAIL_S))
+            )
+            carries: list[str] = []
+            for k in sorted(trail):
+                if any(deltas[k]):
+                    om, (ohp, opend) = side[k], prev[k]
+                    if _pend_growth(om.pending, opend) > 0 or (ohp is not None and om.hp < ohp):
+                        carries.append(k)
+                        v.s[k].cred += _dmg(deltas[k], om.defmult)
+            v.s[src].cred += _dmg(deltas[src], side[src].defmult)
+            left = 0
             for k in sorted(side, key=lambda k: k != src):
                 sm, php = side[k], prev[k][0]
+                ck = v.s[k]
                 x = php - sm.hp if php is not None and sm.hp < php else 0
-                matched = min(x, v.cred[k])
-                v.cred[k] -= matched
+                matched = min(x, ck.cred)
+                ck.cred -= matched
                 if sm.hit_flag == 0 and not any(sm.pending):
-                    v.cred[k] = 0
+                    ck.cred = 0
                 if k == src and switched:
                     if v.hp is not None:
                         v.deficit = max(0, sm.hp + matched - v.hp)
+                        left = max(0, v.hp - sm.hp - matched)
                         v.def_until = s.t + HOLD_S
                 elif k == src:
-                    v.deficit -= min(x - matched, v.deficit)
-                elif k == old and matched > 0:
-                    v.deficit += matched
-                    v.def_until = s.t + HOLD_S
+                    paid = min(x - matched, v.deficit)
+                    v.deficit -= paid
+                    left = x - matched - paid
+                elif k in trail:
+                    shown = min(left, ck.cred)
+                    ck.cred -= shown
+                    left -= shown
+                    covered = min(left, matched)
+                    left -= covered
+                    if matched > covered:
+                        v.deficit += matched - covered
+                        v.def_until = s.t + HOLD_S
             if v.deficit > 0 and not switched and s.t > v.def_until:
                 self._note(f"HP of the two consoles did not converge after a switch ({v.deficit} HP)")
                 v.deficit = 0
-            if lost > 0 and src == "L":
-                v.deficit = max(v.deficit, lost)
+            if lost > 0:
+                v.deficit += lost
                 v.def_until = s.t + HOLD_S
             v.src = src
             d = deltas[src]
-            if carry is not None and old is not None:
-                d = [a + b for a, b in zip(d, deltas[old], strict=False)]
-            elif old is not None and v.cred[old] > 0:
-                carry = side[old]
+            for k in carries:
+                d = [a + b for a, b in zip(d, deltas[k], strict=False)]
+            pass_on = [side[k] for k in carries]
+            pass_on.extend(side[k] for k in sorted(trail) if k not in carries and v.s[k].cred > 0)
             v.vacc = [(a + b) & 0xFFFF for a, b in zip(v.vacc, d, strict=False)]
-            if pm is not None and hmap is not None and src == "P":
+            if src != LOCAL:
+                pm = side[src]
+                hmap = hm[src]
                 st["peer_src"] += 1
                 node = pm.node
                 if node is not None and node.owner_class == 0:
@@ -454,7 +528,7 @@ class LinkMerger:
             else:
                 st["local_src"] += 1
                 mm = replace(m, acc=list(v.vacc)) if v.vacc != list(m.acc) else m
-            if carry is not None:
+            for carry in pass_on:
                 mm = replace(
                     mm,
                     pending=[a + b for a, b in zip(mm.pending, carry.pending, strict=False)],
@@ -473,17 +547,20 @@ class LinkMerger:
 
     def info(self) -> dict[str, Any]:
         st = self.stats
+        als = [sc.al for _k, sc in sorted(self.srcs.items()) if sc.al.offset is not None]
+        al = als[0] if als else None
         return {
             "samples": st["samples"],
             "with_peer": st["with_peer"],
             "peer_src": st["peer_src"],
             "est_risk": st["est_risk"],
             "acq_sync": st["acq_sync"],
-            "offset": round(self.al.offset, 3) if self.al.offset is not None else None,
-            "spread": round(self.al.spread, 3) if self.al.spread is not None else None,
+            "offset": round(al.offset, 3) if al is not None and al.offset is not None else None,
+            "spread": round(al.spread, 3) if al is not None and al.spread is not None else None,
             "reasons": dict(st["reasons"]),
             "failed": st["failed"],
             "peer_names": sorted(st["peer_names"]),
+            "sources": len(self.srcs),
         }
 
 
@@ -502,6 +579,7 @@ def check_record(rec: dict[str, Any]) -> tuple[bool, bool, dict[str, Any]]:
             e["est"] += d
         elif src.startswith("h"):
             e["players"] += d
+    joined = rec.get("partial") in ("start", "both")
     ok, lost_all, est_all, out = True, 0, 0, {}
     for k, m in mons.items():
         if not m.get("large"):
@@ -509,7 +587,8 @@ def check_record(rec: dict[str, Any]) -> tuple[bool, bool, dict[str, Any]]:
         pts = m.get("hp") or []
         if not pts:
             continue
-        lost = int(m.get("max_hp") or 0) - max(0, int(pts[-1][1]))
+        top = max(0, int(pts[0][1])) if joined else int(m.get("max_hp") or 0)
+        lost = top - max(0, int(pts[-1][1]))
         e = per.get(k, {"sum": 0, "est": 0, "players": 0})
         good = abs(e["sum"] - lost) <= SUM_TOL
         ok = ok and good

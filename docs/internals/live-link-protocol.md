@@ -159,6 +159,18 @@ only: `push_local()` every poll, `add_peer()` per decoded peer item, `pump()` to
 | `WALL_TOL_S` | 300 s | Allowed disagreement of the two PCs' wall clocks. |
 | `DIVERGE_HP`, `DIVERGE_S` | 0.15, 6 s | Paired monsters whose HP differs by this fraction of max HP for this long are not the same monster. |
 
+### Several sources
+
+`add_peer(gen, s, now, src)` keeps one buffer, one `Aligner`, one generation and one hunter map per source id;
+`set_sources()` drops the state of sources that are no longer listed (their unconfirmed credit is handled like a partner
+drop). Sources whose hunters do not match the local party (or whose wall clock is far off) are ignored for that sample
+and are not waited for; a source idle for `IDLE_S` (5 s) is not waited for either. For each large monster the source is,
+in order: the local console if it owns the monster; a peer that claimed it in this sample (first claim); the source of
+the last sample if it still claims it; the first claiming peer by source id; else the local console. Credit, debt,
+hand-over tail and re-sync detection are kept per console; a console whose claim and hit appear before the old source
+lets go (alignment error between streams) is carried like the old source's tail. A monster owned by a console whose
+stream is missing is estimated, so the record is not exact.
+
 ### Alignment
 
 The quest timer (frames left) runs on both consoles, so for each stream `Q = t + timer / 30` is nearly constant.
@@ -295,3 +307,5 @@ sides, connection cut and reconnect); a non-blocking sender. `tests.integration.
 closed mid-quest and reopened, and both stores end with one identical record. Heavy opt-in tier:
 `MHFU_SLOW=1` with the `RealRecordingTests` class of `test_link_two_engines` (a real two-player recording merged with
 itself must equal the local result, about 25 s).
+
+`views_n(plan)` returns `(samples_per_console, expected, hits)` for 3-4 consoles (one per name in `Plan.names`, owners labelled `A` to `D`, per-console clock, wall and timer skew, and hunter index permutations in `Plan.perms`). `tests.integration.test_link_merge_multi` (about 25 s) covers it; `MHFU_SLOW=1` adds 320 random plans.
