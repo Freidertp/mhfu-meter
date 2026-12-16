@@ -6,9 +6,9 @@ from typing import Any
 
 from .. import analysis as A
 from .. import kitchen
+from . import compact, tooltip, uistate, views
 from . import paint as paint_mod
-from . import tooltip, uistate, views
-from .paint import K, Painter, fmt_int, fmt_time, fnum, hp_color, src_color
+from .paint import K, Painter, fmt_time, fnum, src_color
 from .uistate import MODE_IDS
 from .views import _my_player
 
@@ -77,30 +77,7 @@ def render(cr: Any, state: dict[str, Any], width: float, opacity: float, draw: b
     state["title_h"] = K.title_h
 
     if state["compact"]:
-        h = K.compact_h
-        th = h - 6
-        if live and main:
-            m = main[0]
-            pct = max(0.0, min(100.0, fnum(m.get("pct"))))
-            me = next((s for s in snap["sources"] if s.get("local")), None)
-            p.text(f"{m.get('name', '?')}", K.pad, 0, th, 11.5, True, w=width * 0.36, role="title")
-            p.text(f"{pct:.0f}%", K.pad + width * 0.36 + 4, 0, th, 11, True, hp_color(pct), w=36, align="r")
-            if me:
-                nums = f"{fmt_int(me.get('damage'))}  {fnum(me.get('dps')):.1f}/s"
-                nw = p.measure(nums, 11, role="num") + 2
-                p.text(nums, width - K.pad, 0, th, 11, False, K.txt, align="r", role="num")
-                lab = str(me.get("label") or "You")
-                nmax = max(
-                    20, width - K.pad - nw - 8 - (K.pad + width * 0.36 + 44) - (K.icon_w + 2 if me.get("weapon") else 0)
-                )
-                lw = min(nmax, p.measure(lab, 11, True) + 2)
-                lx = width - K.pad - nw - 6 - lw
-                p.text(lab, lx, 0, th, 11, True, K.txt, w=lw)
-                if me.get("weapon"):
-                    p.icon(me["weapon"], lx - 2 - K.icon_w, 0, th, src_color(me.get("id")), 1.0)
-            p.call("draw_hp_bar", K.pad, th + 1, width - 2 * K.pad, 3, pct, hp_color(pct), False)
-        else:
-            p.text(_status_line(status), K.pad, 0, th, 11, False, K.dim, w=width - 2 * K.pad)
+        h = compact.draw(p, state, snap, main, live, _status_line(status))
         state["hdr_bottom"] = h
         state["regions"], state["menu_regions"], state["tips"], state["tip_rows"] = [], [], {}, {}
         state["_clipped"] = p.clipped
