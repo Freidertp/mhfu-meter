@@ -156,10 +156,10 @@ a `dev` build and does not self-update.
 ### CI and releases
 
 `.github/workflows/windows-build.yml` runs on every push to `main`: unit tests (Windows backend, paths, stream, live
-link, Qt host offscreen, updater), bakes the run number into `mhfu_meter/_version.py`, builds with PyInstaller, smoke
+link, Qt host offscreen, updater), bakes the release number (run number + 10) into `mhfu_meter/_version.py`, builds with PyInstaller, smoke
 tests the Qt host and the built exe (demo overlay must stay up 6 s with no traceback in `meter.log`), zips and
 checksums, smoke tests the full update path (a good update and a broken one that must roll back), uploads the build as a
-workflow artifact, and publishes release `v<run number>` with `mhfu-meter-windows.zip` and
+workflow artifact, and publishes release `v<N>` (N = run number + 10, see [release-process.md](release-process.md)) with `mhfu-meter-windows.zip` and
 `mhfu-meter-windows.zip.sha256`. Details in [internals/updater.md](internals/updater.md).
 
 ## Manual test checklist (first run on a new setup)

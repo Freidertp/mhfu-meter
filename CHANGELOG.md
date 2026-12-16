@@ -6,6 +6,25 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
+## [13]
+
+An engineering-quality release. There are no user-facing behaviour changes.
+
+### Changed
+
+- Type annotations across the whole package, checked by mypy in CI.
+- Stricter ruff rules, and the code is formatted with `ruff format`.
+- Tests are reorganised into `tests/unit`, `tests/integration` and `tests/e2e`. The default run is fast; the slow tests
+  run with `MHFU_SLOW=1`. CI reports coverage.
+- Release notes are generated from this changelog by `tools/release_notes.py` instead of a one-line commit summary.
+- README and architecture documentation rewritten, with diagrams, a module map and a release process document.
+- The internal code signing application guide was removed from the public documentation.
+
+### Added
+
+- A module-boundary test that guards the package layering.
+- Dependabot configuration, a pre-commit configuration and CODEOWNERS.
+
 ## [12]
 
 ### Changed

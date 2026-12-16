@@ -124,8 +124,7 @@ entry point.
 ## Build and CI
 
 `.github/workflows/windows-build.yml` runs on every push to `main`: it installs PyInstaller, PySide6-Essentials and pycairo
-on `windows-latest`, runs the portable unit tests (`tests.test_mem_win`, `test_paths`, `test_stream`, `test_link`,
-`test_link_restart`, `test_qt_host`, `test_update`) with `QT_QPA_PLATFORM=offscreen`, bakes the run number into
+on `windows-latest`, runs the portable unit tests (Windows backend, paths, stream, live link, Qt host, updater) with `QT_QPA_PLATFORM=offscreen`, bakes the release number (run number + 10) into
 `mhfu_meter/_version.py` (a checkout without it is version `dev` and never self-updates), builds the exe, smoke-tests the Qt demo
 for 3 s and the built exe for 6 s (it must stay up and `meter.log` must contain no traceback), and publishes the release.
 Linux tests run from the command line (see `internals/testing.md`); the Qt host and Windows backend are testable on Linux with mocks
