@@ -53,7 +53,9 @@ date). A newer push cancels a run in progress (`concurrency`), so releases go ou
 `build` steps, in order:
 
 1. Check out the repository and install `packaging/windows/requirements-build.txt` (PyInstaller, PySide6-Essentials,
-   pycairo).
+   pycairo) with `--require-hashes`. That file pins every package and its dependencies to exact versions with hashes
+   for Windows x64 and Python 3.13. To update it, edit `packaging/windows/requirements-build.in` and run the
+   `uv pip compile` command shown at the top of the `.txt` file.
 2. Run the portable unit tests with Qt offscreen: Windows backend, paths, recording stream, link between two engines,
    link reconnect, Qt host and updater.
 3. Compute `N` and write `mhfu_meter/_version.py`.
@@ -148,7 +150,7 @@ root:
 
 ```bat
 py -3.12 -m venv .venv-win
-.venv-win\Scripts\pip install -r packaging\windows\requirements-build.txt
+.venv-win\Scripts\pip install --require-hashes -r packaging\windows\requirements-build.txt
 .venv-win\Scripts\pyinstaller packaging\windows\mhfu-meter.spec
 ```
 
