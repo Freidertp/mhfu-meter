@@ -9,7 +9,7 @@ reads PPSSPP's memory and never writes to the game. The packaged build needs no 
 ## Install and first run
 
 1. Download `mhfu-meter-windows.zip` from the latest release on the project's GitHub Releases page. The `.sha256` file
-   next to it holds the zip's SHA-256 if you want to verify the download.
+   next to it holds the zip's SHA-256 if you want to verify the download (see "Verify the download" below).
 2. Windows may warn about the file because the build is not code-signed (see [SmartScreen](#smartscreen-warnings)).
 3. Unzip it to a folder you can write to, for example `Documents\mhfu-meter\`. The zip holds one folder, `mhfu-meter\`,
    with `mhfu-meter.exe` and `_internal\`. Keep them together. Do not use `C:\Program Files`: the updater needs to write
@@ -37,6 +37,13 @@ and put a shortcut to `mhfu-meter.exe` in that folder.
 
 Settings are optional and live in `%APPDATA%\mhfu-meter\config.toml`. Keys, defaults and every file location are in
 [configuration.md](configuration.md). To play with friends and get exact numbers for everyone, see [link.md](link.md).
+
+### Verify the download
+
+This is optional. In PowerShell, in the folder with the zip, run `Get-FileHash mhfu-meter-windows.zip -Algorithm SHA256`
+and compare the result with the `.sha256` file. With the GitHub CLI installed, `gh attestation verify
+mhfu-meter-windows.zip --repo Freidertp/mhfu-meter` checks that this repository's release workflow built the zip
+(releases from v21 onwards). Details: [SECURITY.md](../SECURITY.md#verifying-downloads).
 
 ### SmartScreen warnings
 

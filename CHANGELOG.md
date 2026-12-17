@@ -181,3 +181,13 @@ Maintenance release: code quality, tests and documentation. The meter behaves ex
 - Felyne kitchen view.
 - RAM recording and replay (`record`, `replay`) and `selfcheck` against an independent oracle.
 - Bundled font "Archivo Meter Condensed" (SIL OFL 1.1).
+
+[20]: https://github.com/Freidertp/mhfu-meter/releases/tag/v20
+[19]: https://github.com/Freidertp/mhfu-meter/releases/tag/v19
+[18]: https://github.com/Freidertp/mhfu-meter/releases/tag/v18
+[17]: https://github.com/Freidertp/mhfu-meter/releases/tag/v17
+[16]: https://github.com/Freidertp/mhfu-meter/releases/tag/v16
+[14]: https://github.com/Freidertp/mhfu-meter/releases/tag/v14
+[13]: https://github.com/Freidertp/mhfu-meter/releases/tag/v13
+[12]: https://github.com/Freidertp/mhfu-meter/releases/tag/v12
+[11]: https://github.com/Freidertp/mhfu-meter/releases/tag/v11

@@ -16,12 +16,18 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        args: [--offline, --min-severity, medium]
   - repo: local
     hooks:
       - id: mypy
         name: mypy
         entry: mypy
-        language: system
+        language: python
+        additional_dependencies: [mypy==2.4.1]
         types: [python]
         pass_filenames: false
       - id: check-public

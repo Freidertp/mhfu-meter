@@ -20,7 +20,7 @@ the UI entry points), and `oracle.py` imports none of `tracker`, `engine`, `anal
 
 ```
 python3 -m unittest discover                       # default run: about 790 tests, a few minutes; skips depend on local data and PySide6
-MHFU_SLOW=1 python3 -m unittest discover           # adds the slow tier (long; used by CI)
+MHFU_SLOW=1 python3 -m unittest discover           # adds the slow tier (long; used by the full CI tier and before every release)
 python3 -m unittest discover -s tests/unit -t .    # unit tests only (seconds)
 python3 -m unittest tests.integration.test_ui_themes -v    # one module
 python3 -m unittest discover --durations 20        # slowest tests
@@ -92,16 +92,29 @@ Record your own with `python3 tools/record_ram.py` (see `recordings.md`); `tools
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request; a newer run on the same ref cancels the older one.
+`.github/workflows/ci.yml` has two tiers; a newer run on the same ref cancels the older one.
+
+| Tier | When | What |
+|---|---|---|
+| Fast | Every push and pull request | Jobs `lint` and `test`, aiming for under 5 minutes |
+| Full | Weekly (Mondays), on demand (`workflow_dispatch`, input `full`, default true) and in every release | The same lint and the slow tests under coverage |
 
 | Job | Steps |
 |---|---|
-| `lint` (Python 3.13) | `ruff check .`, `ruff format --check .`, `mypy`, `python tools/check_public.py` (tracked files contain no personal data), `python tools/check_links.py` (relative Markdown links and anchors resolve); pinned `ruff==0.17.7`, `mypy==2.4.1` |
-| `test` (Ubuntu 24.04, xvfb, system PyGObject/GTK4) | `MHFU_SLOW=1 python3 -m coverage run -m unittest discover -v`, then the coverage report, also written to the job summary. Qt tests skip (no PySide6) |
+| `lint` (Python 3.13) | `ruff check .`, `ruff format --check .`, `mypy`, `python tools/check_public.py` (tracked files contain no personal data), `python tools/check_links.py` (relative Markdown links and anchors resolve), and `zizmor`, a security linter for the GitHub Actions workflows; pinned `ruff==0.17.7`, `mypy==2.4.1` |
+| `test`, fast tier (Ubuntu 24.04, xvfb, system PyGObject/GTK4) | `xvfb-run -a python3 -m unittest discover`, without `MHFU_SLOW` and without coverage. Qt tests skip (no PySide6) |
+| `test`, full tier | `MHFU_SLOW=1` under coverage, including the multi-engine live link fuzz and the hand-over sweeps; the coverage report is written to the job summary |
 
 `.github/workflows/windows-build.yml` runs the portable subset on Windows with Qt offscreen: `tests.unit.test_mem_win`,
 `tests.unit.test_paths`, `tests.integration.test_recording_stream`, `tests.integration.test_link_two_engines`,
-`tests.integration.test_link_reconnect`, `tests.integration.test_qt_host`, `tests.unit.test_update`.
+`tests.integration.test_link_reconnect`, `tests.integration.test_qt_host`, `tests.unit.test_update`. Its `checks` job
+calls the CI workflow with the full tier, and a release is published only when the Windows build and the full tier
+both pass ([release-process.md](../release-process.md#what-the-release-workflow-does)). If a flaky test fails the
+full tier, use "Re-run failed jobs" on the release run.
+
+Two more workflows scan the repository: `CodeQL` (`.github/workflows/codeql.yml`, Python and GitHub Actions, on pushes
+to `main`, pull requests and weekly) and `Scorecard` (`.github/workflows/scorecard.yml`, OpenSSF Scorecard on pushes to
+`main` and weekly).
 
 Local lint and type check: `pip install -e ".[dev]"`, then the same commands as the `lint` job. Coverage locally:
 `python3 -m coverage run -m unittest discover && python3 -m coverage report`.

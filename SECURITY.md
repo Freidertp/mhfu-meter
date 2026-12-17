@@ -5,9 +5,9 @@ does not protect.
 
 ## Supported versions
 
-Only the latest release is supported. Fixes ship as a new release and are not backported. The Windows build checks
-GitHub Releases for the latest release and offers to install it ([updater](docs/internals/updater.md)). On Linux, update
-your clone.
+Only the latest release is supported (the highest `v<N>` on the Releases page). Fixes ship as a new release and are
+not backported. The Windows build checks GitHub Releases for the latest release and offers to install it
+([updater](docs/internals/updater.md)). On Linux, update your clone.
 
 ## Reporting a vulnerability
 
@@ -17,6 +17,33 @@ security problem.
 
 Include the release number, the platform, and steps or a proof of concept that reproduce the problem. Expect an
 acknowledgement within a few days. Reporters are credited in the release notes unless they prefer otherwise.
+
+## Verifying downloads
+
+Each release has three assets: `mhfu-meter-windows.zip`, `mhfu-meter-windows.zip.sha256` (the zip's SHA-256) and
+`mhfu-meter-windows.cdx.json` (a list of the Python packages the build was made from, in CycloneDX format).
+
+Check the checksum to detect a damaged download:
+
+    sha256sum -c mhfu-meter-windows.zip.sha256
+
+On Windows, in PowerShell, compare the output with the contents of the `.sha256` file:
+
+    Get-FileHash mhfu-meter-windows.zip -Algorithm SHA256
+
+To check that the zip was built by this repository's release workflow, use the GitHub CLI:
+
+    gh attestation verify mhfu-meter-windows.zip --repo Freidertp/mhfu-meter
+
+The release workflow signs a build provenance attestation and an attestation for the package list with GitHub artifact
+attestations (Sigstore). They exist from v21 onwards; earlier releases have only the checksum. The release notes repeat
+these steps.
+
+Builds are not code signed ([policy](docs/code-signing-policy.md)), so Windows SmartScreen may still warn. An
+attestation shows where a file came from, which is not the same as a code signing certificate.
+
+Releases are immutable: once published, their assets and tag cannot change. The `main` branch and the `v*` tags are
+protected against force pushes and deletion, and the repository uses secret scanning, Dependabot alerts and CodeQL.
 
 ## What the meter protects
 

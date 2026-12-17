@@ -25,24 +25,30 @@ not start the workflow create no run, so they do not consume one. Before pushing
 
 | Change in the push | `Windows release` workflow | `CI` workflow |
 |---|---|---|
-| Any file outside the ignore list below | Builds, tests and publishes `v<N>` | Runs |
-| Only files in the ignore list | Does not start: no build, no release, no run number used | Runs |
-| Manual `workflow_dispatch` of `Windows release` | Builds and tests, never publishes (publish needs a push event) | Not started |
+| Any file outside the ignore list below | Builds, tests, runs the full CI tier and publishes `v<N>` | Fast tier runs |
+| Only files in the ignore list | Does not start: no build, no release, no run number used | Fast tier runs |
+| Manual `workflow_dispatch` of `Windows release` | Builds and runs the full CI tier, never publishes (publish needs a push event) | Called by the release workflow, full tier |
+| Weekly schedule (Mondays) or manual `workflow_dispatch` of `CI` | Not started | Full tier |
 
 The ignore list (`paths-ignore` on the push trigger): root `*.md`, `docs/**`, `.github/**`, `LICENSE`, `.editorconfig`,
-`.pre-commit-config.yaml`, `tools/check_links.py`, `tools/check_public.py`. A skipped push consumes no run number,
-so numbering stays monotonic and leaves no gap. Changes to the workflow itself are on the list, so validate them
-with a manual `workflow_dispatch` run.
+`.gitignore`, `.pre-commit-config.yaml`, `tools/check_links.py`, `tools/check_public.py`. A skipped push consumes no
+run number, so numbering stays monotonic and leaves no gap. Changes to the workflow itself are on the list, so validate
+them with a manual `workflow_dispatch` run.
 
-The `CI` workflow (`ci.yml`) has no path filter. On every push and pull request it runs lint, the link and
-public-content checks, and the tests; the job list is in
-[internals/testing.md](internals/testing.md#continuous-integration).
+The `CI` workflow (`ci.yml`) has no path filter. On every push and pull request it runs the fast tier: lint (including
+the link and public-content checks and `zizmor`) and the default tests, without the slow tests. The full tier adds the
+slow tests under coverage; it runs weekly, on demand and as part of every release. The job list is in
+[internals/testing.md](internals/testing.md#continuous-integration). The `CodeQL` and `Scorecard` workflows scan the
+repository separately and do not affect releases.
 
 ## What the release workflow does
 
-`windows-build.yml` has two jobs. `build` runs on `windows-latest` (Python 3.13, 90 minute limit, read-only
-permissions). `publish` runs on `ubuntu-latest`, is the only job with `contents: write`, and runs only for a push to
-`main`. A newer push cancels a run in progress (`concurrency`), so releases go out in order.
+`windows-build.yml` has three jobs. `build` runs on `windows-latest` (Python 3.13, 90 minute limit, read-only
+permissions). `checks` calls the `CI` workflow with the full tier (lint and the `MHFU_SLOW=1` tests with coverage on
+Ubuntu). `publish` runs on `ubuntu-latest`, needs both `build` and `checks`, is the only job with write permissions,
+and runs only for a push to `main`. All jobs have least-privilege `permissions` and timeouts, checkouts do not keep
+credentials, and every action is pinned to a full commit SHA with a version comment (Dependabot keeps them up to
+date). A newer push cancels a run in progress (`concurrency`), so releases go out in order.
 
 `build` steps, in order:
 
@@ -60,15 +66,23 @@ permissions). `publish` runs on `ubuntu-latest`, is the only job with `contents:
    in `sha256sum` format.
 8. Smoke test the update path with `packaging/windows/update_smoke.py`: a good fake release that must install, and a
    broken one that must roll back ([internals/updater.md](internals/updater.md#updater-smoke-test)).
-9. On a push, write the release notes: the `## [N]` section of `CHANGELOG.md`, extracted by `tools/release_notes.py`,
-   then the commit and the SHA-256. If the build is signed, a line credits SignPath.
-10. Upload the build folder as a workflow artifact, and on a push the zip, checksum and notes as `release-assets`.
+9. Write a CycloneDX SBOM of the Python build environment (the packages PyInstaller bundled from, plus the build
+   tools) as `mhfu-meter-windows.cdx.json`.
+10. On a push, write the release notes: the `## [N]` section of `CHANGELOG.md`, extracted by `tools/release_notes.py`,
+    then the commit. If the build is signed, a line credits SignPath. The workflow appends a "Verify the download"
+    part (the SHA-256 and the `gh attestation verify` command) and a short "Install or update" part (new install:
+    download the zip, unzip, run `mhfu-meter.exe`; existing installs offer the update themselves).
+11. Upload the build folder as a workflow artifact, and on a push the zip, checksum, SBOM and notes as
+    `release-assets`.
 
-`publish` downloads `release-assets` and runs `gh release create v<N>` with both files, `--target` the pushed commit and
-`--latest`. If the tag already exists it does nothing.
+`publish` downloads `release-assets`, creates two signed attestations with GitHub artifact attestations (Sigstore):
+SLSA build provenance for `mhfu-meter-windows.zip`, and an SBOM attestation that links the zip to the SBOM. Then it
+runs `gh release create v<N>` with three assets (`mhfu-meter-windows.zip`, `mhfu-meter-windows.zip.sha256` and
+`mhfu-meter-windows.cdx.json`), `--target` the pushed commit and `--latest`. If the tag already exists it does nothing.
 
-The release workflow does not run the Linux tests or lint. A push whose `CI` run fails can still be released, so keep
-`main` green.
+A release is published only when the Windows build and smoke tests and the full Linux lint and test tier both pass. If
+the full tier fails because of a flaky test, use "Re-run failed jobs" on the release run; the run number, and so the
+release number, stays the same.
 
 ## Releasing
 
@@ -79,16 +93,40 @@ A release commit changes `pyproject.toml`'s `version`, so it is never skipped by
       "Numbering"), with the Keep a Changelog subsections `Added`, `Changed`, `Fixed`, `Removed`. If the section is
       missing, `tools/release_notes.py` falls back to the text "Windows build v<N>." and the release ships with no
       notes.
+- [ ] The link list at the bottom of `CHANGELOG.md` has `[N]: https://github.com/Freidertp/mhfu-meter/releases/tag/vN`.
 - [ ] `pyproject.toml` `version` is `"N"`.
 - [ ] `python3 -m unittest discover` passes; run it with `MHFU_SLOW=1` for changes to tracking, the link or the UI
       ([internals/testing.md](internals/testing.md)).
 - [ ] `ruff check .`, `ruff format --check .`, `mypy`, `python3 tools/check_public.py` and
       `python3 tools/check_links.py` pass.
-- [ ] `CI` on the branch is green.
+- [ ] `CI` on the branch is green (fast tier). The release runs the full tier again, so run `MHFU_SLOW=1` locally first
+      to avoid a failed release run.
 - [ ] Behaviour changes are reflected in the matching document under `docs/` and in the README.
 
-After the push, check that the `Windows release` run is green and that release `v<N>` has the zip, the `.sha256` file
-and the expected notes.
+After the push, check that the `Windows release` run is green and that release `v<N>` has the zip, the `.sha256` file,
+the `.cdx.json` SBOM and the expected notes, and that `gh attestation verify mhfu-meter-windows.zip --repo
+Freidertp/mhfu-meter` succeeds for the downloaded zip.
+
+## Verifying a release
+
+Download the assets and, in the same folder, run one of:
+
+    sha256sum -c mhfu-meter-windows.zip.sha256                  # Linux
+    Get-FileHash mhfu-meter-windows.zip -Algorithm SHA256       # PowerShell, compare with the .sha256 file
+
+    gh attestation verify mhfu-meter-windows.zip --repo Freidertp/mhfu-meter
+
+The attestation check proves that the zip was built by this repository's release workflow. Attestations exist from v21
+onwards; earlier releases have only the checksum. User-facing steps:
+[SECURITY.md](../SECURITY.md#verifying-downloads).
+
+## Repository protections
+
+A ruleset on `main` blocks force pushes and deletion and requires linear history. A ruleset on the tags `v*` blocks
+deleting, moving and force-updating release tags. Repository admins can bypass both. Releases are immutable: once
+published, a release's assets and tag cannot change, so a bad release is fixed by a new one. Merge commits are disabled
+for pull requests (squash or rebase). Secret scanning with push protection, Dependabot alerts and Dependabot security
+updates are on.
 
 ## How installed meters update
 

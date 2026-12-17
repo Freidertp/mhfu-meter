@@ -4,6 +4,8 @@ A read-only damage meter overlay for Monster Hunter Freedom Unite in PPSSPP, wit
 when the party's meters are linked.
 
 [![CI](https://github.com/Freidertp/mhfu-meter/actions/workflows/ci.yml/badge.svg)](https://github.com/Freidertp/mhfu-meter/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Freidertp/mhfu-meter/actions/workflows/codeql.yml/badge.svg)](https://github.com/Freidertp/mhfu-meter/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Freidertp/mhfu-meter/badge)](https://scorecard.dev/viewer/?uri=github.com/Freidertp/mhfu-meter)
 [![Latest release](https://img.shields.io/github/v/release/Freidertp/mhfu-meter)](https://github.com/Freidertp/mhfu-meter/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 ![Platform: Windows | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
@@ -30,8 +32,9 @@ when the party's meters are linked.
    time. To avoid it, right-click the zip before unzipping, open Properties, tick Unblock and press OK. Otherwise
    choose More info, then Run anyway. Updates installed by the meter itself do not trigger the warning.
 
-No Python or admin rights are needed. The meter asks before installing an update. First run, troubleshooting and
-updates: [docs/windows.md](docs/windows.md).
+No Python or admin rights are needed. The meter asks before installing an update. To check a download before running
+it, see [Verifying downloads](SECURITY.md#verifying-downloads). First run, troubleshooting and updates:
+[docs/windows.md](docs/windows.md).
 
 ### Install on Linux
 
@@ -151,7 +154,8 @@ The meter works without configuration. Optional settings live in `config.toml`; 
 ## Development
 
 Setup, checks and code style: [CONTRIBUTING.md](CONTRIBUTING.md). Test tiers and CI:
-[testing.md](docs/internals/testing.md).
+[testing.md](docs/internals/testing.md). Questions and shared setups go to
+[Discussions](https://github.com/Freidertp/mhfu-meter/discussions); bugs and feature requests to issues.
 
 ## Roadmap
 

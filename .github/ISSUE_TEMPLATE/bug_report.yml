@@ -6,7 +6,7 @@ body:
     id: version
     attributes:
       label: Meter version
-      description: Release number (for example v19), shown in the tray tooltip on Windows. Write "dev" when you run from source.
+      description: Release number (such as v20), shown in the tray tooltip on Windows. Write "dev" when you run from source.
     validations:
       required: true
   - type: input

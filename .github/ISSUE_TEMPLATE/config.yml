@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions and setups
+    url: https://github.com/Freidertp/mhfu-meter/discussions
+    about: Ask how to set something up or share your setup. Issues are for bugs and feature requests.
   - name: Security vulnerability
     url: https://github.com/Freidertp/mhfu-meter/security/advisories/new
     about: Report security problems privately, not as a public issue.

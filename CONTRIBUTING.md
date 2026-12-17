@@ -44,9 +44,11 @@ Install the git hook. It runs ruff, mypy, `check_public.py` and `check_links.py`
 | `python3 tools/check_public.py` | Repository rules: no comments or docstrings, no personal data, English only. |
 | `python3 tools/check_links.py` | Checks that every relative Markdown link and anchor resolves. |
 
-CI runs lint, format, type and repository checks and the tests. The jobs are listed in
-[docs/internals/testing.md](docs/internals/testing.md#continuous-integration), which also covers test tiers and the
-oracle. Tests that need GTK, PySide6 or local RAM recordings skip themselves when those are missing.
+CI has two tiers. Every push and pull request runs lint, format, type and repository checks and the fast default
+tests. The full tier (`MHFU_SLOW=1`, with the slow link and tracking tests) runs weekly, on demand and before every
+release. Run `MHFU_SLOW=1 python3 -m unittest discover` locally when you change the link, tracking or the UI. The jobs
+are listed in [docs/internals/testing.md](docs/internals/testing.md#continuous-integration), which also covers test
+tiers and the oracle. Tests that need GTK, PySide6 or local RAM recordings skip themselves when those are missing.
 
 ## Code style
 
@@ -66,10 +68,16 @@ it or changes game state. See [docs/internals/memory-access.md](docs/internals/m
 
 ## Pull requests
 
-1. Open an issue first for larger changes.
+1. Open an issue first for larger changes. Questions and ideas for shared setups go to
+   [Discussions](https://github.com/Freidertp/mhfu-meter/discussions).
 2. Branch from `main`, keep the change focused, add or update tests.
 3. Run the checks above. Add an entry to [CHANGELOG.md](CHANGELOG.md) under the release the change ships in.
-4. Describe what changed and why in the pull request. CI must be green before merge.
+4. Describe what changed and why in the pull request. CI must be green before merge. Pull requests are squashed or
+   rebased onto `main` (merge commits are off, history stays linear).
+
+Issues and pull requests are triaged with labels: `bug`, `enhancement`, `documentation`, `question`,
+`good first issue`, `help wanted`, plus area labels `link` (live link), `ui` (panel, themes, overlay), `windows`,
+`linux`, `tracking` (damage attribution), `updater`, `ci`, `security` and `accessibility`.
 
 Maintainers handle releases, see [docs/release-process.md](docs/release-process.md).
 
