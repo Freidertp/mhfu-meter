@@ -197,6 +197,20 @@ Rendered offscreen from the built-in demo (`--demo`) with synthetic data.
 | ![Monster parts](docs/images/parts.png) | ![Timeline](docs/images/timeline.png) |
 | ![Quest history](docs/images/history.png) | ![End of quest summary](docs/images/ended.png) |
 
+## Reporting bugs
+
+Open an issue with the [bug report form](https://github.com/Freidertp/mhfu-meter/issues/new/choose): include the
+release number (gear menu or tray tooltip), your platform and PPSSPP version, and `meter.log`. Questions and setup help
+go to [Discussions](https://github.com/Freidertp/mhfu-meter/discussions); security problems go through
+[SECURITY.md](SECURITY.md), never a public issue.
+
+## Cryptography
+
+The meter uses cryptography in two places, both from the Python standard library: the live link authenticates partners
+with an HMAC-SHA256 handshake keyed by scrypt from the shared passphrase, and the updater checks every download against
+the release's SHA-256 checksum. Releases also carry GitHub build-provenance attestations. Details and limits are in
+[SECURITY.md](SECURITY.md).
+
 ## Documentation
 
 See the [documentation index](docs/README.md): user guides, internals, [release process](docs/release-process.md) and

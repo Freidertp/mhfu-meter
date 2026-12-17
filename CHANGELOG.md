@@ -6,7 +6,9 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
-## [Unreleased]
+## [22]
+
+Release 21 was not published (its build number went to a test run of the release workflow).
 
 ### Security
 
@@ -20,6 +22,8 @@ at v11. `pyproject.toml` carries the same number as its static version.
 
 - Build and lint dependencies of the CI and Windows release workflows are pinned with hashes, and Dependabot keeps
   them up to date.
+- Docs: a 14-day acknowledgement target for vulnerability reports, tests required for features and fixes, and README
+  sections on reporting bugs and on the cryptography the meter uses.
 
 ## [20]
 
@@ -197,6 +201,7 @@ Maintenance release: code quality, tests and documentation. The meter behaves ex
 - RAM recording and replay (`record`, `replay`) and `selfcheck` against an independent oracle.
 - Bundled font "Archivo Meter Condensed" (SIL OFL 1.1).
 
+[22]: https://github.com/Freidertp/mhfu-meter/releases/tag/v22
 [20]: https://github.com/Freidertp/mhfu-meter/releases/tag/v20
 [19]: https://github.com/Freidertp/mhfu-meter/releases/tag/v19
 [18]: https://github.com/Freidertp/mhfu-meter/releases/tag/v18

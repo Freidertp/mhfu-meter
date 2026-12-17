@@ -16,7 +16,7 @@ Report privately through GitHub: open the repository's Security tab and choose "
 security problem.
 
 Include the release number, the platform, and steps or a proof of concept that reproduce the problem. Expect an
-acknowledgement within a few days. Reporters are credited in the release notes unless they prefer otherwise.
+acknowledgement within 14 days, usually much sooner. Reporters are credited in the release notes unless they prefer otherwise.
 
 ## Verifying downloads
 

@@ -153,7 +153,7 @@ On Windows with 64-bit Python (the project supports 3.11 or newer; the workflow 
 root:
 
 ```bat
-py -3.12 -m venv .venv-win
+py -3.13 -m venv .venv-win
 .venv-win\Scripts\pip install --require-hashes -r packaging\windows\requirements-build.txt
 .venv-win\Scripts\pyinstaller packaging\windows\mhfu-meter.spec
 ```
