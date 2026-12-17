@@ -32,7 +32,7 @@ class TestSemver(unittest.TestCase):
     def test_parse_semver(self):
         self.assertEqual(V.parse_semver("1.0.0"), (1, 0, 0))
         self.assertEqual(V.parse_semver("10.20.30"), (10, 20, 30))
-        for bad in ("1.0", "1.0.0.0", "01.0.0", "1.00.0", "v1.0.0", "1.0.0-rc.1", "1.0.0+5", " 1.0.0", "1.0.0\n", "24"):
+        for bad in ("1.0", "1.2.3.4", "01.0.0", "1.00.0", "v1.0.0", "1.0.0-rc.1", "1.0.0+5", " 1.0.0", "1.0.0\n", "24"):
             self.assertIsNone(V.parse_semver(bad), repr(bad))
         for bad in (None, 1, (1, 0, 0), b"1.0.0", "1.0.1234567890"):
             self.assertIsNone(V.parse_semver(bad), repr(bad))
