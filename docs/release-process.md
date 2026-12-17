@@ -116,8 +116,8 @@ Download the assets and, in the same folder, run one of:
 
     gh attestation verify mhfu-meter-windows.zip --repo Freidertp/mhfu-meter
 
-The attestation check proves that the zip was built by this repository's release workflow. Attestations exist from v21
-onwards; earlier releases have only the checksum. User-facing steps:
+The attestation check proves that the zip was built by this repository's release workflow. Releases after v20 have
+attestations; v20 and earlier have only the checksum. User-facing steps:
 [SECURITY.md](../SECURITY.md#verifying-downloads).
 
 ## Repository protections

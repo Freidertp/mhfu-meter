@@ -36,7 +36,7 @@ To check that the zip was built by this repository's release workflow, use the G
     gh attestation verify mhfu-meter-windows.zip --repo Freidertp/mhfu-meter
 
 The release workflow signs a build provenance attestation and an attestation for the package list with GitHub artifact
-attestations (Sigstore). They exist from v21 onwards; earlier releases have only the checksum. The release notes repeat
+attestations (Sigstore). Releases after v20 have them; v20 and earlier have only the checksum. The release notes repeat
 these steps.
 
 Builds are not code signed ([policy](docs/code-signing-policy.md)), so Windows SmartScreen may still warn. An

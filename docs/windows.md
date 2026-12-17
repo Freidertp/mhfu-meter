@@ -43,7 +43,7 @@ Settings are optional and live in `%APPDATA%\mhfu-meter\config.toml`. Keys, defa
 This is optional. In PowerShell, in the folder with the zip, run `Get-FileHash mhfu-meter-windows.zip -Algorithm SHA256`
 and compare the result with the `.sha256` file. With the GitHub CLI installed, `gh attestation verify
 mhfu-meter-windows.zip --repo Freidertp/mhfu-meter` checks that this repository's release workflow built the zip
-(releases from v21 onwards). Details: [SECURITY.md](../SECURITY.md#verifying-downloads).
+(releases after v20). Details: [SECURITY.md](../SECURITY.md#verifying-downloads).
 
 ### SmartScreen warnings
 
