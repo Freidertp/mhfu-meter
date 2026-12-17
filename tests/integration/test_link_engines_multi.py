@@ -1,12 +1,12 @@
 import os
 import random
+import socket
 import tempfile
 import threading
 import time
 import unittest
 
 from mhfu_meter import link as L
-from mhfu_meter import merge
 from mhfu_meter.config import Config, LinkConfig
 from mhfu_meter.engine import Engine
 from mhfu_meter.linksynth import LOBBY, Plan, views_n
@@ -17,8 +17,10 @@ from mhfu_meter.ramsynth import synthesize
 from tests.support import link_v18 as OLD
 
 KEY = "multi-test"
-BASE = {"duration": 27.0, "hz": 50.0, "max_hp": 3000, "defmult": 0.9375}
+BASE = {"duration": 27.0, "hz": 50.0, "max_hp": 3000, "defmult": 0.9375, "first_hit": 3.0}
 SPEED = 10.0
+SKEW_S = 0.3
+GATE_S = 30.0
 
 
 class OldMeterLink(OLD.Link):
@@ -46,11 +48,37 @@ def synth_lobby(root, tag, duration, hz=50.0, wall=1.8e9, t0=5000.0):
     return d
 
 
+class SeenLink(L.Link):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.seen = {}
+        self.allow = threading.Event()
+        self.allow.set()
+
+    def _try_handshake(self, sock, role, addr):
+        if role == b"D" and not self.allow.is_set():
+            sock.close()
+            self.allow.wait()
+            sock = socket.create_connection(addr[:2], timeout=L.HANDSHAKE_S)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        return super()._try_handshake(sock, role, addr)
+
+    def _peer_sample(self, holder, s, status):
+        if s is not None and self._owner.get(holder.sid) is holder:
+            old = self.seen.get(holder.sid)
+            self.seen[holder.sid] = (holder, s.t if old is None or old[0] is not holder else max(old[1], s.t))
+        super()._peer_sample(holder, s, status)
+
+    def seen_t(self, sid):
+        e = self.seen.get(sid)
+        return e[1] if e is not None and self._owner.get(sid) is e[0] else None
+
+
 class Meter:
     def __init__(self, rec_dir, data_dir, lc, old=False):
         cfg = Config()
         cfg.data_dir = data_dir
-        self.link = (OldMeterLink if old else L.Link)(lc, log=self._log)
+        self.link = (OldMeterLink if old else SeenLink)(lc, log=self._log)
         self.logs = []
         self.link.flush_s = 0.01
         self.rm = ReplayMemory(rec_dir)
@@ -62,6 +90,51 @@ class Meter:
         )
         self.link.name_fn = self.eng.local_name
         self.snap = None
+        self.end_t = None
+        self.fault = None
+        self.el = 0.0
+        self.done = False
+
+    def may_step(self, meters):
+        el = self.el
+        if any(o.el < el - SKEW_S for o in meters if o is not self and not o.done):
+            return False
+        mid = getattr(self.link, "mid", None)
+        now = self.rm.now()
+        for r in meters:
+            if r is self or r.done or not isinstance(r.link, SeenLink):
+                continue
+            t = r.link.seen_t(mid)
+            if t is not None and t < now - SKEW_S:
+                return False
+        return True
+
+    def gate(self, meters):
+        end = time.monotonic() + GATE_S
+        while not self.may_step(meters):
+            if time.monotonic() > end:
+                raise AssertionError(f"meter stuck at {self.el:.2f} s: {[(o.el, o.done) for o in meters]}")
+            time.sleep(0.002)
+
+    def caught_up(self, meters):
+        if not isinstance(self.link, SeenLink):
+            return True
+        ends = {getattr(m.link, "mid", None): m.end_t for m in meters if m is not self and m.end_t is not None}
+        return all((self.link.seen_t(sid) or -1e9) >= ends[sid] - 0.01 for sid in self.link.sources() if sid in ends)
+
+    def settle(self, meters, deadline):
+        eng, mg = self.eng, self.eng.merger
+        while True:
+            done = self.caught_up(meters)
+            with eng._lock:
+                for src, gen, ps, _st in self.link.drain():
+                    mg.add_peer(gen, ps, eng.clock(), src)
+                mg.pump(eng.clock())
+            if done:
+                return
+            if time.monotonic() > deadline:
+                raise AssertionError(f"partner streams not delivered: {self.link.sources()}")
+            time.sleep(0.01)
 
     def _log(self, m):
         self.logs.append(m)
@@ -100,17 +173,28 @@ def run_mesh(specs, speed=None, hooks=(), snap_at=15.0):
             else:
                 raise AssertionError([x.link.error for x in meters])
     go = threading.Barrier(len(meters))
+    ended = threading.Barrier(len(meters))
 
     def drive(idx, m):
+        try:
+            run_one(idx, m)
+        except BaseException as e:
+            m.fault = m.fault or e
+            m.done = True
+            ended.abort()
+
+    def run_one(idx, m):
         go.wait()
         base = None
         todo = [h for h in hooks if h[0] == idx]
         while not m.rm.exhausted:
+            if base is not None:
+                m.gate(meters)
             m.eng.step()
             t = m.rm.now()
             if base is None:
                 base = (time.monotonic(), t)
-            el = t - base[1]
+            el = m.el = t - base[1]
             for h in list(todo):
                 if el >= h[1]:
                     todo.remove(h)
@@ -120,6 +204,10 @@ def run_mesh(specs, speed=None, hooks=(), snap_at=15.0):
             d = base[0] + el / speed - time.monotonic()
             if d > 0:
                 time.sleep(d)
+        m.end_t = m.rm.now()
+        m.done = True
+        ended.wait()
+        m.settle(meters, time.monotonic() + 60.0)
         m.eng.finish()
 
     ts = [threading.Thread(target=drive, args=(i, m)) for i, m in enumerate(meters)]
@@ -130,6 +218,10 @@ def run_mesh(specs, speed=None, hooks=(), snap_at=15.0):
     for m in meters:
         m.link.stop()
     tmp.cleanup()
+    faults = [m.fault for m in meters if m.fault is not None]
+    faults.sort(key=lambda e: isinstance(e, threading.BrokenBarrierError))
+    if faults:
+        raise faults[0]
     for m in meters:
         if m.eng.last_error is not None:
             raise AssertionError(repr(m.eng.last_error))
@@ -147,13 +239,10 @@ def recs(m):
 class MultiBase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls._saved = (merge.MAX_WAIT_S, merge.PEER_LIVE_S)
-        merge.MAX_WAIT_S = merge.PEER_LIVE_S = 40.0
         cls.tmp = tempfile.TemporaryDirectory()
 
     @classmethod
     def tearDownClass(cls):
-        merge.MAX_WAIT_S, merge.PEER_LIVE_S = cls._saved
         cls.tmp.cleanup()
 
     def party(self, tag, **kw):
@@ -234,6 +323,7 @@ class DropTests(MultiBase):
         dirs, exp = self.party(f"d{how}{victim}", names=self.NAMES, owners=owners)
 
         def cut(ms):
+            ms[victim].link.allow.clear()
             if how == "dialer":
                 c = ms[victim].link._conn
             else:
@@ -241,7 +331,16 @@ class DropTests(MultiBase):
             if c is not None:
                 c.close("test cut")
 
-        ms = run_mesh([{"dir": d} for d in dirs], hooks=[(0 if how == "hub" else victim, 12.0, cut)])
+        def back(ms):
+            ms[victim].link.allow.set()
+            end = time.monotonic() + 20.0
+            while not any(x.mid == ms[victim].link.mid for x in ms[0].link._live()):
+                if time.monotonic() > end:
+                    raise AssertionError(ms[victim].logs[-6:])
+                time.sleep(0.005)
+
+        who = 0 if how == "hub" else victim
+        ms = run_mesh([{"dir": d} for d in dirs], hooks=[(who, 12.0, cut), (who, 21.0, back)])
         self.assertGreaterEqual(ms[victim].link.connects, 2 if victim else 1)
         self.assertGreaterEqual(ms[0].link.connects, 3 if how == "hub" and victim else 2)
         for i, m in enumerate(ms):

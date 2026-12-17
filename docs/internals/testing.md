@@ -50,12 +50,29 @@ and compare the merged result with the exact synthetic truth from `mhfu_meter/li
 |---|---|
 | `test_link_two_engines` | `ConfigTests` (port, enabled, key, `peer_addr`; `max_peers` is not tested here). `HandshakeTests` (right and wrong key, version mismatch, protocol ranges, old-build hello, scanner that is not a meter, message size cap, partial message kept across a read timeout). `PeerPipelineTests` (mid-stream start, sender offline, frame limits, out-of-range events dropped, sent frames pass the old receiver check). `BadReadOverConnTests`. `MergeTests` (exact on both sides, index mapping by name, hand-over gaps, latency and timer skew, partner drop, different party not merged; the hand-over sweep and random hand-overs are slow). `EnginePairTests` (both meters save the same record, cut connection recovers, sender never blocks). `EngineLinkInfoTests`, `UpdateNeededTests`. `RealRecordingTests` (slow; needs a local recording) |
 | `test_link_hub` | `HelloTests` (constants, `mid`, negotiated protocol, full message), `NegotiationTests` (old and new dialers and hubs, self connection), `OldInteropTests` (an old meter gets no relay messages), `FullHubTests` (refusal, existing partners untouched, same `mid` replaces, gate unit test), `MeshTests` (three and four meters, drop and rejoin, idle meter, two parties), `OwnerTests` (direct beats relayed, generation change on restart, unique `mid`-less ids), `MalformedTests` (bad `PEERS`, `RDATA`, `RGAP` close with `BYE`) |
-| `test_link_merge_multi` | The N-source merger without sockets: three and four consoles, index permutations, hand-over gaps, partner drops, other party ignored, six sources, `live_names()`, seeded random ownership plans (20 by default, 320 more with `MHFU_SLOW=1`) |
-| `test_link_engines_multi` | Three to four engines over sockets: ownership switching, mid-stream start, drops of dialer and hub-side connections (owner or not), an old meter mixed in (`tests/support/link_v18.py`), a full hub refuses the next dialer, two parties and an idle meter, random plans (3 seeds by default, 25 with `MHFU_SLOW=1`) |
+| `test_link_merge_multi` | The N-source merger without sockets: three and four consoles, index permutations, hand-over gaps, partner drops, other party ignored, six sources, `live_names()`, partners stalled for seconds (at the quest start after a long idle time, mid-quest), buffered quest data kept past an idle sample, lookup time never going back, seeded random ownership plans (20 by default, 320 more with `MHFU_SLOW=1`) |
+| `test_link_engines_multi` | Three to four engines over sockets: ownership switching, mid-stream start, drops of dialer and hub-side connections (owner or not), an old meter mixed in (`tests/support/link_v18.py`), a full hub refuses the next dialer, two parties and an idle meter, random plans (3 seeds by default, 25 with `MHFU_SLOW=1`). Runs with the product's merge timeouts (see below) |
 | `test_link_reconnect` | Partial records (`TrackerPartialTests`), same-quest matching, adoption of the complete record, the record wire messages, and a restart mid-quest that ends with one complete record on both meters |
 | `test_link_reconnect_merge` | No double count after a partner drops with unmatched hits, a late-joined merged record passes the check, `check_record` uses the first HP point of a partial start, a partial hunter list after reconnect is not merged |
 | `test_link_multi` | Chip labels (`LinkLabels`: one, merged names, none merged, "and N more", three-square cap, full, off), routing (`LinkRouting`: source id in the engine step, `peers` in the record's link dict), chip drawing (`LinkChipUi`: squares widen, full chip) |
 | `test_link_ui_status` | The title-bar chip: connected, square left of the gear, "Link lost", unconfigured, no key |
+
+`test_link_engines_multi` replays recordings about ten times faster than real time, so a tenth of a second of CPU
+starvation would be a second of replay time. To keep the outcome independent of the machine's load, its harness keeps
+every replay in step in replay time, not wall time:
+
+- No meter steps more than `SKEW_S` (0.3 s) of replay time ahead of another one that is still running.
+- No meter steps more than `SKEW_S` ahead of what each partner's link has received from it (on the current connection).
+- When a replay ends, the meter keeps feeding its merger until it has received every partner stream to its end, then
+  finishes. Without this, the end of the quest was merged without the partners' last seconds.
+- The drop tests hold the cut meter's reconnection until a fixed replay time (21 s) instead of relying on the one-second
+  redial backoff.
+- The synthetic plans start hitting at 3 s into the quest. The hub relays a partner only after it has seen hunter names
+  from both sides, which happens only inside a quest, and a relayed stream is readable from the sender's next full RAM
+  dump (every second), so the first second or two of the first quest of a party are not relayed, by design.
+
+A meter that waits more than 30 s of wall time for the others fails the test with a clear message instead of
+continuing out of step.
 
 `python3 -m mhfu_meter selfcheck` is the live counterpart of the oracle: it compares the running meter with the oracle
 while you play and logs differences (`mhfu_meter/selfcheck.py`; it needs a running game, so no test depends on it beyond

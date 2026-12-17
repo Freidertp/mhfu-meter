@@ -33,6 +33,7 @@ class Plan:
     wall_skew_b: float = 0.8
     timer_skew_b: int = 0
     lobby_s: float = 1.0
+    first_hit: float = 1.5
     swap_b_index: bool = False
     kill: bool = True
     t_x: tuple[float, float] = (31000.5, 77000.75)
@@ -46,7 +47,7 @@ def truth(plan: Plan) -> tuple[list[Hit], list[int]]:
     hits: list[Hit] = []
     hp = plan.max_hp
     per = [0, 0, 0, 0]
-    t = 1.5
+    t = plan.first_hit
     while t < plan.duration - 2.0 and hp > 0:
         h = rnd.randrange(len(plan.names))
         raw = rnd.randrange(18, 112)
