@@ -6,7 +6,7 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
-## [Unreleased]
+## [24]
 
 ### Added
 
@@ -17,6 +17,7 @@ at v11. `pyproject.toml` carries the same number as its static version.
 
 ### Changed
 
+- The updater's HTTP client reports a malformed download URL as offline instead of raising `ValueError`.
 - A meter that refuses an old partner now says so: the title bar hover shows `Link: partner outdated` with
   "partner runs an old version: update it, or set allow_legacy = true". The old meter keeps showing `Link: update needed`.
 - Docs: configuration, link guide, security notes and protocol notes describe the new default.
@@ -239,6 +240,7 @@ Maintenance release: code quality, tests and documentation. The meter behaves ex
 - RAM recording and replay (`record`, `replay`) and `selfcheck` against an independent oracle.
 - Bundled font "Archivo Meter Condensed" (SIL OFL 1.1).
 
+[24]: https://github.com/Freidertp/mhfu-meter/releases/tag/v24
 [23]: https://github.com/Freidertp/mhfu-meter/releases/tag/v23
 [20]: https://github.com/Freidertp/mhfu-meter/releases/tag/v20
 [19]: https://github.com/Freidertp/mhfu-meter/releases/tag/v19
