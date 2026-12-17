@@ -61,8 +61,8 @@ class UrllibHttp:
         self.opener = urllib.request.build_opener(_NoRedirect())
 
     def get(self, url: str, headers: dict[str, str], sink: Sink | None = None, limit: int = MAX_JSON) -> Response:
-        req = urllib.request.Request(url, headers=headers, method="GET")
         try:
+            req = urllib.request.Request(url, headers=headers, method="GET")
             resp = self.opener.open(req, timeout=self.timeout)
         except urllib.error.HTTPError as e:
             hdrs = {k.lower(): v for k, v in (e.headers or {}).items()}
