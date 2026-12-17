@@ -191,7 +191,7 @@ locations = st.one_of(
             "ftp://x/y",
             "https://",
             "https://api.github.com.evil.example/a",
-            "https://user@evil.example/a",
+            "https://user@203.0.113.5/a",
             "",
         ]
     ),
