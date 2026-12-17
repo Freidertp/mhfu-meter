@@ -207,6 +207,8 @@ def title_bar(p: Painter, st: State, cx: Ctx, live: bool) -> dict[str, Any]:
         cy = (th - 18) / 2
         p.chip(rx - cw, cy, 18, txt, K.green)
         p.region(rx - cw - 2, 0, rx + 2, th, ("update",))
+        build = st.get("update_build")
+        p.tip(("update",), txt, f"Build {build}" if build and not str(up).startswith("build") else "")
         rx -= cw + 8
     mode_need, seg_need = _left_need(p, st, cx)
     carts_t = outcome = None

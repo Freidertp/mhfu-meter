@@ -184,10 +184,10 @@ def make_classes() -> tuple[type, type]:
                 runner=clipboard_runner(cb.setText, lambda data: cb.setImage(QtGui.QImage.fromData(data, "PNG"))),
             )
             self.state = self.core.state
-            from ..version import TAG
+            from ..version import LABEL
 
-            self.version = TAG
-            self.state["version"] = TAG
+            self.version = LABEL
+            self.state["version"] = LABEL
             self.updater = updater
             self._upd_t = -1e9
             self._tray_t = -1e9
@@ -349,25 +349,29 @@ def make_classes() -> tuple[type, type]:
             if now - self._upd_t < 1.0:
                 return
             self._upd_t = now
-            tag = self.updater.offer_tag(self._status())
-            if tag != self.state.get("update_offer"):
-                self.state["update_offer"] = tag
+            offer = self.updater.offer_label(self._status())
+            label, build = offer or (None, None)
+            if label != self.state.get("update_offer") or build != self.state.get("update_build"):
+                self.state["update_offer"] = label
+                self.state["update_build"] = build
                 self._relayout()
             act = getattr(self.tray, "_update_action", None) if self.tray is not None else None
             if act is not None:
-                act.setVisible(bool(tag))
-                if tag:
-                    act.setText(f"Install update ({tag})")
+                act.setVisible(bool(label))
+                if label:
+                    act.setText(f"Install update ({label})")
 
         def ask_update(self) -> None:
             if self.updater is None:
                 return
-            tag = self.updater.offer_tag(self._status())
-            if not tag:
+            offer = self.updater.offer_label(self._status())
+            if not offer:
                 return
+            from ..version import long_label
+
             box = QtWidgets.QMessageBox()
             box.setWindowTitle("MHFU meter")
-            box.setText(f"Install update {tag}?")
+            box.setText(f"Install update {long_label(*offer)}?")
             box.setIcon(QtWidgets.QMessageBox.NoIcon)
             install = box.addButton("Install", QtWidgets.QMessageBox.AcceptRole)
             later = box.addButton("Later", QtWidgets.QMessageBox.RejectRole)

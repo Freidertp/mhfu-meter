@@ -333,6 +333,21 @@ class UpdateChip(CoreCase):
         r = self.region(c, "update")
         self.assertEqual(c.click((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 1), ["update"])
 
+    def test_chip_shows_the_version_and_the_build_in_its_tip(self):
+        c = self.core(status="village")
+        c.state["update_offer"] = "1.0.1"
+        c.state["update_build"] = 26
+        self.paint(c)
+        self.assertIsNotNone(self.region(c, "update"))
+        self.assertEqual(c.state["tips"][("update",)], ("Update 1.0.1", "Build 26"))
+
+    def test_fallback_chip_has_no_repeated_build(self):
+        c = self.core(status="village")
+        c.state["update_offer"] = "build 26"
+        c.state["update_build"] = 26
+        self.paint(c)
+        self.assertEqual(c.state["tips"][("update",)], ("Update build 26", ""))
+
     def test_no_chip_without_offer(self):
         c = self.core(status="village")
         self.paint(c)

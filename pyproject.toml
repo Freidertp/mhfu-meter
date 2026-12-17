@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mhfu-meter"
-version = "24"
+version = "1.0.0"
 description = "Skada-style damage meter overlay for Monster Hunter Freedom Unite running in PPSSPP"
 readme = "README.md"
 requires-python = ">=3.11"

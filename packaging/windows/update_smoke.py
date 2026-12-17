@@ -53,6 +53,7 @@ def make_release(work, name, build_src, tag, tweak):
         json.dumps(
             {
                 "tag_name": tag,
+                "name": f"MHFU Meter 99.0.0 (build {tag[1:]})",
                 "draft": False,
                 "prerelease": False,
                 "assets": [

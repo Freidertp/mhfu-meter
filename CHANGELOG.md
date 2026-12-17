@@ -2,9 +2,30 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-Release numbers are plain integers (v11, v12, ...), one per build of the Windows release workflow, because the Windows
-updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
-at v11. `pyproject.toml` carries the same number as its static version.
+From 1.0.0 on, releases have a [Semantic Versioning](https://semver.org/spec/v2.0.0.html) version
+(`MAJOR.MINOR.PATCH`, in `pyproject.toml`) and a build number. Headings read `## [1.0.0] - build 25`. The release tag
+stays `v<build>` (`v25`), because installed meters compare tags as plain integers to find updates. How each part is
+chosen: [docs/release-process.md](docs/release-process.md#versions-and-build-numbers).
+
+Up to release 24, a release had only its build number, shown as `v24`, and headings read `## [24]`. Builds up to v10
+were published before this repository went public, so it continued at v11.
+
+## [1.0.0] - build 25
+
+The first release with a semantic version. Nothing changes in how the meter tracks, links or updates; only how the
+version is shown.
+
+### Changed
+
+- The meter shows its version as `1.0.0` instead of `v25`: at the bottom of the `≡` menu, in the tray tooltip, and in
+  the update chip and prompt (`Update 1.0.1`, with the build number in its tooltip). Meters up to release 24 keep
+  showing offered updates as `v<build>`.
+- Releases are titled `MHFU Meter 1.0.0 (build 25)`. The tag stays `v25`, so every installed meter since release 11
+  keeps finding and installing updates as before. The commit also gets a plain `1.0.0` git tag.
+- The exe's file version is `1.0.0.25` and its product version `1.0.0`.
+- The release workflow refuses to publish when the version in `pyproject.toml` is not `MAJOR.MINOR.PATCH`, is not
+  greater than the latest release's, or has no section in this changelog.
+- The live link still sends the build tag (`v25`) as the meter's version, so partners on any release see no change.
 
 ## [24]
 
@@ -240,6 +261,7 @@ Maintenance release: code quality, tests and documentation. The meter behaves ex
 - RAM recording and replay (`record`, `replay`) and `selfcheck` against an independent oracle.
 - Bundled font "Archivo Meter Condensed" (SIL OFL 1.1).
 
+[1.0.0]: https://github.com/Freidertp/mhfu-meter/releases/tag/v25
 [24]: https://github.com/Freidertp/mhfu-meter/releases/tag/v24
 [23]: https://github.com/Freidertp/mhfu-meter/releases/tag/v23
 [20]: https://github.com/Freidertp/mhfu-meter/releases/tag/v20

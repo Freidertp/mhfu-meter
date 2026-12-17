@@ -11,7 +11,7 @@ import urllib.request
 from collections.abc import Callable
 from typing import IO, TYPE_CHECKING, Any, Protocol
 
-from ..version import parse_tag
+from ..version import label_of, parse_tag, release_semver
 
 if TYPE_CHECKING:
     from email.message import Message
@@ -39,10 +39,22 @@ class HttpClient(Protocol):
 
 class Release:
     def __init__(
-        self, tag: str, build: int, zip_id: int, zip_size: int, sum_id: int, digest: str | None = None
+        self,
+        tag: str,
+        build: int,
+        zip_id: int,
+        zip_size: int,
+        sum_id: int,
+        digest: str | None = None,
+        semver: str | None = None,
     ) -> None:
         self.tag, self.build, self.zip_id, self.zip_size, self.sum_id = tag, build, zip_id, zip_size, sum_id
         self.digest = digest
+        self.semver = semver
+
+    @property
+    def label(self) -> str:
+        return label_of(self.semver, self.build)
 
     def __repr__(self) -> str:
         return f"Release({self.tag}, zip {self.zip_size:d} bytes)"
@@ -205,7 +217,7 @@ def parse_release(d: Any) -> Release:
         raise UpdateError("bad release asset")
     dg = z.get("digest")
     digest = dg[7:].lower() if isinstance(dg, str) and re.fullmatch(r"sha256:[0-9a-fA-F]{64}", dg) else None
-    return Release(tag, build, zid, size, sid, digest)
+    return Release(tag, build, zid, size, sid, digest, release_semver(build, d.get("name"), d.get("body")))
 
 
 _SHA_RE = re.compile(r"^([0-9a-fA-F]{64})(?:\s+\*?(\S+))?\s*$")

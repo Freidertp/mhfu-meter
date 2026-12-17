@@ -7,27 +7,30 @@ from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, 
 ROOT = os.path.abspath(os.path.join(SPECPATH, "..", ".."))
 
 
-def _build_number():
+def _baked():
     try:
         with open(os.path.join(ROOT, "mhfu_meter", "_version.py"), encoding="ascii") as f:
-            m = re.search(r"BUILD\s*=\s*(\d+)", f.read())
-        return int(m.group(1)) if m else 0
+            text = f.read()
     except OSError:
-        return 0
+        return 0, (0, 0, 0)
+    b = re.search(r"^BUILD\s*=\s*(\d+)\s*$", text, re.MULTILINE)
+    v = re.search(r"^VERSION\s*=\s*\"(\d+)\.(\d+)\.(\d+)\"\s*$", text, re.MULTILINE)
+    return (int(b.group(1)) if b else 0), (tuple(int(x) for x in v.groups()) if v else (0, 0, 0))
 
 
-BUILD = _build_number()
+BUILD, SEMVER = _baked()
+FILE_VERSION = SEMVER + (BUILD,)
 VERSION = VSVersionInfo(
-    ffi=FixedFileInfo(filevers=(BUILD, 0, 0, 0), prodvers=(BUILD, 0, 0, 0)),
+    ffi=FixedFileInfo(filevers=FILE_VERSION, prodvers=FILE_VERSION),
     kids=[StringFileInfo([StringTable("040904B0", [
         StringStruct("CompanyName", "MHFU Meter contributors"),
         StringStruct("FileDescription", "MHFU Meter"),
-        StringStruct("FileVersion", "%d.0.0.0" % BUILD),
+        StringStruct("FileVersion", "%d.%d.%d.%d" % FILE_VERSION),
         StringStruct("InternalName", "mhfu-meter"),
         StringStruct("LegalCopyright", "GPL-3.0-or-later"),
         StringStruct("OriginalFilename", "mhfu-meter.exe"),
         StringStruct("ProductName", "MHFU Meter"),
-        StringStruct("ProductVersion", "%d" % BUILD)])]),
+        StringStruct("ProductVersion", "%d.%d.%d" % SEMVER)])]),
         VarFileInfo([VarStruct("Translation", [0x0409, 1200])])],
 )
 

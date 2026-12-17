@@ -106,6 +106,7 @@ class Updater:
         st = installer.load_state(self.dirs)
         self.state = Offer(self.current, st["bad"])
         self.staged_dir: dict[int, Path] = {}
+        self.labels: dict[int, str] = {}
         self.backup: Path | None = None
         self.error = ""
         self._lock = threading.Lock()
@@ -130,6 +131,11 @@ class Updater:
     def offer_tag(self, status: str) -> str | None:
         b = self.offer(status)
         return version.tag_of(b) if b else None
+
+    def offer_label(self, status: str) -> tuple[str, int] | None:
+        with self._lock:
+            b = self.state.offer(status)
+            return (self.labels.get(b) or version.label_of(None, b), b) if b else None
 
     def later(self) -> None:
         with self._lock:
@@ -227,8 +233,9 @@ class Updater:
             zp.unlink()
         self.staged_dir[rel.build] = build_dir
         with self._lock:
+            self.labels[rel.build] = rel.label
             self.state.staged(rel.build)
-        installer.log(f"{rel.tag} downloaded and verified")
+        installer.log(f"{rel.tag}{f' ({rel.semver})' if rel.semver else ''} downloaded and verified")
 
     def _clean_updates(self, keep: str) -> None:
         for c in self.dirs.updates.iterdir():

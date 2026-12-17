@@ -15,6 +15,7 @@ on:
       - ".pre-commit-config.yaml"
       - "tools/check_links.py"
       - "tools/check_public.py"
+      - "tools/check_version.py"
   workflow_dispatch:
 
 # A newer push supersedes a build still running, so releases always go out in order.
@@ -46,6 +47,8 @@ jobs:
       actions: read        # SignPath reads the workflow run and its artifact
     outputs:
       build_number: ${{ steps.number.outputs.build_number }}
+      version: ${{ steps.version.outputs.version }}
+      title: ${{ steps.version.outputs.title }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,9 +78,30 @@ jobs:
           "BUILD_NUMBER=$n" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
           "build_number=$n" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding ascii
 
-      - name: Bake the release number into the build
+      # The tag stays v<build>, the only form installed meters accept. The version in pyproject.toml must be
+      # MAJOR.MINOR.PATCH, have a CHANGELOG.md section and, on a push, be greater than the latest release's.
+      - name: Check the version
+        id: version
         shell: pwsh
-        run: Set-Content -Path mhfu_meter\_version.py -Value "BUILD = $env:BUILD_NUMBER" -Encoding ascii
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          $prev = Join-Path $env:RUNNER_TEMP "previous-release.txt"
+          if ($env:EVENT -eq "push") {
+            $latest = gh api "repos/$env:REPO/releases/latest" --jq '.name + "\n\n" + .body'
+            if ($LASTEXITCODE -ne 0) { Write-Error "cannot read the latest release"; exit 1 }
+            Set-Content -Path $prev -Value $latest -Encoding utf8
+          }
+          python tools/check_version.py --build $env:BUILD_NUMBER --previous-file $prev --output $env:GITHUB_OUTPUT
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Bake the release number and version into the build
+        shell: pwsh
+        env:
+          SEMVER: ${{ steps.version.outputs.version }}
+        run: Set-Content -Path mhfu_meter\_version.py -Value @("BUILD = $env:BUILD_NUMBER", "VERSION = ""$env:SEMVER""") -Encoding ascii
 
       - name: Build exe
         run: pyinstaller --noconfirm packaging/windows/mhfu-meter.spec
@@ -197,9 +221,10 @@ jobs:
         env:
           COMMIT: ${{ github.sha }}
           REPO: ${{ github.repository }}
+          SEMVER: ${{ steps.version.outputs.version }}
         run: |
           $sum = Get-Content mhfu-meter-windows.zip.sha256
-          $notes = python tools/release_notes.py $env:BUILD_NUMBER --sha256 "$sum" --commit "$env:COMMIT"
+          $notes = python tools/release_notes.py $env:SEMVER --build $env:BUILD_NUMBER --sha256 "$sum" --commit "$env:COMMIT"
           if ($env:SIGNED -eq "true") { $notes += "`n`nFree code signing provided by SignPath.io, certificate by SignPath Foundation. See docs/code-signing-policy.md." }
           $footer = @'
 
@@ -271,10 +296,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.build.outputs.build_number }}
+          TITLE: ${{ needs.build.outputs.title }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "$TAG already published"
             exit 0
           fi
           gh release create "$TAG" mhfu-meter-windows.zip mhfu-meter-windows.zip.sha256 mhfu-meter-windows.cdx.json \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes-file release-notes.md --latest
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TITLE" --notes-file release-notes.md --latest
+
+      # A plain git tag with the version, on the same commit. It is not a release: installed meters read only the
+      # latest release and its v<build> tag.
+      - name: Tag the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEMVER: ${{ needs.build.outputs.version }}
+        run: |
+          if have=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$SEMVER" --jq .object.sha 2> /dev/null); then
+            if [ "$have" = "$GITHUB_SHA" ]; then
+              echo "$SEMVER already tagged"
+              exit 0
+            fi
+            echo "::error::tag $SEMVER already points at $have"
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$SEMVER" -f sha="$GITHUB_SHA" > /dev/null
+          echo "tagged $SEMVER at $GITHUB_SHA"
