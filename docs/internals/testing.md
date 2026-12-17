@@ -7,10 +7,10 @@ everything from the repository root. [CONTRIBUTING.md](../../CONTRIBUTING.md) li
 
 | Directory | Contents | Needs |
 |---|---|---|
-| `tests/unit/` | Pure Python, fast: tracker, analysis, combat log, poller, names, ammo, attacks, paths, position, anchor, fonts (files), Windows backend with a fake Win32 API, updater, `test_layers` (module boundaries) | nothing |
+| `tests/unit/` | Pure Python, fast: tracker, analysis, combat log, poller, names, ammo, attacks, paths, position, anchor, fonts (files), Windows backend with a fake Win32 API, updater, `test_layers` (module boundaries), `test_malformed_input` (regressions for bugs the fuzz tests found), the fuzz tests `test_fuzz_*` ([Fuzzing](#fuzzing)) | nothing; the fuzz tests skip without `hypothesis` |
 | `tests/integration/` | Anything multi-component or needing a toolkit: GTK/cairo rendering (`test_ui_*`, `test_kitchen`, `test_isoicons`, `test_link_ui_status`, `test_fonts_pango`), Qt host and text backend (`test_qt_host`, `test_textengine`), engines over localhost and the multi-partner hub, merge and labels (`test_link_two_engines`, `test_link_reconnect`, `test_link_reconnect_merge`, `test_link_hub`, `test_link_merge_multi`, `test_link_multi`, `test_link_engines_multi`), recording format and replay (`test_ram_recording`, `test_recording_stream`, `test_ammo_recording`), `test_selfcheck` | GTK4 + PyGObject, PySide6 (Qt modules skip without it) |
 | `tests/e2e/` | End-to-end validation against the oracle (below) | GTK4 + PyGObject |
-| `tests/support/` | Shared helpers, no tests: `builders` (tracker samples, monsters, hunters), `fakes` (fake PSP memory), `hitlog` (analysis log builders), `frames` (random recording frames), `capture_adapter` (jsonl hit log to `Sample`s), `data` (local data paths), `slow` (the `@slow` decorator), `link_v18` and `link_v20` (v18 and v20 live-link meters, protocols 1 and 2, for compatibility tests) | |
+| `tests/support/` | Shared helpers, no tests: `builders` (tracker samples, monsters, hunters), `fakes` (fake PSP memory), `hitlog` (analysis log builders), `frames` (random recording frames), `capture_adapter` (jsonl hit log to `Sample`s), `data` (local data paths), `slow` (the `@slow` decorator), `fuzz` (Hypothesis budgets) and `fuzz_strategies` (shared strategies), `link_v18` and `link_v20` (v18 and v20 live-link meters, protocols 1 and 2, for compatibility tests) | |
 
 `tests/unit/test_layers.py` parses the sources with `ast` and enforces two rules: modules outside `mhfu_meter/ui` never
 import `mhfu_meter.ui`, `gi`, `cairo` or `PySide6` (listed exceptions: `isoicons.py` uses cairo, `__main__.py` imports
@@ -35,10 +35,46 @@ there.
 | Variable | Effect |
 |---|---|
 | `MHFU_SLOW=1` | Run the slow tests |
+| `MHFU_FUZZ_SCALE=n` | Multiply every fuzz test's example budget by `n` (default 1, or 10 with `MHFU_SLOW=1`) |
 | `QT_QPA_PLATFORM=offscreen` | Set by the Qt tests themselves; needed in CI for any Qt run |
 | `MHFU_TEXT=pango\|qt` | Force the text backend |
 | `MHFU_E2E_VERBOSE=1` | e2e: print every passed and skipped check id |
 | `MHFU_E2E_PNG_DIR=dir` | e2e: keep the PNG snapshots (2x, one per mode x segment x drill-down; default is a temp dir, removed afterwards) |
+
+## Fuzzing
+
+The parsers that read untrusted input are fuzzed with property-based tests ([Hypothesis](https://hypothesis.readthedocs.io/)),
+which gives the project dynamic analysis of its own code on every CI run. The tests are in `tests/unit/test_fuzz_*.py`
+and need the `dev` extra (`pip install -e ".[dev]"`); without `hypothesis` they skip with a clear reason.
+
+| Module | Target | Properties |
+|---|---|---|
+| `test_fuzz_link` | `recv_msg`, `MsgReader.read`, `pack_msg`: framing over arbitrary bytes and chunking | Same messages and same error as a simple reference parser; `LinkError` is the only exception; the size limit holds; pack and read round-trip |
+| | `parse_hello`, `make_hello`, `handshake` against a hostile peer | Only `LinkError` (or `OSError` on the socket); an accepted hello has a 16 byte nonce, a printable name of at most 32 characters, a valid `mid` and protocol; round-trip |
+| | `unpack_json_z`, `pack_json_z` | Never raises, `None` on damage or over `MAX_RECORD_INFLATE`; round-trip |
+| | `parse_peers` (relay roster) | Only `LinkProtocolError`; accepted rosters respect the caps, slot and id uniqueness |
+| | `frame_ok`, `sanitize_frame`, `Inbound.decode`, `PeerPipeline` | Only `zlib.error`, `StreamError` or `LinkError`; sanitized events stay inside the RAM window; mutated real frames reach the poller without any other exception; inflate bombs are refused |
+| | `Conn._reader` with `RECORD`, `WANT`, `PEERS`, `RDATA`, `RGAP`, `INFO`, `PING`, `DATA` messages | The reader never reaches its catch-all `receiver error` branch |
+| `test_fuzz_ramrec` | `FrameEncoder`, `StreamDecoder`, `SparseImage`, `RecordingReader` | Round-trip with any chunking; damaged or truncated streams give a frame prefix or `StreamError`, never another exception; chunking never changes the result; `meta` is always a dict |
+| `test_fuzz_records` | `questsync.quest_key`, `clean_key`, `same_quest`, `valid_record`, `adopt`; `Store` | No exception for any JSON shape (NaN, huge numbers, wrong types); keys are finite and capped; adoption does not mutate the peer record; corrupt files never break listing; unsafe ids never load |
+| `test_fuzz_config` | `load_config`, `ui.settings.load`, `LinkConfig.peer_addr` | Any TOML or bytes give a config inside the documented ranges (NaN, infinity, wrong types); the token never shows in `repr` |
+| `test_fuzz_kitchen` | `kitchen.Decoder.read`, `Mem.cstr`, `SnapshotReader`, the text helpers | Garbage and half-valid game memory give `None` or a state that every formatter accepts |
+| `test_fuzz_update` | `parse_release`, `GitHubClient.latest`, `parse_checksum`, redirect handling, `safe_extract`, `load_state` | Only `UpdateError` or `InstallError`; the token is never sent to another host and redirects stay on https and bounded; extraction stays inside its folder |
+
+Budgets are set by `tests/support/fuzz.py`. Every test declares its example count with `@fuzz.budget(n)`. The settings
+are fixed so a run is reproducible and leaves no files behind: `derandomize=True`, `database=None` (no `.hypothesis/`
+directory, which `.gitignore` lists anyway) and a 3 s deadline per example (6 s or more for the pipeline tests).
+
+| Tier | Budget | Time |
+|---|---|---|
+| Default (fast CI tier) | `n` examples per test, 20 to 300 | about 25 s for all fuzz tests |
+| `MHFU_SLOW=1` (full tier) | 10 times `n` | several minutes |
+
+Raise the budget with `MHFU_FUZZ_SCALE`, for example `MHFU_FUZZ_SCALE=100 python3 -m unittest tests.unit.test_fuzz_link`.
+Runs stay deterministic. A failure prints the minimal input and a `@reproduce_failure` line; turn the input into a plain
+regression test in `tests/unit/test_malformed_input.py` (no Hypothesis) together with the fix. Some findings depend on
+the Python version (the JSON parser's recursion limit differs between 3.12 and 3.14), so also run the fuzz tests on the
+oldest supported interpreter.
 
 ## Live link tests
 
@@ -102,7 +138,7 @@ Record your own with `python3 tools/record_ram.py` (see `recordings.md`); `tools
 | Job | Steps |
 |---|---|
 | `lint` (Python 3.13) | `ruff check .`, `ruff format --check .`, `mypy`, `python tools/check_public.py` (tracked files contain no personal data), `python tools/check_links.py` (relative Markdown links and anchors resolve), and `zizmor`, a security linter for the GitHub Actions workflows; pinned `ruff==0.17.7`, `mypy==2.4.1` |
-| `test`, fast tier (Ubuntu 24.04, xvfb, system PyGObject/GTK4) | `xvfb-run -a python3 -m unittest discover`, without `MHFU_SLOW` and without coverage. Qt tests skip (no PySide6) |
+| `test`, fast tier (Ubuntu 24.04, xvfb, system PyGObject/GTK4) | Installs `hypothesis` from `.github/requirements-test.txt` (hashes pinned, generated with `uv pip compile --python-version 3.12 --universal --generate-hashes`), then `xvfb-run -a python3 -m unittest discover`, without `MHFU_SLOW` and without coverage. Qt tests skip (no PySide6) |
 | `test`, full tier | `MHFU_SLOW=1` under coverage, including the multi-engine live link fuzz and the hand-over sweeps; the coverage report is written to the job summary |
 
 `.github/workflows/windows-build.yml` runs the portable subset on Windows with Qt offscreen: `tests.unit.test_mem_win`,

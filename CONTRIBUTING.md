@@ -6,7 +6,8 @@ odd behaviour and pull requests are welcome. Read the [code of conduct](CODE_OF_
 ## Setup
 
 Requirements: Python 3.11 or newer. The core uses only the standard library. The `dev` extra installs ruff and mypy,
-pinned to the versions CI uses (`ruff==0.17.7`, `mypy==2.4.1`), plus coverage and pre-commit.
+pinned to the versions CI uses (`ruff==0.17.7`, `mypy==2.4.1`), plus coverage, `hypothesis` (for the fuzz tests) and
+pre-commit.
 
 Linux (GTK panel): install GTK 4, gtk4-layer-shell, PyGObject and pycairo from your distribution. PyGObject comes
 from the distribution, so create the virtual environment with access to system packages:
@@ -38,6 +39,7 @@ Install the git hook. It runs ruff, mypy, `check_public.py` and `check_links.py`
 | `python3 -m unittest discover` | Fast default run of `tests/unit`, `tests/integration` and `tests/e2e`. |
 | `MHFU_SLOW=1 python3 -m unittest discover` | Full suite including the slow tests. |
 | `python3 -m unittest discover -k link` | Only tests whose name matches `link`. |
+| `python3 -m unittest discover -s tests/unit -t . -k fuzz` | The property-based fuzz tests of the parsers (about 25 s). Needs `hypothesis`, skipped without it. `MHFU_FUZZ_SCALE=n` raises their budget. |
 | `ruff check .` | Lint. |
 | `ruff format .` | Format (`ruff format --check .` only reports). |
 | `mypy` | Type check of `mhfu_meter/`. |
@@ -49,6 +51,9 @@ tests. The full tier (`MHFU_SLOW=1`, with the slow link and tracking tests) runs
 release. Run `MHFU_SLOW=1 python3 -m unittest discover` locally when you change the link, tracking or the UI. The jobs
 are listed in [docs/internals/testing.md](docs/internals/testing.md#continuous-integration), which also covers test
 tiers and the oracle. Tests that need GTK, PySide6 or local RAM recordings skip themselves when those are missing.
+Code that reads untrusted input (the live link, records, config, update metadata, recordings) is covered by fuzz tests, see
+[Fuzzing](docs/internals/testing.md#fuzzing). When you add or change such a parser, add its fuzz test, and when a fuzz
+test fails, add the concrete input as a plain regression test.
 
 ## Code style
 

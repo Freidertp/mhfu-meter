@@ -8,16 +8,35 @@ at v11. `pyproject.toml` carries the same number as its static version.
 
 ## [Unreleased]
 
-### Security
+### Added
 
-- Live link: `[link] allow_legacy` now defaults to `false`, so the meter no longer links with meters up to release 20,
-  which derive the link key with a single SHA-256. Setting `allow_legacy = true` in `[link]` still allows them.
+- Property-based fuzz tests (Hypothesis) for every parser of untrusted input: live link framing, hello, relay roster,
+  frames and message dispatch, quest records and the record store, `config.toml`, the kitchen decoder, recordings and
+  update metadata. They run in the fast CI tier and with a larger budget in the full tier, and back the dynamic analysis
+  claim of the OpenSSF Best Practices badge. `hypothesis` joins the `dev` extra.
 
 ### Changed
 
 - A meter that refuses an old partner now says so: the title bar hover shows `Link: partner outdated` with
   "partner runs an old version: update it, or set allow_legacy = true". The old meter keeps showing `Link: update needed`.
 - Docs: configuration, link guide, security notes and protocol notes describe the new default.
+
+### Fixed
+
+- A recording stream with an oversized wall-clock field raised an `OverflowError` instead of a `StreamError`.
+- Deeply nested JSON in a hello, an `INFO` message, a release document, the update state file, a quest record file or a
+  recording's `meta.json` could raise `RecursionError` where a clean refusal was intended.
+- A quest record from a partner with `NaN`, infinite or huge numbers, or with `monsters` or `sources` that are not
+  lists, could raise inside quest matching and adoption; such values are now ignored.
+- A `config.toml` value of `nan` for a `[ui]` number (such as `margin_x`) crashed settings loading.
+- A release document with an asset whose name is a list or object raised `TypeError` instead of `UpdateError`.
+- A quest file whose `id` is not a string could break the quest list; it is now skipped.
+- `RecordingReader.meta` could be a list or number when `meta.json` held other JSON; it is now always a dict.
+
+### Security
+
+- Live link: `[link] allow_legacy` now defaults to `false`, so the meter no longer links with meters up to release 20,
+  which derive the link key with a single SHA-256. Setting `allow_legacy = true` in `[link]` still allows them.
 
 ### Upgrade note
 
