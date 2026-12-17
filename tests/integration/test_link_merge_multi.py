@@ -20,7 +20,7 @@ def mkplan(n=3, owners=None, **kw):
     return Plan(**dict(SHORT, names=NAMES[:n], owners=owners, **kw))
 
 
-def mrun(plan, local="A", delay=0.1, keep=None, bump=None, mod=None, skip=(), extra=(), qlog=None):
+def mrun(plan, local="A", delay=0.1, keep=None, bump=None, mod=None, skip=(), extra=(), qlog=None, probe=None):
     samples, per, _hits = views_n(plan)
     labels = "ABCD"[: len(samples)]
     tl = {"A": plan.t_a, "B": plan.t_b}.get(local) or plan.t_x["CD".index(local)]
@@ -52,6 +52,8 @@ def mrun(plan, local="A", delay=0.1, keep=None, bump=None, mod=None, skip=(), ex
             mg.pump(item.t)
             if 4.0 <= item.t - tl <= plan.duration - 1.5:
                 qmax = max(qmax, len(mg.q))
+            if probe is not None:
+                probe(mg, item.t - tl)
         else:
             mg.add_peer(item[0], item[1], t, sid)
     mg.finish(ev[-1][0])
@@ -237,6 +239,18 @@ class MultiPartyTests(MultiBase):
             )
             self.assertEqual(set(info["peer_names"]), expected)
             self.assertEqual(info["sources"], 6)
+
+    def test_live_names_drop_a_partner_that_left(self):
+        seen = {}
+
+        def probe(mg, tq):
+            for at in (15.0, 32.0):
+                if at <= tq and at not in seen:
+                    seen[at] = mg.live_names()
+
+        mrun(mkplan(3), keep={"C": lambda tq: tq < 20.0}, probe=probe)
+        self.assertEqual(seen[15.0], ["Partner", "Third"])
+        self.assertEqual(seen[32.0], ["Partner"])
 
     def test_many_foreign_sources_stay_cheap(self):
         plan = mkplan(3)

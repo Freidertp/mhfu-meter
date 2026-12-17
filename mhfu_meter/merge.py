@@ -129,7 +129,7 @@ class _VMon:
 
 
 class _Source:
-    __slots__ = ("al", "gen", "idle_since", "last_arrival", "s", "t")
+    __slots__ = ("al", "gen", "idle_since", "last_arrival", "s", "t", "used_name", "used_t")
 
     def __init__(self) -> None:
         self.t: list[float] = []
@@ -138,6 +138,8 @@ class _Source:
         self.last_arrival = -1e9
         self.al = Aligner()
         self.idle_since: float | None = None
+        self.used_name = ""
+        self.used_t = -1e9
 
 
 class LinkMerger:
@@ -153,6 +155,7 @@ class LinkMerger:
         self.peer_name: str | None = None
         self._logged: set[str] = set()
         self.done_info: dict[str, dict[str, Any]] = {}
+        self.last_t = -1e9
 
     @staticmethod
     def _new_stats() -> dict[str, Any]:
@@ -341,12 +344,15 @@ class LinkMerger:
                     fails.append(r)
                     continue
                 use[k] = (p, r)
+        self.last_t = s.t
         if use:
             st["with_peer"] += 1
-            for p, _hm in use.values():
+            for k, (p, _hm) in use.items():
                 for h in p.hunters:
                     if h.index == p.local and h.name:
                         st["peer_names"].add(h.name)
+                        self.srcs[k].used_name = h.name
+                        self.srcs[k].used_t = s.t
         else:
             if fails:
                 self._note(fails[0])
@@ -540,6 +546,13 @@ class LinkMerger:
             changed = changed or mm is not m
             mons.append(mm)
         return replace(s, monsters=mons) if changed else s
+
+    def live_names(self) -> list[str]:
+        if self.tracker.q is None or not self.connected:
+            return []
+        return sorted(
+            {sc.used_name for sc in self.srcs.values() if sc.used_name and self.last_t - sc.used_t <= PEER_LIVE_S}
+        )
 
     def active(self) -> bool:
         st = self.stats

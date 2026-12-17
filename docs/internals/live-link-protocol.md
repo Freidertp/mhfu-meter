@@ -171,6 +171,11 @@ and replaces it with the newest authenticated connection.
 * Frames go to a `PeerPipeline`: a `PeerMemory` (a `ReplayMemory` fed from a queue) under a real `Poller`. The stream may
   start anywhere; the sender's attach state is taken from its frames (reads mean attached; `close` means gone), the game
   id was already checked in the handshake. If the peer RAM image exceeds 2048 pages (8 MB) the pipeline is rebuilt.
+* The receiving `Poller` reads slow fields (quest timer) every `SLOW_EVERY` polls and the monster table every
+  `TABLE_EVERY` polls. A pipeline that starts mid-stream (late connection, reconnect, relay slot) would otherwise poll
+  them out of phase with the sender and read a stale timer for up to 0.5 s, which skews the alignment. On every frame
+  that carries both the overlay read and the monster-table read, the poll counter is floored to a multiple of
+  `lcm(SLOW_EVERY, TABLE_EVERY)`, so receiver and sender agree within about 1 s.
 * A frame is turned into a `Sample` only while its connection or relay slot is the current owner of its source id (see
   "Source ids"); other copies are still decoded so their decoder stays in step, but produce nothing.
 * Each resulting `Sample` (or `None` while the partner is offline) is appended to `Link.peer_q` (max 2500) as `(source id,
@@ -264,8 +269,9 @@ refusal), and, from the first live connection only, `rx`, `tx`, `frames_in`, `fr
 
 ### Status and UI
 
-`Engine.link_info()` builds the snapshot entry. The names it uses (`_peer_names`) are the local hunter names of the streams
-merged in the current quest, sorted; when none is merged yet, all connected partner names. The overlay shows a quiet chip
+`Engine.link_info()` builds the snapshot entry. The names it uses are `LinkMerger.live_names()`: the local hunter names
+of the streams merged in the current quest during the last `PEER_LIVE_S`, sorted (a partner that left drops out); when
+none is merged, all connected partner names. Saved records list every partner merged at any time in the quest. The overlay shows a quiet chip
 in the quest title row, only when `[link]` is configured and dropped first when space is short:
 
 | State | Chip | Tooltip label |

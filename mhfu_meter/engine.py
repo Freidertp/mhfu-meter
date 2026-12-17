@@ -836,9 +836,10 @@ class Engine:
             }
         st = self.link.status()
         up = st["state"] == "on"
-        peers = self._peer_names() if up else []
+        live = self.merger.live_names() if up and self.merger is not None else []
+        peers = (live or self._connected_names()) if up else []
         peer = self._shown_names(peers) if up else None
-        count = (min(3, len(self._merged_names())) or 1) if up else 0
+        count = (min(3, len(live)) or 1) if up else 0
         full = bool(not up and st.get("full"))
         merged = bool(up and self.merger is not None and self.merger.active())
         upd = bool(not up and st.get("update_needed"))

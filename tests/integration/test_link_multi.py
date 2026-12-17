@@ -72,6 +72,9 @@ class FakeMerger:
     def active(self):
         return True
 
+    def live_names(self):
+        return sorted(self.stats["peer_names"])
+
 
 class _Poller:
     status = "ok"
