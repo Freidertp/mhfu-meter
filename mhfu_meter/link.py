@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 from . import addrs
 from . import version as _ver
-from .engine import Poller
+from .engine import SLOW_EVERY, TABLE_EVERY, Poller
 from .mem_replay import ReplayMemory
 from .ramrec import Event, Frame, FrameEncoder, StreamDecoder, StreamError
 
@@ -384,6 +384,10 @@ def sanitize_frame(fr: Frame, send: bool = False) -> Frame:
     return Frame(fr.t, fr.wall, [ev for ev in fr.events if _event_in_ram(ev, hi, any_miss)], fr.attach_fd)
 
 
+PHASE_POLLS = math.lcm(SLOW_EVERY, TABLE_EVERY)
+TABLE_BYTES = 4 * addrs.MONSTER_TABLE_LEN
+
+
 class PeerPipeline:
     def __init__(self) -> None:
         self.mem = PeerMemory()
@@ -402,7 +406,20 @@ class PeerPipeline:
                 ok = True
         self.mem.sender_ok = ok
         self.mem.feed.q.append(fr)
+        self._sync_phase(fr)
         return self.poller.poll()
+
+    def _sync_phase(self, fr: Frame) -> None:
+        slow = table = False
+        for ev in fr.events:
+            if ev[0] == "read":
+                if ev[1] == addrs.OVERLAY_ADDR and ev[2] == 0x40:
+                    slow = True
+                elif ev[1] == addrs.MONSTER_TABLE and ev[2] == TABLE_BYTES:
+                    table = True
+        if slow and table:
+            p = self.poller
+            p._i -= p._i % PHASE_POLLS
 
     @property
     def pages(self) -> int:
