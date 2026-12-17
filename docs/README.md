@@ -20,7 +20,7 @@ start.
 | Document | Content |
 |---|---|
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Development setup, checks, code style and pull requests. |
-| [release-process.md](release-process.md) | Release numbering and how a release is built and published. |
+| [release-process.md](release-process.md) | Versions, build numbers and how a release is built and published. |
 | [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | Third-party licenses. |
 
 ## Internals

@@ -7,7 +7,7 @@ when the party's meters are linked.
 [![CodeQL](https://github.com/Freidertp/mhfu-meter/actions/workflows/codeql.yml/badge.svg)](https://github.com/Freidertp/mhfu-meter/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Freidertp/mhfu-meter/badge)](https://scorecard.dev/viewer/?uri=github.com/Freidertp/mhfu-meter)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18314/badge)](https://www.bestpractices.dev/projects/18314)
-[![Latest release](https://img.shields.io/github/v/release/Freidertp/mhfu-meter)](https://github.com/Freidertp/mhfu-meter/releases/latest)
+[![Latest release](https://img.shields.io/github/v/tag/Freidertp/mhfu-meter?filter=%21v%2A&sort=semver&label=release)](https://github.com/Freidertp/mhfu-meter/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 ![Platform: Windows | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
@@ -201,7 +201,7 @@ Rendered offscreen from the built-in demo (`--demo`) with synthetic data.
 ## Reporting bugs
 
 Open an issue with the [bug report form](https://github.com/Freidertp/mhfu-meter/issues/new/choose): include the
-release number (gear menu or tray tooltip), your platform and PPSSPP version, and `meter.log`. Questions and setup help
+version (gear menu or tray tooltip), your platform and PPSSPP version, and `meter.log`. Questions and setup help
 go to [Discussions](https://github.com/Freidertp/mhfu-meter/discussions); security problems go through
 [SECURITY.md](SECURITY.md), never a public issue.
 

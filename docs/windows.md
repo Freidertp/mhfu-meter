@@ -25,7 +25,7 @@ while `auto_show` is `true` (the default).
 |---|---|
 | Tray icon, left-click | Toggle "Show meter now". |
 | Tray menu, "Show meter now" | Keep the panel visible regardless of the game state. |
-| Tray menu, "Install update (vN)" | Appears only when an update is ready. |
+| Tray menu, "Install update (X.Y.Z)" | Appears only when an update is ready. |
 | Tray menu, "Quit" | Close the meter. |
 | `Damage ▾` in the title bar | Change the view. |
 | Click a player | Show that player's attacks. Right-click goes back; right-click on the title bar toggles compact mode. |
@@ -61,8 +61,8 @@ Windows 11 Smart App Control, when switched on, can refuse unsigned programs out
 
 The meter checks the project's GitHub Releases shortly after it starts and every few hours (the schedule is in
 [internals/updater.md](internals/updater.md#schedule-and-offer-controllerpy)). When a newer release has been
-downloaded and verified, and no quest is running, the title bar shows `Update vN` and the tray menu shows "Install
-update (vN)". Either one opens "Install update vN?":
+downloaded and verified, and no quest is running, the title bar shows `Update X.Y.Z` and the tray menu shows "Install
+update (X.Y.Z)". Either one opens "Install update X.Y.Z (build N)?":
 
 - **Install** closes the meter and starts the new version within a few seconds, with the same command line.
 - **Later** hides the offer until the next start, or until an even newer release comes out.

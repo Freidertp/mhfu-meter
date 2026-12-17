@@ -78,6 +78,7 @@ it or changes game state. See [docs/internals/memory-access.md](docs/internals/m
 2. Branch from `main` and keep the change focused. New features and bug fixes must come with tests: a feature with
    tests for its behaviour, a fix with a regression test that fails without it.
 3. Run the checks above. Add an entry to [CHANGELOG.md](CHANGELOG.md) under the release the change ships in.
+   Maintainers choose the version ([docs/release-process.md](docs/release-process.md#versions-and-build-numbers)).
 4. Describe what changed and why in the pull request. CI must be green before merge. Pull requests are squashed or
    rebased onto `main` (merge commits are off, history stays linear).
 

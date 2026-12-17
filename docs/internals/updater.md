@@ -18,13 +18,23 @@ Linux and source checkouts never update themselves.
 
 ## Versions and tags
 
-- The release number is `github.run_number + RELEASE_OFFSET`; CI writes `mhfu_meter/_version.py` (`BUILD = <N>`,
-  git-ignored) before building. See [../release-process.md](../release-process.md#numbering).
+- A release has a semantic version (`X.Y.Z`, from `pyproject.toml`) and a build number
+  `github.run_number + RELEASE_OFFSET`. CI writes `mhfu_meter/_version.py` (`BUILD = <N>`, `VERSION = "X.Y.Z"`,
+  git-ignored) before building. See [../release-process.md](../release-process.md#versions-and-build-numbers).
 - The tag is `v<BUILD>`. `version.parse_tag` accepts `v` plus a positive integer without a leading zero, at most 9
-  digits. `dev`, `v0`, `v1.2` and `13` are rejected.
+  digits. `dev`, `v0`, `v1.2` and `13` are rejected. This is the regression constraint: installed meters (v11 to v24)
+  parse the latest release's `tag_name` this way, so a release tag must stay `v<int>` or those meters stop updating.
 - A checkout without `_version.py` has `BUILD = None`, tag `dev`, and never updates. `is_newer(candidate, current)` is
-  true only for two integers with `candidate > current`.
-- The live link hello carries the tag in `ver` ([live-link-protocol.md](live-link-protocol.md)).
+  true only for two integers with `candidate > current`. Offers and comparisons use the build integer only; the
+  semantic version is never compared by the updater (`tools/check_version.py` compares it at release time).
+- `version.VERSION` is the baked semantic version (None if missing or malformed) and `version.LABEL` is what the UI
+  shows: `VERSION` if baked, else the tag (`v24`), else `dev`. `long_label` gives `1.0.0 (build 25)`.
+- For an offered release the updater learns its version from the release title, or else the notes, which match
+  `MHFU Meter X.Y.Z (build N)` (`parse_title`, `release_semver`). `N` must equal the tag's build, otherwise the text is
+  ignored and the label falls back to `build N`. The UI then shows `Update 1.0.1` (tooltip `Build 26`), the tray item
+  "Install update (1.0.1)" and the prompt "Install update 1.0.1 (build 26)?". Meters up to release 24 do not read the
+  title and keep showing `vN`.
+- The live link hello carries the tag in `ver` ([live-link-protocol.md](live-link-protocol.md)), not the version.
 
 ## When the updater runs
 
@@ -35,7 +45,7 @@ that has a release number.
 
 ## Release assets
 
-The workflow publishes release `v<N>` with two assets:
+The workflow publishes release `v<N>` (titled `MHFU Meter X.Y.Z (build N)`) with two assets:
 
 | Asset | Content |
 |---|---|
@@ -119,8 +129,8 @@ sequenceDiagram
 
 `Offer` is the pure state machine. `ready` is the newest verified staged build. `later()` hides that version until a
 newer one is staged or the meter restarts. `start_install(status)` refuses while the status is `quest` or `ended`. In
-the Qt host, the title bar shows `Update vN` and the tray menu shows "Install update (vN)"; both open "Install update
-vN?" with Install and Later. After a failed check only the tray tooltip says "Update check failed".
+the Qt host, the title bar shows `Update X.Y.Z` and the tray menu shows "Install update (X.Y.Z)"; both open "Install
+update X.Y.Z (build N)?" with Install and Later. After a failed check only the tray tooltip says "Update check failed".
 
 ### Safe extraction (`install.safe_extract`)
 

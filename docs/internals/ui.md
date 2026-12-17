@@ -112,8 +112,8 @@ only when a link is configured and the panel shows a live quest: one green squar
 [link.md](../link.md#3-what-you-see-in-the-game); the `link` snapshot dict (`Engine.link_info`) is in
 [engine-and-analysis.md](engine-and-analysis.md). A
 quest that has ended shows the outcome word in the title when the end-of-quest summary is not shown. During a live quest
-there is no chips row. Saved quests keep it (status chips, quest outcome, partial-record marks); "Update vN" is a chip
-too.
+there is no chips row. Saved quests keep it (status chips, quest outcome, partial-record marks); "Update X.Y.Z" is a
+chip too.
 
 | Mode | Content |
 |---|---|
@@ -277,8 +277,8 @@ Configuration: `[ui] anchor` (`top-left` ... `bottom-right`), `margin_x`, `margi
   `HWND_TOPMOST` without activating, every 2 s (`TOPMOST_EVERY_MS`), because a borderless-fullscreen PPSSPP that gets
   activated can end up above the panel.
 - Tray icon (auto mode, or `--tray`): bar-chart glyph drawn at runtime, tooltip with version and engine status, items
-  Install update (packaged build only), Show meter now, Quit. The "Update vN" chip and tray item appear once a build is
-  downloaded, never mid-quest; installing asks "Install update vN?".
+  Install update (packaged build only), Show meter now, Quit. The "Update X.Y.Z" chip and tray item appear once a
+  build is downloaded, never mid-quest; installing asks "Install update X.Y.Z (build N)?".
 - A lock file in the state directory keeps a second copy from starting (packaged Windows app, `single=True`).
 - Not yet: following the PPSSPP window (see placement above).
 

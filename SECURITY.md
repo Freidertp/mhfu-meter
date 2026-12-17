@@ -5,7 +5,7 @@ does not protect.
 
 ## Supported versions
 
-Only the latest release is supported (the highest `v<N>` on the Releases page). Fixes ship as a new release and are
+Only the latest release on the Releases page is supported. Fixes ship as a new release and are
 not backported. The Windows build checks GitHub Releases for the latest release and offers to install it
 ([updater](docs/internals/updater.md)). On Linux, update your clone.
 
@@ -15,7 +15,7 @@ Report privately through GitHub: open the repository's Security tab and choose "
 (https://github.com/Freidertp/mhfu-meter/security/advisories/new). Do not open a public issue or pull request for a
 security problem.
 
-Include the release number, the platform, and steps or a proof of concept that reproduce the problem. Expect an
+Include the version, the platform, and steps or a proof of concept that reproduce the problem. Expect an
 acknowledgement within 14 days, usually much sooner. Reporters are credited in the release notes unless they prefer otherwise.
 
 ## Verifying downloads

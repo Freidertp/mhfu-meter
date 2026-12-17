@@ -3,37 +3,90 @@
 How a release is numbered, built and published, and what a maintainer does before and after a push. There is no manual
 tagging step: a push to `main` that changes shipped files produces a Windows release.
 
-## Numbering
+## Versions and build numbers
 
-Release numbers are plain integers shown as `v<N>`. The Windows updater compares them as numbers, so they must only
-grow.
+A release has three identifiers. They have different jobs, so do not mix them up.
+
+| Identifier | Example | Where it comes from | Used for |
+|---|---|---|---|
+| Version | `1.0.0` | `version` in `pyproject.toml`, chosen by the maintainer | What people read: the gear menu, tray tooltip, update prompt, release title, exe file properties, plain git tag |
+| Build number | `25` | `github.run_number + RELEASE_OFFSET`, computed by CI | Update decisions: installed meters compare build numbers as integers |
+| Release tag | `v25` | `v` plus the build number | The machine contract with installed meters |
+
+The version is [Semantic Versioning](https://semver.org/spec/v2.0.0.html), `MAJOR.MINOR.PATCH`, starting at 1.0.0
+(release 25). Each part is a number from 0 to 65535, because the exe's file version has 16 bits per part. Releases up
+to build 24 had no version and were shown as `v24`.
 
     N = github.run_number + RELEASE_OFFSET
 
 `RELEASE_OFFSET` is 10 in `.github/workflows/windows-build.yml`, because builds up to v10 were published before this
-repository existed; run 1 here was v11. `pyproject.toml` carries the same number as its static `version`. The workflow
-writes `N` into `mhfu_meter/_version.py` (`BUILD = N`, git-ignored) before building, which is how the packaged exe
-knows its own version. A checkout without that file is `dev` and never updates itself.
+repository existed; run 1 here was v11. The workflow writes `N` and the version into `mhfu_meter/_version.py`
+(`BUILD = N`, `VERSION = "X.Y.Z"`, git-ignored) before building, which is how the packaged exe knows both. A checkout
+without that file is `dev` and never updates itself.
 
-`github.run_number` counts runs of this workflow. Manual and cancelled runs consume a number, so numbers can skip
+`github.run_number` counts runs of this workflow. Manual and cancelled runs consume a number, so build numbers can skip
 (release 15 was never published, see the [changelog](../CHANGELOG.md)). A re-run keeps its run number. Pushes that do
 not start the workflow create no run, so they do not consume one. Before pushing, read the latest run number with
-`gh run list --workflow windows-build.yml -L 1 --json number --jq '.[0].number'`. The next release is that number plus
-10 plus 1, assuming no other run is in flight.
+`gh run list --workflow windows-build.yml -L 1 --json number --jq '.[0].number'`. The next build is that number plus
+10 plus 1, assuming no other run is in flight. A skipped build number is harmless: only the order matters.
+
+### The tag must stay `v<build>`
+
+Installed meters (v11 to v24, and every later one) read `tag_name` of `/releases/latest`, accept only
+`v<positive integer>` and compare the integers. A tag such as `v1.0.0` or `1.0.0` on a release would make those
+meters ignore it, and they would never update. So the release tag stays `v25`, and the build number must only grow.
+The release title carries the version: `MHFU Meter 1.0.0 (build 25)`. New meters read the version from that title
+([internals/updater.md](internals/updater.md#versions-and-tags)).
+
+The publish job also creates a plain lightweight git tag `1.0.0` on the same commit. It is not a release and no meter
+reads it; it only lets people find the commit of a version (and feeds the README badge). The tag ruleset covers only
+`v*`, so these version tags are not protected by it.
+
+### Choosing the version
+
+The version must be greater than the latest release's version at every release. The build number is separate and may
+skip.
+
+| Part | Raise it when |
+|---|---|
+| MAJOR | The change breaks compatibility: the live link protocol stops working with partners on older releases, saved quest records or `config.toml` are no longer read as before, or a platform or partners on older releases are no longer supported |
+| MINOR | New features or visible additions that are backward compatible |
+| PATCH | Fixes only, with no new features |
+
+Raising a part resets the lower ones to 0 (1.4.2 to 1.5.0 to 2.0.0). If a release mixes kinds of change, use the
+highest one.
+
+### What enforces it
+
+`tools/check_version.py --build N` fails when:
+
+- `version` in `pyproject.toml` is not `MAJOR.MINOR.PATCH`, or a part is above 65535.
+- `CHANGELOG.md` has no `## [X.Y.Z]` heading.
+- On a push, the version is not greater than the latest release's. The check reads that version from the latest
+  release's title (or notes). A re-run of the same build with the same version passes. A legacy latest release titled
+  `v24` has no version, so nothing is compared.
+
+It only warns when the heading says `- build M` and M differs from N. It prints `version=`, `tag=` and `title=`, and
+`--output FILE` writes them for the workflow. Because the script is in the ignore list below, changing it alone does
+not start a release.
+
+Consequence: every push that starts the release workflow must bump the version and add a CHANGELOG section. Without
+both, the `Windows release` run fails at the version check and nothing is published (the next push with a bump then
+publishes everything since).
 
 ## What a push triggers
 
 | Change in the push | `Windows release` workflow | `CI` workflow |
 |---|---|---|
-| Any file outside the ignore list below | Builds, tests, runs the full CI tier and publishes `v<N>` | Fast tier runs |
+| Any file outside the ignore list below | Builds, tests, runs the full CI tier and publishes build `v<N>` (version `X.Y.Z`) | Fast tier runs |
 | Only files in the ignore list | Does not start: no build, no release, no run number used | Fast tier runs |
 | Manual `workflow_dispatch` of `Windows release` | Builds and runs the full CI tier, never publishes (publish needs a push event) | Called by the release workflow, full tier |
 | Weekly schedule (Mondays) or manual `workflow_dispatch` of `CI` | Not started | Full tier |
 
 The ignore list (`paths-ignore` on the push trigger): root `*.md`, `docs/**`, `.github/**`, `LICENSE`, `.editorconfig`,
-`.gitignore`, `.pre-commit-config.yaml`, `tools/check_links.py`, `tools/check_public.py`. A skipped push consumes no
-run number, so numbering stays monotonic and leaves no gap. Changes to the workflow itself are on the list, so validate
-them with a manual `workflow_dispatch` run.
+`.gitignore`, `.pre-commit-config.yaml`, `tools/check_links.py`, `tools/check_public.py`, `tools/check_version.py`.
+A skipped push consumes no run number, so numbering stays monotonic and leaves no gap. Changes to the workflow itself
+are on the list, so validate them with a manual `workflow_dispatch` run.
 
 The `CI` workflow (`ci.yml`) has no path filter. On every push and pull request it runs the fast tier: lint (including
 the link and public-content checks and `zizmor`) and the default tests, without the slow tests. The full tier adds the
@@ -62,7 +115,8 @@ date). A newer push cancels a run in progress (`concurrency`), so releases go ou
    `uv pip compile` command shown at the top of the `.txt` file.
 2. Run the portable unit tests with Qt offscreen: Windows backend, paths, recording stream, link between two engines,
    link reconnect, Qt host and updater.
-3. Compute `N` and write `mhfu_meter/_version.py`.
+3. Compute `N` and check the version with `tools/check_version.py` (see "What enforces it"); on a push it first reads
+   the latest release with `gh api`. Then write `mhfu_meter/_version.py` with `BUILD = N` and `VERSION = "X.Y.Z"`.
 4. Build the one-folder exe with `pyinstaller packaging/windows/mhfu-meter.spec`.
 5. Smoke test the Qt demo headless for 3 s, then the built exe running `--demo overlay`: it must still run after 6 s,
    and `meter.log` must have no traceback.
@@ -74,8 +128,9 @@ date). A newer push cancels a run in progress (`concurrency`), so releases go ou
    broken one that must roll back ([internals/updater.md](internals/updater.md#updater-smoke-test)).
 9. Write a CycloneDX SBOM of the Python build environment (the packages PyInstaller bundled from, plus the build
    tools) as `mhfu-meter-windows.cdx.json`.
-10. On a push, write the release notes: the `## [N]` section of `CHANGELOG.md`, extracted by `tools/release_notes.py`,
-    then the commit. If the build is signed, a line credits SignPath. The workflow appends a "Verify the download"
+10. On a push, write the release notes: the `## [X.Y.Z]` section of `CHANGELOG.md`, extracted by
+    `tools/release_notes.py`, then a footer line `MHFU Meter X.Y.Z (build N). Commit <sha>. SHA-256: ...`. If the
+    build is signed, a line credits SignPath. The workflow appends a "Verify the download"
     part (the SHA-256 and the `gh attestation verify` command) and a short "Install or update" part (new install:
     download the zip, unzip, run `mhfu-meter.exe`; existing installs offer the update themselves).
 11. Upload the build folder as a workflow artifact, and on a push the zip, checksum, SBOM and notes as
@@ -83,24 +138,27 @@ date). A newer push cancels a run in progress (`concurrency`), so releases go ou
 
 `publish` downloads `release-assets`, creates two signed attestations with GitHub artifact attestations (Sigstore):
 SLSA build provenance for `mhfu-meter-windows.zip`, and an SBOM attestation that links the zip to the SBOM. Then it
-runs `gh release create v<N>` with three assets (`mhfu-meter-windows.zip`, `mhfu-meter-windows.zip.sha256` and
-`mhfu-meter-windows.cdx.json`), `--target` the pushed commit and `--latest`. If the tag already exists it does nothing.
+runs `gh release create v<N>` titled `MHFU Meter X.Y.Z (build N)` with three assets (`mhfu-meter-windows.zip`,
+`mhfu-meter-windows.zip.sha256` and `mhfu-meter-windows.cdx.json`), `--target` the pushed commit and `--latest`. If the
+tag already exists it does nothing. It then creates the plain git tag `X.Y.Z` on the same commit through the API, and
+fails if that tag already points at another commit.
 
 A release is published only when the Windows build and smoke tests and the full Linux lint and test tier both pass. If
 the full tier fails because of a flaky test, use "Re-run failed jobs" on the release run; the run number, and so the
-release number, stays the same.
+build number, stays the same.
 
 ## Releasing
 
-A release commit changes `pyproject.toml`'s `version`, so it is never skipped by the ignore list. Before pushing to
-`main`:
+A release commit changes `pyproject.toml`'s `version`, so it is never skipped by the ignore list. A push that starts the
+workflow without a version bump and a changelog section fails the release run. Before pushing to `main`:
 
-- [ ] `CHANGELOG.md` has a `## [N]` section for the number this push gets (computed as in
-      "Numbering"), with the Keep a Changelog subsections `Added`, `Changed`, `Fixed`, `Removed`. If the section is
-      missing, `tools/release_notes.py` falls back to the text "Windows build v<N>." and the release ships with no
-      notes.
-- [ ] The link list at the bottom of `CHANGELOG.md` has `[N]: https://github.com/Freidertp/mhfu-meter/releases/tag/vN`.
-- [ ] `pyproject.toml` `version` is `"N"`.
+- [ ] `pyproject.toml` `version` is the new `"X.Y.Z"`, greater than the latest release's (see "Choosing the version").
+- [ ] `CHANGELOG.md` has a `## [X.Y.Z] - build N` section for the build this push gets (computed as in "Versions
+      and build numbers"), with the Keep a Changelog subsections `Added`, `Changed`, `Fixed`, `Removed`. If the
+      section is missing, the version check fails the run.
+- [ ] The link list at the bottom of `CHANGELOG.md` has
+      `[X.Y.Z]: https://github.com/Freidertp/mhfu-meter/releases/tag/vN` (the tag is the build, not the version).
+- [ ] `python3 tools/check_version.py --build N` passes.
 - [ ] `python3 -m unittest discover` passes; run it with `MHFU_SLOW=1` for changes to tracking, the link or the UI
       ([internals/testing.md](internals/testing.md)).
 - [ ] `ruff check .`, `ruff format --check .`, `mypy`, `python3 tools/check_public.py` and
@@ -109,9 +167,9 @@ A release commit changes `pyproject.toml`'s `version`, so it is never skipped by
       to avoid a failed release run.
 - [ ] Behaviour changes are reflected in the matching document under `docs/` and in the README.
 
-After the push, check that the `Windows release` run is green and that release `v<N>` has the zip, the `.sha256` file,
-the `.cdx.json` SBOM and the expected notes, and that `gh attestation verify mhfu-meter-windows.zip --repo
-Freidertp/mhfu-meter` succeeds for the downloaded zip.
+After the push, check that the `Windows release` run is green, that release `v<N>` is titled `MHFU Meter X.Y.Z (build
+N)` and has the zip, the `.sha256` file, the `.cdx.json` SBOM and the expected notes, that the git tag `X.Y.Z` exists,
+and that `gh attestation verify mhfu-meter-windows.zip --repo Freidertp/mhfu-meter` succeeds for the downloaded zip.
 
 ## Verifying a release
 
@@ -129,10 +187,10 @@ attestations; v20 and earlier have only the checksum. User-facing steps:
 ## Repository protections
 
 A ruleset on `main` blocks force pushes and deletion and requires linear history. A ruleset on the tags `v*` blocks
-deleting, moving and force-updating release tags. Repository admins can bypass both. Releases are immutable: once
-published, a release's assets and tag cannot change, so a bad release is fixed by a new one. Merge commits are disabled
-for pull requests (squash or rebase). Secret scanning with push protection, Dependabot alerts and Dependabot security
-updates are on.
+deleting, moving and force-updating release tags; it does not cover the plain version tags (`1.0.0`). Repository
+admins can bypass both. Releases are immutable: once published, a release's assets and tag cannot change, so a bad
+release is fixed by a new one. Merge commits are disabled for pull requests (squash or rebase). Secret scanning with
+push protection, Dependabot alerts and Dependabot security updates are on.
 
 ## How installed meters update
 
