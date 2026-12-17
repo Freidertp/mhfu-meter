@@ -410,6 +410,7 @@ each drained partner item, `push_local()` and `pump()`.
 | `PEER_KEEP_S` | 8.0 s | Partner samples kept for lookup, per source. |
 | `PEER_LIVE_S` | 3.0 s | No sample from a source for this long: stop waiting for it. |
 | `IDLE_S` | 5.0 s | A source whose samples are not in a quest (or `None`) for this long is not waited for. |
+| `LAT_CREEP` | 0.001 | How fast the lowest seen delay of a source may grow again, per second of local time. |
 | `HOLD_S` | 3.0 s | Longest time an HP deficit may stay open after a source switch. |
 | `TRAIL_S` | 1.0 s | After a source switch or a takeover, how long a real hit of the old source still counts. |
 | `Q_WINDOW`, `Q_MIN` | 16, 4 | Timer readings per side kept and needed before the offset is trusted. |
@@ -423,7 +424,10 @@ each drained partner item, `push_local()` and `pump()`.
 The quest timer (frames left, 30 per second) runs on all consoles, so for each stream `Q = t + timer / 30` is nearly
 constant. One `Aligner` per source keeps the last `Q_WINDOW` readings per side (one reading per change of the timer
 value) and sets `offset = median(Q_local) - median(Q_peer)` once both sides have `Q_MIN` readings. The peer sample used
-for a local time `t` is the latest one at or before `t - offset`, and only if it is at most `PEER_STALE_S` old. Local
+for a local time `t` is the latest one at or before `t - offset`, and only if it is at most `PEER_STALE_S` old and the
+partner did not leave the quest between that sample and `t - offset`. The lookup time `t - offset` never goes back for a
+source: when the offset estimate moves back, the previous lookup time is kept. `acc[]` is cumulative, so pairing an older
+partner sample after a newer one would count the same damage twice. Local
 samples wait up to `MAX_WAIT_S` for partner coverage, so the merged view lags by about the real link latency. Without a
 usable source, when not connected, or outside a quest, samples pass through unchanged (local estimates).
 `info()["offset"]` is the offset of the first source (by id) that has one.
@@ -436,8 +440,15 @@ streams need the [poll-phase sync](#poll-phase-sync).
 `set_sources()` drops every source that `Link.sources()` no longer lists; its unconfirmed credit is treated like a
 partner drop (below). `add_peer(gen, s, now, src)` keeps per source id: a sample buffer (capped to `PEER_KEEP_S`), an
 `Aligner`, a generation, the time of the last arrival and the time it went idle. A new `gen` empties the buffer and
-aligner of that source and resets its state for every monster. A sample that is `None` or not in a quest empties the
-buffer and starts the idle timer.
+aligner of that source and resets its state for every monster. A sample that is `None` or not in a quest starts the idle
+timer and marks the time the partner left the quest, but keeps the buffer: local samples that are still waiting may
+need the last partner samples of the quest, which often arrive in the same batch as the first idle one. A stream whose
+time goes back empties the buffer.
+
+Each source also keeps its lowest seen delay, `now - s.t` over all samples (it may grow again by `LAT_CREEP`, so clock
+drift does not pile up). The last idle sample, shifted by that delay, gives the local time up to which the partner is
+known to be out of the quest, at most one shortest link delay too late ("idle cover"). Without a sample time (`None`)
+the cover is the arrival time.
 
 **Party grouping.** For each local sample every source is looked up at its aligned time. A source is used for that
 sample only if it passes `_match`: wall clocks within `WALL_TOL_S` and a hunter map (`_hunter_map`) onto the local
@@ -446,8 +457,12 @@ noted (logged once per reason) and, when a large monster is not owned locally, `
 fifteen unrelated meters therefore still works. At most three partners can match at a time, the other hunters of a
 quest.
 
-**Waiting.** A local sample waits (up to `MAX_WAIT_S`) while some source is live (a sample within `PEER_LIVE_S`), not
-idle past `IDLE_S`, not known to be another party, and not yet aligned or not yet covering the sample's time.
+**Waiting.** A local sample at time `t` waits (up to `MAX_WAIT_S`) while some source is live (a sample within
+`PEER_LIVE_S`), not idle, not known to be another party, and not yet aligned or not yet covering `t` (its latest sample
+of any kind, mapped with the offset, is before `t`). A source counts as idle only when it has been out of a quest for
+`IDLE_S` and its idle cover reaches `t`. A partner that sat in the gathering hall for minutes and whose first quest
+samples are late (a busy PC or a slow link) is therefore still waited for at the start of the quest, instead of being
+skipped on the strength of old idle samples.
 
 **Pairing.** Hunters pair by in-game name, falling back to the same index when neither name conflicts. A named player
 the local side does not have means a different party. The number of player hunters must match. Monsters pair by species
@@ -598,7 +613,8 @@ line is `quest <id>: replaced N partial record(s) with the complete record from 
 
 Only one console's recordings exist for real quests, so `linksynth` builds the views of all consoles of one synthetic
 quest. `Plan` sets duration, monster, hunters, an ownership schedule (which console simulates the monster, or nobody
-during a handover gap), hit cadence, link `latency`, `sync_every` (the non-owner's HP only changes this often, bundling
+during a handover gap), hit cadence and the time of the first hit (`first_hit`, default 1.5 s into the quest), the
+lobby time before and after the quest (`lobby_s`), link `latency`, `sync_every` (the non-owner's HP only changes this often, bundling
 hits), `node_seen` (chance that a non-owner sees an attack node at all), different clocks per console (`t_a`, `t_b`),
 wall skew, timer skew, and `swap_b_index` (console B numbers the hunters the other way round, to test the name map).
 `truth()` generates the hits and the exact damage per hunter. `views(plan)` returns

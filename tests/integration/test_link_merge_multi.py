@@ -20,7 +20,9 @@ def mkplan(n=3, owners=None, **kw):
     return Plan(**dict(SHORT, names=NAMES[:n], owners=owners, **kw))
 
 
-def mrun(plan, local="A", delay=0.1, keep=None, bump=None, mod=None, skip=(), extra=(), qlog=None, probe=None):
+def mrun(
+    plan, local="A", delay=0.1, keep=None, bump=None, mod=None, skip=(), extra=(), qlog=None, probe=None, stall=None
+):
     samples, per, _hits = views_n(plan)
     labels = "ABCD"[: len(samples)]
     tl = {"A": plan.t_a, "B": plan.t_b}.get(local) or plan.t_x["CD".index(local)]
@@ -38,7 +40,10 @@ def mrun(plan, local="A", delay=0.1, keep=None, bump=None, mod=None, skip=(), ex
             if kc and not kc(tq):
                 continue
             gen = 1 if bc is not None and tq >= bc else 0
-            ev.append((s.t - tc + tl + delay, 1, c, (gen, s)))
+            at = s.t - tc + tl + delay
+            if stall is not None and stall[0] <= tq < stall[1]:
+                at = max(at, stall[1] + tl + delay)
+            ev.append((at, 1, c, (gen, s)))
     for sid, ss, off in extra:
         ev.extend((s.t - off + tl + delay, 1, sid, (0, s)) for s in ss)
     ev.sort(key=lambda e: (e[0], e[1]))
@@ -318,6 +323,58 @@ class MultiFuzzTests(MultiBase):
     @slow
     def test_random_ownership_plans_many(self):
         self._fuzz(range(20, 340))
+
+
+LATE_OWNERS = ((0.0, "A"), (10.0, "B"), (20.0, "C"))
+
+
+class LateDataTests(MultiBase):
+    def test_partners_stalled_at_quest_start_after_a_long_idle_stay_exact(self):
+        plan = mkplan(3, owners=list(LATE_OWNERS), duration=30.0, lobby_s=12.0, first_hit=0.3)
+        for local in "ABC":
+            with self.subTest(local=local):
+                exp, rec, _mg = mrun(plan, local=local, stall=(-0.5, 1.8))
+                self.assertExact(exp, rec)
+
+    def test_partners_stalled_mid_quest_stay_exact(self):
+        plan = mkplan(3, owners=list(LATE_OWNERS), duration=30.0)
+        for local in "ABC":
+            for stall in ((9.0, 11.5), (19.5, 22.2)):
+                with self.subTest(local=local, stall=stall):
+                    exp, rec, _mg = mrun(plan, local=local, stall=stall)
+                    self.assertExact(exp, rec)
+
+    def _quest(self, t0, n, acc0=0):
+        plan = mkplan(2, duration=n / 50.0 + 1.0)
+        qs = [s for s in views_n(plan)[0][1] if s.overlay == "game_task.ovl"][:n]
+        out = []
+        for k, s in enumerate(qs):
+            m = replace(s.monsters[0], acc=[acc0 + k, 0, 0, 0])
+            out.append(replace(s, t=t0 + k / 50.0, monsters=[m]))
+        return out
+
+    def test_buffered_quest_data_survives_a_later_idle_sample(self):
+        mg = LinkMerger(Config(), log=QUIET)
+        qs = self._quest(100.0, 20)
+        for s in qs:
+            mg.add_peer(0, s, s.t, "p")
+        mg.add_peer(0, Sample(t=qs[-1].t + 0.02, overlay="lobby_task.ovl"), qs[-1].t + 0.02, "p")
+        sc = mg.srcs["p"]
+        sc.al.offset, sc.al.spread = 0.0, 0.0
+        self.assertIs(mg._peer_at(sc, qs[10].t + 0.001), qs[10])
+        self.assertIsNone(mg._peer_at(sc, qs[-1].t + 0.05))
+
+    def test_pairing_never_goes_back_when_the_offset_moves(self):
+        mg = LinkMerger(Config(), log=QUIET)
+        qs = self._quest(100.0, 20)
+        for s in qs:
+            mg.add_peer(0, s, s.t, "p")
+        sc = mg.srcs["p"]
+        sc.al.offset, sc.al.spread = 0.0, 0.0
+        self.assertIs(mg._peer_at(sc, qs[10].t + 0.001), qs[10])
+        sc.al.offset = 0.03
+        self.assertIs(mg._peer_at(sc, qs[10].t + 0.021), qs[10])
+        self.assertIs(mg._peer_at(sc, qs[12].t + 0.031), qs[12])
 
 
 if __name__ == "__main__":

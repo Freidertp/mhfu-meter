@@ -30,6 +30,7 @@ WALL_TOL_S = 300.0
 DIVERGE_HP = 0.15
 DIVERGE_S = 6.0
 IDLE_S = 5.0
+LAT_CREEP = 0.001
 LOCAL = ""
 
 
@@ -129,7 +130,21 @@ class _VMon:
 
 
 class _Source:
-    __slots__ = ("al", "gen", "idle_since", "last_arrival", "s", "t", "used_name", "used_t")
+    __slots__ = (
+        "al",
+        "cover",
+        "gen",
+        "idle_since",
+        "idle_t",
+        "last_arrival",
+        "last_t",
+        "lat",
+        "s",
+        "t",
+        "tp",
+        "used_name",
+        "used_t",
+    )
 
     def __init__(self) -> None:
         self.t: list[float] = []
@@ -138,6 +153,11 @@ class _Source:
         self.last_arrival = -1e9
         self.al = Aligner()
         self.idle_since: float | None = None
+        self.lat: float | None = None
+        self.cover = -1e9
+        self.last_t = -1e9
+        self.idle_t: list[float] = []
+        self.tp = -1e9
         self.used_name = ""
         self.used_t = -1e9
 
@@ -202,31 +222,41 @@ class LinkMerger:
             sc = self.srcs[src] = _Source()
         if gen != sc.gen:
             sc.gen = gen
-            sc.t, sc.s = [], []
+            sc.t, sc.s, sc.idle_t = [], [], []
             sc.al = Aligner()
+            sc.lat = None
+            sc.last_t = sc.cover = sc.tp = -1e9
             for v in self.vm.values():
                 c = v.s.get(src)
                 if c is not None:
                     c.reset()
+        if s is not None:
+            d = now - s.t
+            creep = LAT_CREEP * max(0.0, now - sc.last_arrival)
+            sc.lat = d if sc.lat is None else min(d, sc.lat + creep)
+            if s.t < sc.last_t:
+                sc.t, sc.s, sc.idle_t = [], [], []
+                sc.tp = -1e9
+            sc.last_t = s.t
         sc.last_arrival = now
         if s is None or s.overlay != addrs.OVERLAY_QUEST:
             if sc.idle_since is None:
                 sc.idle_since = now
-            if sc.s:
-                sc.t, sc.s = [], []
+                if sc.t:
+                    sc.idle_t.append(s.t if s is not None else sc.t[-1] + 1e-6)
+            sc.cover = now if s is None or sc.lat is None else s.t + sc.lat
             if s is not None:
                 sc.al.peer(s)
             return
         sc.idle_since = None
         sc.al.peer(s)
-        if sc.t and s.t < sc.t[-1]:
-            sc.t, sc.s = [], []
         sc.t.append(s.t)
         sc.s.append(s)
         if sc.t[0] < s.t - PEER_KEEP_S - 2:
             k = bisect.bisect_left(sc.t, s.t - PEER_KEEP_S)
             del sc.t[:k]
             del sc.s[:k]
+            del sc.idle_t[: bisect.bisect_left(sc.idle_t, sc.t[0])]
 
     def push_local(self, t: float, s: Sample | None, status: str | None = None) -> None:
         self.q.append((t, s, status))
@@ -265,11 +295,11 @@ class LinkMerger:
         for sc in self.srcs.values():
             if now - sc.last_arrival > PEER_LIVE_S:
                 continue
-            if sc.idle_since is not None and now - sc.idle_since > IDLE_S:
+            if sc.idle_since is not None and now - sc.idle_since > IDLE_S and sc.cover >= t:
                 continue
             if sc.s and isinstance(self._match(s, sc.s[-1]), str):
                 continue
-            if sc.al.offset is None or not (sc.t and sc.t[-1] + sc.al.offset >= t):
+            if sc.al.offset is None or sc.last_t + sc.al.offset < t:
                 return True
         return False
 
@@ -278,9 +308,12 @@ class LinkMerger:
             return None
         if sc.al.spread is not None and sc.al.spread > SPREAD_MAX_S:
             return None
-        tp = t - sc.al.offset
+        tp = sc.tp = max(t - sc.al.offset, sc.tp)
         k = bisect.bisect_right(sc.t, tp) - 1
         if k < 0 or tp - sc.t[k] > PEER_STALE_S:
+            return None
+        i = bisect.bisect_right(sc.idle_t, sc.t[k])
+        if i < len(sc.idle_t) and sc.idle_t[i] <= tp:
             return None
         return sc.s[k]
 
