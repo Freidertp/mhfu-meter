@@ -62,8 +62,9 @@ and need the `dev` extra (`pip install -e ".[dev]"`); without `hypothesis` they 
 | `test_fuzz_update` | `parse_release`, `GitHubClient.latest`, `parse_checksum`, redirect handling, `safe_extract`, `load_state` | Only `UpdateError` or `InstallError`; the token is never sent to another host and redirects stay on https and bounded; extraction stays inside its folder |
 
 Budgets are set by `tests/support/fuzz.py`. Every test declares its example count with `@fuzz.budget(n)`. The settings
-are fixed so a run is reproducible and leaves no files behind: `derandomize=True`, `database=None` (no `.hypothesis/`
-directory, which `.gitignore` lists anyway) and a 3 s deadline per example (6 s or more for the pipeline tests).
+are fixed so a run is reproducible and leaves nothing in the repository: `derandomize=True`, `database=None`, Hypothesis's
+storage directory moved to the system temp folder (no `.hypothesis/` directory, which `.gitignore` lists anyway) and a
+3 s deadline per example (6 s or more for the pipeline tests).
 
 | Tier | Budget | Time |
 |---|---|---|

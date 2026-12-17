@@ -1,4 +1,5 @@
 import os
+import tempfile
 import unittest
 from datetime import timedelta
 from typing import Any
@@ -12,6 +13,9 @@ except ImportError:
     hypothesis = None
 else:
     AVAILABLE = True
+    from hypothesis import configuration
+
+    configuration.set_hypothesis_home_dir(os.path.join(tempfile.gettempdir(), "mhfu-hypothesis"))
 
 SKIP_REASON = "hypothesis is not installed (pip install -e .[dev])"
 SLOW_SCALE = 10
