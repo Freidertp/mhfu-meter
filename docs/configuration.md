@@ -10,7 +10,7 @@ optional, and the meter never writes the file. Changes take effect when the mete
 
 | Case | Result |
 |---|---|
-| File missing, unreadable or not valid TOML | All defaults. A file that is not valid UTF-8 is covered for every section except `[ui]` and the `[icons] style` key, which are read by a second loader that does not catch the decoding error. |
+| File missing, unreadable or not valid TOML | All defaults. This includes a file that is not valid UTF-8. |
 | Key of the wrong type, or an unknown choice (`anchor = "middle"`) | The default for that key. |
 | Number outside the range in `[meter]` or `[link]` | The default for that key. |
 | Number outside the range in `[ui]` | The nearest allowed value (`opacity = 5` becomes `1.0`). |

@@ -29,9 +29,8 @@ Start, end, outcome, carts, combat clock and partial quests are defined in
 [damage-attribution.md](damage-attribution.md#quest-lifecycle). Two facts matter here. `Engine` sets
 `tracker.detect_join = True`, so a quest first seen mid-run is flagged partial. `Engine.finish()` (the meter closing)
 closes a running quest as cut. A record is built only if the quest had hits, faints or a large monster. Records flagged
-`partial` do not count in the session table, in `analysis.species_runs` and `best_delta`, or in the best-clear marks of
-the quest log. The `snapshot()["compare"]` block is computed by `Tracker._compare` from the history summaries and does
-not exclude partial clears.
+`partial` do not count in the session table, in `analysis.species_runs` and `best_delta`, in the best-clear marks of
+the quest log, or in the `snapshot()["compare"]` block, which `Tracker._compare` computes from the history summaries.
 
 ### Saving (`Engine._save_finished`)
 

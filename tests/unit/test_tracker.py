@@ -381,6 +381,17 @@ class Lifecycle(unittest.TestCase):
         finally:
             shutil.rmtree(d)
 
+    def test_compare_ignores_partial_records(self):
+        tr = Tracker(Config())
+        tr.feed(smp(1, [mon(hp=30, max_hp=30)], timer=90000))
+        species = tr._targets(tr._cur())[0].species
+        full = {"outcome": "clear", "target_species": [species], "duration_s": 300.0}
+        quick = {"outcome": "clear", "target_species": [species], "duration_s": 5.0, "partial": "end"}
+        tr.set_history([quick, full])
+        self.assertEqual(tr.snapshot()["compare"], {"best_time_s": 300.0, "last_time_s": 300.0, "runs": 1})
+        tr.set_history([quick])
+        self.assertIsNone(tr.snapshot()["compare"])
+
     def test_emulator_loss_ends_quest(self):
         tr = Tracker(Config())
         tr.feed(smp(1, [mon()]))

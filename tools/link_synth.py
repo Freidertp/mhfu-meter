@@ -11,7 +11,7 @@ from mhfu_meter.ramsynth import synthesize
 
 def main():
     ap = argparse.ArgumentParser(
-        description="Write two synthetic recordings of one 2-player quest, as seen by each console, for a local two-meter live link test"
+        description="Write synthetic recordings of one multiplayer quest (2 to 4 consoles), as seen by each console, for a local live link test"
     )
     ap.add_argument("out")
     ap.add_argument("--duration", type=float, default=100.0)

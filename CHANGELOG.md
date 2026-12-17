@@ -6,6 +6,23 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
+## [Unreleased]
+
+### Fixed
+
+- Live link: when a partner's PC or connection stalled for a second or two right as the quest started, after a long
+  stay in the gathering hall, the meter stopped waiting for that partner too early and the start of the quest was not
+  merged exactly. It now waits for the partner's data, still at most 3 seconds.
+- Live link: the last data a partner sent before leaving a quest is kept until the meter has merged it, even when it
+  arrives together with the partner's first lobby data.
+- Live link: a small correction of the stream alignment could pair an older partner reading after a newer one and count
+  damage twice, which failed the merge check.
+- A `config.toml` that is not valid UTF-8 no longer stops the `[ui]` settings from loading; all defaults are used, as for
+  other invalid files.
+- The best-time comparison ignores partial records (joined late or cut short), like the analysis already did.
+- `tools/link_synth.py --help` described only two consoles; it supports two to four.
+- The multi-meter link tests no longer depend on the speed or load of the machine.
+
 ## [19]
 
 ### Added

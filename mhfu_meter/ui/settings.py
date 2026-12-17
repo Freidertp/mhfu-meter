@@ -46,7 +46,7 @@ def load(path: str | Path = CONFIG_PATH, theme: str | None = None) -> UiSettings
     try:
         with open(path, "rb") as f:
             raw = tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return apply_theme(s, False)
     icons = raw.get("icons")
     if isinstance(icons, dict) and icons.get("style") in ICON_STYLES:

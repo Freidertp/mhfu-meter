@@ -1078,7 +1078,9 @@ class Tracker:
             return None
         species = targets[0].species
         runs = [
-            h for h in self.history if h.get("outcome") == "clear" and h.get("target_species", [None])[:1] == [species]
+            h
+            for h in self.history
+            if h.get("outcome") == "clear" and not h.get("partial") and h.get("target_species", [None])[:1] == [species]
         ]
         if not runs:
             return None
