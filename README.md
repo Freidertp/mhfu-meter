@@ -6,6 +6,7 @@ when the party's meters are linked.
 [![CI](https://github.com/Freidertp/mhfu-meter/actions/workflows/ci.yml/badge.svg)](https://github.com/Freidertp/mhfu-meter/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Freidertp/mhfu-meter/actions/workflows/codeql.yml/badge.svg)](https://github.com/Freidertp/mhfu-meter/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Freidertp/mhfu-meter/badge)](https://scorecard.dev/viewer/?uri=github.com/Freidertp/mhfu-meter)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18314/badge)](https://www.bestpractices.dev/projects/18314)
 [![Latest release](https://img.shields.io/github/v/release/Freidertp/mhfu-meter)](https://github.com/Freidertp/mhfu-meter/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 ![Platform: Windows | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
