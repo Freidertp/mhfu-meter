@@ -6,7 +6,7 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
-## [Unreleased]
+## [19]
 
 ### Added
 
@@ -16,6 +16,14 @@ at v11. `pyproject.toml` carries the same number as its static version.
 - The title bar chip shows one green square for each merged partner, and its tooltip lists the partner names.
 - `Link: full` is shown when the other meter has no room for more guests.
 - Area numbers for the three Tower maps and Snowy Mountains Peak.
+
+### Fixed
+
+- A record started after reopening the meter mid-quest is checked from its first HP reading, so it no longer fails the
+  merge check.
+- When a partner dropped while their console owned the monster, part of the damage could be counted twice.
+- A partner stream that starts mid-quest is now aligned to the quest timer straight away, which removes occasional
+  merge-check failures after a reconnect.
 
 ## [18]
 
