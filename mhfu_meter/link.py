@@ -250,7 +250,7 @@ def make_hello(
 def parse_hello(body: bytes, own_min: int = MIN_PROTO) -> PeerInfo:
     try:
         d = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         raise LinkError("not a meter (bad hello)") from None
     if not isinstance(d, dict) or d.get("magic") != "MHFU-LINK":
         raise LinkError("not a meter (bad hello)")
@@ -784,7 +784,7 @@ class Conn:
                 elif t == T_GAP:
                     link._peer_gap(self)
                 elif t == T_INFO:
-                    with contextlib.suppress(UnicodeDecodeError, ValueError):
+                    with contextlib.suppress(UnicodeDecodeError, ValueError, RecursionError):
                         d = json.loads(body.decode("utf-8"))
                         nm = d.get("name") if isinstance(d, dict) else None
                         if isinstance(nm, str):

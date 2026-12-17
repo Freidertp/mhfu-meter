@@ -63,9 +63,9 @@ class Store:
         try:
             with open(os.path.join(self.dir, quest_id + ".json")) as f:
                 d = json.load(f)
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             return None
-        return d if isinstance(d, dict) and "id" in d else None
+        return d if isinstance(d, dict) and isinstance(d.get("id"), str) else None
 
     def list(self, limit: int = 20) -> list[Record]:
         meta = self._meta()
@@ -104,7 +104,7 @@ class Store:
         try:
             with open(self.meta_path) as f:
                 d = json.load(f)
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             return {}
         if not isinstance(d, dict):
             return {}

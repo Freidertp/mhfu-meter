@@ -265,7 +265,7 @@ class StreamDecoder:
                     break
                 try:
                     out.append(self._dec.decode(bytes(buf[body_start : body_start + length])))
-                except (IndexError, struct.error, KeyError) as e:
+                except (IndexError, struct.error, KeyError, OverflowError) as e:
                     raise StreamError(f"corrupt frame: {e!r}", out) from None
                 pos = body_start + length
         finally:
@@ -413,9 +413,10 @@ class RecordingReader:
         self.meta: dict[str, Any]
         try:
             with open(os.path.join(rec_dir, "meta.json")) as f:
-                self.meta = json.load(f)
-        except (OSError, ValueError):
-            self.meta = {}
+                meta = json.load(f)
+        except (OSError, ValueError, RecursionError):
+            meta = None
+        self.meta = meta if isinstance(meta, dict) else {}
 
     def frames(self) -> Iterator[Frame]:
         dec = StreamDecoder()

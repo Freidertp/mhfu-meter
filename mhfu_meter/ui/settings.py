@@ -36,7 +36,7 @@ class UiSettings:
 
 
 def _num(v: object, lo: float, hi: float, default: Any, cast: Callable[[float], Any]) -> Any:
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
         return default
     return cast(min(max(v, lo), hi))
 

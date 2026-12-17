@@ -68,7 +68,7 @@ def load_state(d: Dirs) -> State:
     try:
         with open(d.state_file, encoding="utf-8") as f:
             s = json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         s = {}
     if not isinstance(s, dict):
         s = {}

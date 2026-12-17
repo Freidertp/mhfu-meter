@@ -12,6 +12,7 @@ TIMER_TOL = 20 * FPS
 WALL_TOL_S = 120.0
 MAX_WANT = 20
 WANT_MAX_AGE_S = 2 * 86400
+NUM_MAX = 1e15
 _ID = re.compile(r"^[0-9]{8}-[0-9]{6}(-[0-9]{1,3})?$")
 
 Record = dict[str, Any]
@@ -23,7 +24,11 @@ def is_partial(rec: object) -> bool:
 
 
 def _num(v: object) -> int | float | None:
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) <= NUM_MAX else None
+
+
+def _items(v: object) -> list[Any]:
+    return v if isinstance(v, list) else []
 
 
 def quest_key(rec: object) -> Key | None:
@@ -37,14 +42,14 @@ def quest_key(rec: object) -> Key | None:
         return None
     mons: list[list[int]] = [
         [int(m["species"]), int(m["max_hp"])]
-        for m in rec.get("monsters") or []
+        for m in _items(rec.get("monsters"))
         if isinstance(m, dict)
         and m.get("large")
         and _num(m.get("species")) is not None
         and _num(m.get("max_hp")) is not None
     ]
     names: list[str] = []
-    for p in rec.get("players") or []:
+    for p in _items(rec.get("players")):
         if isinstance(p, dict):
             n = p.get("name") or p.get("label")
             if isinstance(n, str) and n and n not in names:
@@ -109,12 +114,12 @@ def adopt(
     me = local_name
     if not me:
         for p in partials:
-            for pl in p.get("players") or []:
+            for pl in _items(p.get("players")):
                 if isinstance(pl, dict) and pl.get("local") and pl.get("name"):
                     me = pl["name"]
     if me:
         for k in ("players", "sources"):
-            for x in rec.get(k) or []:
+            for x in _items(rec.get(k)):
                 if isinstance(x, dict) and "local" in x:
                     x["local"] = x.get("name") == me
         hun = (rec.get("log") or {}).get("hunters") if isinstance(rec.get("log"), dict) else None

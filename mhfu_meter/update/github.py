@@ -139,7 +139,7 @@ class GitHubClient:
         body = self._get("/releases/latest")
         try:
             d = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
+        except (UnicodeDecodeError, ValueError, RecursionError):
             raise UpdateError("bad release data") from None
         return parse_release(d)
 
@@ -191,7 +191,7 @@ def parse_release(d: Any) -> Release:
     assets = d.get("assets")
     if not isinstance(assets, list):
         raise UpdateError("bad release data")
-    by_name = {a.get("name"): a for a in assets if isinstance(a, dict)}
+    by_name = {a["name"]: a for a in assets if isinstance(a, dict) and isinstance(a.get("name"), str)}
     z, s = by_name.get(ASSET), by_name.get(SUM_ASSET)
     if z is None or s is None:
         raise UpdateError(f"release {tag} has no {ASSET} and checksum")
