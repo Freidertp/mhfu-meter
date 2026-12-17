@@ -23,9 +23,11 @@ meter combines the streams of all consoles of the party. Everyone then sees and 
 - Meters from v10 to v18 can still connect to a v19 hub, but they only merge with the hub, not with the other connecting
   meters. For exact results with three or four players, everyone should update.
 - From release 21 the meters derive the link's secret key from `key` in a way that is much harder to guess from
-  captured traffic. They still connect to meters up to release 20, which use the older, weaker way. Once everyone has
-  updated, set `allow_legacy = false` in `[link]` on every meter to refuse the older ones (see
-  [configuration.md](configuration.md#link)).
+  captured traffic. Meters up to release 20 use the older, weaker way, so this meter refuses them by default
+  (`allow_legacy = false`). If a partner has not updated yet, either update that partner, or set `allow_legacy = true`
+  in `[link]` on your meter until they have (see [configuration.md](configuration.md#link)).
+- Upgrade note: after updating, a partner on release 20 or older can no longer link with you until they update, or until
+  you set `allow_legacy = true`.
 
 ## Roles
 
@@ -129,6 +131,7 @@ The title bar of the panel shows the link only when `[link]` is configured.
 | One to three small green squares | `Link: Partner`, `Link: Partner, Ana`, `Link: Partner, Ana, Ben and 2 more`, `Link: on` | Connected. One square per partner merged into this quest in the last seconds; one square when connected but nothing is merged. The text names the merged partners, or all connected ones if none is merged. |
 | `Link lost` in amber | `Link: off` | Not connected. A connecting meter keeps retrying; check that the hub runs and is reachable. |
 | `Link lost` in amber | `Link: update needed` | The other meter speaks an incompatible link protocol. Update both to the same release. |
+| `Link lost` in amber | `Link: partner outdated` | The other meter is release 20 or older and `allow_legacy` is `false` (the default). The hover says what to do: update the other meter, or set `allow_legacy = true`. The other meter shows `Link: update needed`. |
 | `Link lost` in amber | `Link: full` | The hub already has `max_peers` meters. A connecting meter keeps retrying. |
 
 Also:
@@ -158,7 +161,7 @@ Messages appear in the terminal (Linux: `systemctl --user status mhfu-meter` or 
 | `disabled: set [link] key (the same passphrase on both meters)` | The `key` is missing. |
 | `authentication failed: check that [link] key is the same on both meters` | The keys differ. Case and spaces count. |
 | `version mismatch: the other meter speaks link protocol N, this one M; ...` | The meters are too far apart in release. Update both. The chip hover says `Link: update needed`. |
-| `version mismatch: the other meter is an older release (link protocol N) and this one has [link] allow_legacy = false; ...` | The other meter is release 20 or older and this meter refuses it. Update the other meter, or set `allow_legacy = true`. |
+| `partner runs an old version (link protocol N): update it, or set allow_legacy = true` | The other meter is release 20 or older and this meter refuses it (the default). Update the other meter, or set `allow_legacy = true` in `[link]` here. The chip hover says `Link: partner outdated`; the other meter says `Link: update needed`. |
 | `cannot reach HOST:47290: timed out` (connecting meter) | Wrong port forwarding or firewall, the hub's public address changed, CG-NAT, or the hub meter is not running. Run `link-test` on both sides. |
 | `cannot reach ...: [Errno 111] Connection refused` (Windows: `[WinError 10061]`) | The hub's address answers but nothing listens: the hub meter is not running or lacks `listen = true`. |
 | `cannot listen on port 47290: ...Address already in use` | Another program or meter (for example the service plus a `link-test`) uses the port. |

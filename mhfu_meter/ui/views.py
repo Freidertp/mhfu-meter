@@ -157,7 +157,7 @@ def _link_item(p: Painter, st: State, rx: float) -> float:
         p.text(s, rx, 0, th, 10.5, True, K.amber, align="r")
         x0 = rx - w
     p.region(x0 - 3, 0, min(rx + 4, p.W - K.pad - 20), th, ("link",))
-    p.tip(("link",), label)
+    p.tip(("link",), label, str(lk.get("error") or "") if lk.get("legacy_refused") else "")
     return x0 - 10
 
 
@@ -659,7 +659,9 @@ def _link_value(st: State, cx: Ctx) -> str | None:
     lk = st["snap"].get("link")
     if not isinstance(lk, dict):
         return None
-    return str(lk.get("peer") or "partner") if lk.get("state") == "on" else "off"
+    if lk.get("state") == "on":
+        return str(lk.get("peer") or "partner")
+    return "partner outdated" if lk.get("legacy_refused") else "off"
 
 
 def _player_tip(p: Painter, cx: Ctx, r: dict[str, Any]) -> None:

@@ -6,6 +6,24 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
+## [Unreleased]
+
+### Security
+
+- Live link: `[link] allow_legacy` now defaults to `false`, so the meter no longer links with meters up to release 20,
+  which derive the link key with a single SHA-256. Setting `allow_legacy = true` in `[link]` still allows them.
+
+### Changed
+
+- A meter that refuses an old partner now says so: the title bar hover shows `Link: partner outdated` with
+  "partner runs an old version: update it, or set allow_legacy = true". The old meter keeps showing `Link: update needed`.
+- Docs: configuration, link guide, security notes and protocol notes describe the new default.
+
+### Upgrade note
+
+Partners on release 20 or older can no longer link with a meter of this release until they update, or until this meter
+sets `allow_legacy = true` in `[link]`. Two meters of release 21 or later link either way.
+
 ## [23]
 
 Releases 21 and 22 were not published: 21 went to a test run of the release workflow, and 22 stopped at the SBOM

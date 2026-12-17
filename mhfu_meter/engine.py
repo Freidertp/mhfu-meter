@@ -832,6 +832,7 @@ class Engine:
                 "label": "Link: off",
                 "full": False,
                 "update_needed": False,
+                "legacy_refused": False,
                 "error": (lc.problem() or None) if lc else None,
             }
         st = self.link.status()
@@ -843,10 +844,19 @@ class Engine:
         full = bool(not up and st.get("full"))
         merged = bool(up and self.merger is not None and self.merger.active())
         upd = bool(not up and st.get("update_needed"))
+        old = bool(not up and st.get("legacy_refused") and not upd)
         label = (
             "Link: " + (peer or "on")
             if up
-            else ("Link: update needed" if upd else "Link: full" if full else "Link: off")
+            else (
+                "Link: update needed"
+                if upd
+                else "Link: partner outdated"
+                if old
+                else "Link: full"
+                if full
+                else "Link: off"
+            )
         )
         return {
             "configured": True,
@@ -857,6 +867,7 @@ class Engine:
             "merged": merged,
             "label": label,
             "update_needed": upd,
+            "legacy_refused": old,
             "full": full,
             "error": st.get("error"),
             "rtt_ms": st.get("rtt_ms"),

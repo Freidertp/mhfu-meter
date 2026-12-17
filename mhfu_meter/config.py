@@ -25,7 +25,7 @@ class LinkConfig:
     name: str = ""
     merge: bool = True
     max_peers: int = 16
-    allow_legacy: bool = True
+    allow_legacy: bool = False
 
     def peer_addr(self) -> tuple[str, int] | None:
         peer = (self.peer or "").strip()

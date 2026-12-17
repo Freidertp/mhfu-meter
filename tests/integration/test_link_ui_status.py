@@ -71,6 +71,18 @@ class LinkUi(unittest.TestCase):
         self.assertEqual(tooltip.content(st, ("link",))[0], "Link: off")
         self.assertEqual(link_row(st), "off")
 
+    def test_partner_outdated(self):
+        msg = "partner runs an old version (link protocol 2): update it, or set allow_legacy = true"
+        st, txt = render(dict(OFF, label="Link: partner outdated", legacy_refused=True, error=msg))
+        self.assertIn("Link lost", txt)
+        self.assertEqual(tooltip.content(st, ("link",))[0], "Link: partner outdated")
+        self.assertEqual(tooltip.content(st, ("link",))[2], msg)
+        self.assertEqual(link_row(st), "partner outdated")
+
+    def test_down_has_no_note(self):
+        st, _ = render(OFF)
+        self.assertEqual(tooltip.content(st, ("link",))[2], "")
+
     def test_unconfigured_nothing_but_row(self):
         st, txt = render(dict(OFF, configured=False))
         self.assertFalse([t for t in txt if t.startswith("Link")])

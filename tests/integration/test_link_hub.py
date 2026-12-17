@@ -43,6 +43,7 @@ class Node:
     def __init__(self, local, zed="Zed", listen=False, peer=None, max_peers=16, old=False, key=KEY, allow_legacy=True):
         self.local = local
         self.zed = zed
+        extra = {} if allow_legacy is None else {"allow_legacy": allow_legacy}
         lc = LinkConfig(
             listen=listen,
             port=0,
@@ -51,7 +52,7 @@ class Node:
             key=key,
             enabled=True,
             max_peers=max_peers,
-            allow_legacy=allow_legacy,
+            **extra,
         )
         self.old = old
         self.logs: list[str] = []
@@ -250,6 +251,46 @@ class NegotiationTests(Mesh):
         self.assertTrue(wait(lambda: "allow_legacy" in d.link.error), d.link.error)
         self.assertFalse(d.link.update_needed)
         self.assertFalse(d.link.connected() or hub.link.connected())
+
+    def _refused_state(self, new, old):
+        self.assertTrue(wait(lambda: new.link.status()["legacy_refused"]), new.link.error)
+        self.assertTrue(wait(lambda: old.link.update_needed), old.link.error)
+        self.assertFalse(new.link.update_needed)
+        self.assertFalse(new.link.connected() or old.link.connected())
+        st = new.link.status()
+        self.assertIn("partner runs an old version", st["error"])
+        self.assertIn("update it, or set allow_legacy = true", st["error"])
+        self.assertIn("version mismatch", old.link.error)
+        self.assertFalse(old.link.status().get("legacy_refused", False))
+
+    def test_default_refuses_old_dialer(self):
+        for old in ("v20", True):
+            hub = self.add("Hunter", listen=True, allow_legacy=None)
+            self.assertFalse(hub.link.lc.allow_legacy)
+            d = self.add("Partner", peer=hub.port, old=old)
+            self._refused_state(hub, d)
+
+    def test_default_refuses_old_hub(self):
+        for old in ("v20", True):
+            hub = self.add("Hunter", listen=True, old=old)
+            d = self.add("Partner", peer=hub.port, allow_legacy=None)
+            self._refused_state(d, hub)
+
+    def test_new_new_default_links(self):
+        hub = self.add("Hunter", listen=True, allow_legacy=None)
+        d = self.add("Partner", peer=hub.port, allow_legacy=None)
+        self.link_up(hub, d)
+        self.assertEqual((hub.link._conn.proto, d.link._conn.proto), (3, 3))
+        self.assertFalse(hub.link.status()["legacy_refused"])
+
+    def test_legacy_refused_clears_on_connect(self):
+        hub = self.add("Hunter", listen=True, old="v20")
+        d = self.add("Partner", peer=hub.port, allow_legacy=None)
+        self.assertTrue(wait(lambda: d.link.status()["legacy_refused"]))
+        d.link.lc.allow_legacy = True
+        self.assertTrue(wait(lambda: d.link.connected() and hub.link.connected(), 20))
+        self.assertFalse(d.link.status()["legacy_refused"])
+        self.assertEqual(d.link._conn.proto, 2)
 
     def test_self_connection(self):
         a = self.add("Hunter", listen=True)

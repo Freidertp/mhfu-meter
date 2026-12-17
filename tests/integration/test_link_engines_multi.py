@@ -166,6 +166,7 @@ def run_mesh(specs, speed=None, hooks=(), snap_at=15.0):
             key=KEY,
             enabled=True,
             max_peers=sp.get("max_peers", 16),
+            allow_legacy=True,
         )
         m = Meter(sp["dir"], os.path.join(tmp.name, f"m{i}"), lc, old=sp.get("old", False))
         meters.append(m)

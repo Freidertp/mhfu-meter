@@ -146,10 +146,15 @@ Steps in `handshake()`:
    `BYE version mismatch: the other meter speaks link protocol N, this one M; update both meters to the same release`.
    The side that sees the mismatch sets `update_needed`, and the UI shows `Link: update needed`. This build has
    `PROTO = 3` and `MIN_PROTO = 1`. The protocol of a connection is `min(PROTO, peer proto)`, decided per connection.
-   With `[link] allow_legacy = false` the meter announces `min_proto = 3` (`own_min_proto`) and refuses a peer whose
-   range ends below 3 with `BYE version mismatch: the other meter is an older release (link protocol N) and this one
-   has [link] allow_legacy = false; update the other meter` (`LinkLegacyRefused`). The refusing side does not set
-   `update_needed`; the old peer sees our `min_proto` above its `proto` and sets it.
+   `[link] allow_legacy` defaults to `false`: the meter announces `min_proto = 3` (`own_min_proto`) and refuses a peer
+   whose range ends below 3 (`LinkLegacyRefused`). The `BYE` reason is `version mismatch: partner runs an old version
+   (link protocol N): update it, or set allow_legacy = true on the newer meter`; the prefix `version mismatch` is what
+   v10 to v20 meters classify as a version refusal (they also see our `min_proto` above their `proto` in the hello, and
+   usually report that first), so they show `Link: update needed`. The refusing side does not set `update_needed`. It
+   sets `legacy_refused`, keeps the local error `partner runs an old version (link protocol N): update it, or set
+   allow_legacy = true`, and the UI shows `Link: partner outdated` with that error in the hover. `legacy_refused` is
+   cleared on the next successful connection. With `allow_legacy = true` the meter announces `min_proto = 1` and links
+   with protocols 1 and 2 as before.
 4. **Link-full gate** (acceptor only, `Link._gate`): when `max_peers` live connections exist and the newcomer is not the
    same partner as one of them, the acceptor sends `BYE link full: the other meter already has N partners` (`1 partner`
    when `max_peers` is 1) and closes, before it sends its own `AUTH`. The dialer raises `LinkError` with
@@ -181,7 +186,7 @@ most once per process, on the first handshake that needs it, under a lock, so la
 nothing.
 
 `legacy_key` exists only so that a new meter can still link with v10 to v20 meters. It is used only when the peer's
-HELLO shows that it cannot speak protocol 3 (`proto` below 3), and never when `[link] allow_legacy = false`. Code
+HELLO shows that it cannot speak protocol 3 (`proto` below 3), and never when `[link] allow_legacy = false` (the default). Code
 scanning (CodeQL `py/weak-sensitive-data-hashing`) reports this function; the alert is expected and can be dismissed as
 "won't fix" with this paragraph as the justification, until a later release removes protocols 1 and 2.
 
@@ -221,8 +226,8 @@ Not protected:
 - **Downgrade to the legacy key.** HELLO is bound into the MAC, so an on-path attacker cannot make two new meters
   complete a handshake on protocol 2. But each side sends its `AUTH` before it checks the other's, so anyone who reaches
   a meter, or alters a HELLO in transit, can make it send one `AUTH` made with the legacy key, which can then be
-  attacked offline. Once every partner runs release 21 or later, set `[link] allow_legacy = false` on every meter to
-  close this.
+  attacked offline. `[link] allow_legacy = false`, the default, closes this; set it to `true` only while a partner on
+  release 20 or older cannot update.
 - **Partners with the key.** Any holder of the key is trusted equally. The hub forwards a partner's stream to other
   partners of the same party, so a malicious key holder can feed false numbers into those merges. A key holder can also
   send complete records that are saved into your quest history (`valid_record` checks structure, not truth). A
@@ -400,7 +405,7 @@ forwarded.
 | `connected()` | True while any direct partner is up. `connects` increments on every new direct connection. |
 | `drain_ctrl()` | Pops `("record" \| "want", body)` from any connection. |
 | `send_record()`, `send_want()` | Queue the message on every live direct connection; false when there is none. |
-| `status()` | `state` (`on`, `waiting`, `off`), `peer` (names of all sources joined with `, `, or the last peer's name while down), `addr` (first live connection), `error`, `listening`, `update_needed`, `partners` (`{id, name, direct, proto}` per source; relayed ones report the hub's protocol), `full` (the last error starts with `refused by the other meter: link full`), and, from the first live connection only, `rx`, `tx`, `frames_in`, `frames_out`, `dropped`, `rtt_ms`, `up_s`. |
+| `status()` | `state` (`on`, `waiting`, `off`), `peer` (names of all sources joined with `, `, or the last peer's name while down), `addr` (first live connection), `error`, `listening`, `update_needed`, `legacy_refused` (the last handshake was refused because the peer is a legacy meter and `allow_legacy` is false; cleared on connect), `partners` (`{id, name, direct, proto}` per source; relayed ones report the hub's protocol), `full` (the last error starts with `refused by the other meter: link full`), and, from the first live connection only, `rx`, `tx`, `frames_in`, `frames_out`, `dropped`, `rtt_ms`, `up_s`. |
 
 ### Status and UI
 
@@ -410,22 +415,22 @@ last `PEER_LIVE_S` (3 s), sorted, so a partner that left drops out. When none is
 shown. A saved record lists every partner merged at any time in the quest. The chip is drawn only when `[link]` is
 configured and only in the live view. The states, hover texts and their meaning are in the user guide, section
 [What you see in the game](../link.md#3-what-you-see-in-the-game). The label comes from `Engine.link_info()`:
-`Link: off` when not connected, `Link: update needed` when `update_needed`, `Link: full` when `Link.status()["full"]`,
+`Link: off` when not connected, `Link: update needed` when `update_needed`, `Link: partner outdated` when `legacy_refused` (its error is the hover note), `Link: full` when `Link.status()["full"]`,
 else `Link: ` plus up to three names and ` and N more`.
 
 ## Compatibility
 
 v10 to v18 meters speak protocol 1 only (`PROTO = 1`; v18 sends `min_proto` 1, none sends `mid`). v19 and v20 speak
-protocols 1 and 2 with the legacy key. This build speaks 1 to 3 (with `allow_legacy = false`, only 3) and negotiates per
+protocols 1 and 2 with the legacy key. This build speaks 1 to 3 (by default, `allow_legacy = false`, only 3) and negotiates per
 connection.
 
 | Dialer | Hub | Result |
 |---|---|---|
-| v10 to v18 | this build | Protocol 1. The old meter gets the hub's own stream and the hub's `RECORD`/`WANT` only; its stream is relayed to the protocol 2 partners of its party. It merges only with the hub. |
-| this build | v10 to v18 | Protocol 1: each side has the other's stream, nothing more. The old hub keeps one connection (the newest wins). |
-| v19 or v20 | this build, or the reverse | Protocol 2 with the legacy key: everything above. |
+| v10 to v18 | this build with `allow_legacy = true` | Protocol 1. The old meter gets the hub's own stream and the hub's `RECORD`/`WANT` only; its stream is relayed to the protocol 2 partners of its party. It merges only with the hub. |
+| this build with `allow_legacy = true` | v10 to v18 | Protocol 1: each side has the other's stream, nothing more. The old hub keeps one connection (the newest wins). |
+| v19 or v20 | this build with `allow_legacy = true`, or the reverse | Protocol 2 with the legacy key: everything above. |
 | this build | this build | Protocol 3: protocol 2 with the scrypt key. |
-| v10 to v20 | this build with `allow_legacy = false`, or the reverse | Refused: `BYE version mismatch`. The old meter shows `Link: update needed`; this build logs that the other meter is an older release. |
+| v10 to v20 | this build with `allow_legacy = false` (the default), or the reverse | Refused in both roles: `BYE version mismatch`. The old meter shows `Link: update needed`; this build shows `Link: partner outdated` and logs the reason. |
 | Mixed party on one hub | | Protocol 2 meters merge every console of the party. The protocol 1 meter merges only with the hub; the others still get its stream through the hub. |
 | A future release with `min_proto` above 3 | any | `BYE version mismatch`; `Link: update needed`. |
 
@@ -634,7 +639,7 @@ line is `quest <id>: replaced N partial record(s) with the complete record from 
 |---|---|
 | Wrong key | Handshake ends with `BYE authentication failed`; the dialer retries with backoff; nothing is merged. |
 | Incompatible protocol | `BYE version mismatch`; `update_needed` is set until the next successful connection; chip `Link: update needed`. |
-| Old peer and `allow_legacy = false` | `BYE version mismatch: the other meter is an older release ...`; the old meter shows `Link: update needed`, this one only logs and keeps `update_needed` unset. The dialer retries with backoff. |
+| Old peer and `allow_legacy = false` (default) | `BYE version mismatch: partner runs an old version ...`; the old meter shows `Link: update needed`; this one sets `legacy_refused`, keeps `update_needed` unset and shows `Link: partner outdated`. The dialer retries with backoff. |
 | Hub full | `BYE link full`; the dialer shows `Link: full` and retries with backoff. Existing partners stay. |
 | Not a meter, scanner, wrong game | The acceptor closes. Texts starting `not a meter` are not logged; silent or instantly closing clients are (`handshake failed: timed out`, `connection closed`). A client that sends nothing frees its handshake slot after 8 s, but one that drips bytes can hold it longer. |
 | Silent partner | No message for 15 s closes the connection; the dialer reconnects. |

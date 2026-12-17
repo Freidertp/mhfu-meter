@@ -28,6 +28,7 @@ from tests.support.data import RECORDINGS
 from tests.support.slow import slow
 
 QUIET = lambda m: None
+LEGACY = {"allow_legacy": True}
 
 
 def _pair():
@@ -70,6 +71,8 @@ class ConfigTests(unittest.TestCase):
     def test_defaults_and_parse(self):
         self.assertEqual(Config().link.port, 47290)
         self.assertFalse(Config().link.enabled)
+        self.assertFalse(Config().link.allow_legacy)
+        self.assertFalse(LinkConfig().allow_legacy)
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "c.toml")
             with open(p, "w") as f:
@@ -82,6 +85,14 @@ class ConfigTests(unittest.TestCase):
             c = load_config(p)
             self.assertFalse(c.link.enabled)
             self.assertIn("key", c.link.problem())
+            self.assertFalse(c.link.allow_legacy)
+            for text, want in (("true", True), ("false", False)):
+                with open(p, "w") as f:
+                    f.write(f'[link]\npeer = "1.2.3.4"\nkey = "k"\nallow_legacy = {text}\n')
+                self.assertEqual(load_config(p).link.allow_legacy, want)
+            with open(p, "w") as f:
+                f.write('[link]\npeer = "1.2.3.4"\nkey = "k"\nallow_legacy = "yes"\n')
+            self.assertFalse(load_config(p).link.allow_legacy)
 
     def test_peer_addr(self):
         lc = LinkConfig(peer="example.org:1234")
@@ -143,16 +154,54 @@ class HandshakeMatrixTests(unittest.TestCase):
         self.check_ok(run_handshake(kw_a={"allow_legacy": False}), L.KDF_PROTO)
 
     def test_new_with_v20(self):
-        self.check_ok(run_handshake(mod_b=V20), 2)
-        self.check_ok(run_handshake(mod_a=V20), 2)
+        self.check_ok(run_handshake(mod_b=V20, kw_a=LEGACY), 2)
+        self.check_ok(run_handshake(mod_a=V20, kw_b=LEGACY), 2)
 
     def test_new_with_v18(self):
-        self.check_ok(run_handshake(mod_b=V18), 1)
-        self.check_ok(run_handshake(mod_a=V18), 1)
+        self.check_ok(run_handshake(mod_b=V18, kw_a=LEGACY), 1)
+        self.check_ok(run_handshake(mod_a=V18, kw_b=LEGACY), 1)
+
+    def test_new_new_any_legacy_setting(self):
+        for a in (True, False):
+            for b in (True, False):
+                self.check_ok(run_handshake(kw_a={"allow_legacy": a}, kw_b={"allow_legacy": b}), L.KDF_PROTO)
+
+    def test_default_refuses_legacy_in_both_roles(self):
+        for mod in (V20, V18):
+            for new_role in (b"D", b"A"):
+                old_role = b"A" if new_role == b"D" else b"D"
+                kw = {"mod_b": mod} if new_role == b"D" else {"mod_a": mod}
+                out = run_handshake(**kw)
+                self.assertIsInstance(out[new_role], L.LinkLegacyRefused, out)
+                self.assertIn("update it, or set allow_legacy = true", str(out[new_role]))
+                self.assertIsInstance(out[old_role], mod.LinkVersionError, out)
+                self.assertIn("version mismatch", str(out[old_role]))
+
+    def test_bye_reason_for_old_peer(self):
+        a, b = _pair()
+        out = {}
+        t = threading.Thread(target=_hs, args=(a, "k", b"D", "Hunter", out))
+        t.start()
+        d = json.loads(L.make_hello("x", os.urandom(16)))
+        d.update(proto=2, min_proto=1)
+        b.sendall(L.MAGIC + L.pack_msg(L.T_HELLO, json.dumps(d, sort_keys=True).encode()))
+        self.assertEqual(L._recv_exact(b, len(L.MAGIC)), L.MAGIC)
+        L.recv_msg(b)
+        kind, body = L.recv_msg(b)
+        t.join(5)
+        a.close()
+        b.close()
+        self.assertEqual(kind, L.T_BYE)
+        reason = body.decode()
+        self.assertTrue(reason.startswith("version mismatch"))
+        self.assertTrue(V20._is_version_refusal(body))
+        self.assertTrue(V18._is_version_refusal(body))
+        self.assertIn("partner runs an old version", reason)
+        self.assertIn("update it, or set allow_legacy = true on the newer meter", reason)
 
     def test_wrong_key_with_legacy_peer(self):
         for mod in (V20, V18):
-            out = run_handshake(key_b="other", mod_b=mod)
+            out = run_handshake(key_b="other", mod_b=mod, kw_a=LEGACY)
             self.assertIsInstance(out[b"D"], L.LinkError)
             self.assertIn("key", str(out[b"D"]))
 
@@ -897,3 +946,65 @@ class UpdateNeededTests(unittest.TestCase):
         a.close()
         b.close()
         self.assertFalse(lk.status()["update_needed"])
+
+
+class LegacyRefusedTests(unittest.TestCase):
+    @staticmethod
+    def _old_hello(sock, out):
+        d = json.loads(L.make_hello("x", os.urandom(16)))
+        d.update(proto=2, min_proto=1)
+        sock.sendall(L.MAGIC + L.pack_msg(L.T_HELLO, json.dumps(d, sort_keys=True).encode()))
+        sock.settimeout(2)
+        with contextlib.suppress(OSError):
+            sock.recv(4096)
+
+    def _engine(self, lk):
+        eng = Engine.__new__(Engine)
+        eng.cfg = Config()
+        eng.cfg.link = LinkConfig(peer="1.2.3.4", key="k")
+        eng.link = lk
+        eng.merger = None
+        return eng
+
+    def test_flag_label_error_and_clear(self):
+        logs = []
+        lk = L.Link(LinkConfig(peer="1.2.3.4", key="k", enabled=True), log=logs.append)
+        lk._name = lambda: "me"
+        self.assertFalse(lk.status()["legacy_refused"])
+        for _ in range(3):
+            a, b = _pair()
+            t = threading.Thread(target=self._old_hello, args=(b, {}))
+            t.start()
+            self.assertIsNone(lk._try_handshake(a, b"D", ("127.0.0.1", 1)))
+            t.join(5)
+            a.close()
+            b.close()
+        st = lk.status()
+        self.assertTrue(st["legacy_refused"])
+        self.assertFalse(st["update_needed"])
+        self.assertEqual(len([m for m in logs if "old version" in m]), 1)
+        info = Engine.link_info(self._engine(lk))
+        self.assertEqual(info["label"], "Link: partner outdated")
+        self.assertTrue(info["legacy_refused"])
+        self.assertFalse(info["update_needed"] or info["full"])
+        self.assertIn("update it, or set allow_legacy = true", info["error"])
+        lk._activate = lambda sock, role, peer, addr: (setattr(lk, "legacy_refused", False), "ok")[1]
+        lk.lc.allow_legacy = True
+        a, b = _pair()
+        out = {}
+        t = threading.Thread(target=_hs, args=(b, "k", b"A", "Partner", out, V20))
+        t.start()
+        self.assertEqual(lk._try_handshake(a, b"D", ("127.0.0.1", 1)), "ok")
+        t.join(5)
+        a.close()
+        b.close()
+        self.assertFalse(lk.status()["legacy_refused"])
+
+    def test_link_info_without_link(self):
+        eng = Engine.__new__(Engine)
+        eng.cfg = Config()
+        eng.link = None
+        eng.merger = None
+        info = Engine.link_info(eng)
+        self.assertFalse(info["legacy_refused"])
+        self.assertEqual(info["label"], "Link: off")

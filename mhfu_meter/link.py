@@ -137,7 +137,9 @@ class LinkVersionError(LinkError):
 
 
 class LinkLegacyRefused(LinkVersionError):
-    pass
+    def __init__(self, peer_proto: int) -> None:
+        super().__init__(legacy_notice(peer_proto))
+        self.bye = legacy_refusal(peer_proto)
 
 
 class LinkProtocolError(LinkError):
@@ -162,10 +164,14 @@ def own_min_proto(allow_legacy: bool) -> int:
     return MIN_PROTO if allow_legacy else KDF_PROTO
 
 
+def legacy_notice(peer_proto: int) -> str:
+    return f"partner runs an old version (link protocol {peer_proto}): update it, or set allow_legacy = true"
+
+
 def legacy_refusal(peer_proto: int) -> str:
     return (
-        f"version mismatch: the other meter is an older release (link protocol {peer_proto}) and this one has "
-        "[link] allow_legacy = false; update the other meter"
+        f"version mismatch: partner runs an old version (link protocol {peer_proto}): "
+        "update it, or set allow_legacy = true on the newer meter"
     )
 
 
@@ -255,7 +261,7 @@ def parse_hello(body: bytes, own_min: int = MIN_PROTO) -> PeerInfo:
     if not isinstance(min_proto, int) or isinstance(min_proto, bool) or not 1 <= min_proto <= proto:
         raise LinkError("not a meter (bad hello)")
     if own_min > MIN_PROTO and proto_compatible(proto, min_proto) and not proto_compatible(proto, min_proto, own_min):
-        raise LinkLegacyRefused(legacy_refusal(proto))
+        raise LinkLegacyRefused(proto)
     if not proto_compatible(proto, min_proto, own_min):
         raise LinkVersionError(
             f"version mismatch: the other meter speaks link protocol {proto}, this one {PROTO}; "
@@ -307,7 +313,7 @@ def handshake(
     name: str | None,
     mid: str | None = None,
     gate: Callable[[PeerInfo], str | None] | None = None,
-    allow_legacy: bool = True,
+    allow_legacy: bool = False,
 ) -> PeerInfo:
     sock.settimeout(HANDSHAKE_S)
     nonce = os.urandom(16)
@@ -324,7 +330,7 @@ def handshake(
     try:
         peer = parse_hello(body, own_min)
     except LinkError as e:
-        _bye(sock, str(e))
+        _bye(sock, e.bye if isinstance(e, LinkLegacyRefused) else str(e))
         raise
     if peer["nonce"] == nonce or (mid is not None and peer["mid"] == mid):
         raise LinkError("connected to itself")
@@ -899,6 +905,7 @@ class Link:
         return self._conn is not None
 
     update_needed = False
+    legacy_refused = False
     _mismatch_logged: str | None = None
 
     def _live(self) -> list[Conn]:
@@ -931,6 +938,7 @@ class Link:
             "error": self.error or None,
             "listening": self.listening,
             "update_needed": bool(self.update_needed),
+            "legacy_refused": bool(self.legacy_refused),
             "partners": partners,
             "full": self.error.startswith("refused by the other meter: link full"),
         }
@@ -1130,6 +1138,7 @@ class Link:
                 self.peer_addr = addr
                 self.error = ""
                 self.update_needed = False
+                self.legacy_refused = False
                 self._mismatch_logged = None
                 self._refusal_logged = None
                 self.connects += 1
@@ -1165,7 +1174,10 @@ class Link:
                     sock.close()
                 return None
             if isinstance(e, LinkVersionError):
-                self.update_needed = self.update_needed or not isinstance(e, LinkLegacyRefused)
+                if isinstance(e, LinkLegacyRefused):
+                    self.legacy_refused = True
+                else:
+                    self.update_needed = True
                 if msg != self._mismatch_logged:
                     self._mismatch_logged = msg
                     self.log(f"{addr[0]}:{addr[1]}: {msg}")
