@@ -36,8 +36,14 @@ PeerSample = tuple[str, int, "Sample | None", str]
 CtrlItem = tuple[str, dict[str, Any]]
 
 MAGIC = b"MHFULINK"
-PROTO = 2
+PROTO = 3
 MIN_PROTO = 1
+KDF_PROTO = 3
+KDF_SALT = b"mhfu-meter link key, protocol 3"
+SCRYPT_N = 1 << 15
+SCRYPT_R = 8
+SCRYPT_P = 1
+SCRYPT_MAXMEM = 64 << 20
 APP_VERSION = _ver.TAG
 APP = "mhfu-meter"
 
@@ -86,8 +92,35 @@ def _log(msg: str) -> None:
     print("mhfu-meter link: " + msg, file=sys.stderr, flush=True)
 
 
-def key_bytes(passphrase: str) -> bytes:
+def derive_key(passphrase: str) -> bytes:
+    return hashlib.scrypt(
+        passphrase.encode("utf-8"),
+        salt=KDF_SALT,
+        n=SCRYPT_N,
+        r=SCRYPT_R,
+        p=SCRYPT_P,
+        maxmem=SCRYPT_MAXMEM,
+        dklen=32,
+    )
+
+
+def legacy_key(passphrase: str) -> bytes:
     return hashlib.sha256(passphrase.encode("utf-8")).digest()
+
+
+class LinkKeys:
+    def __init__(self, passphrase: str) -> None:
+        self._passphrase = passphrase
+        self._lock = threading.Lock()
+        self._keys: dict[bool, bytes] = {}
+
+    def for_proto(self, proto: int) -> bytes:
+        modern = proto >= KDF_PROTO
+        with self._lock:
+            key = self._keys.get(modern)
+            if key is None:
+                key = self._keys[modern] = (derive_key if modern else legacy_key)(self._passphrase)
+            return key
 
 
 def auth_mac(key: bytes, role: bytes, own_nonce: bytes, peer_nonce: bytes, own_hello: bytes) -> bytes:
@@ -103,6 +136,10 @@ class LinkVersionError(LinkError):
     pass
 
 
+class LinkLegacyRefused(LinkVersionError):
+    pass
+
+
 class LinkProtocolError(LinkError):
     pass
 
@@ -115,10 +152,21 @@ def full_message(n: int) -> str:
     return f"link full: the other meter already has {n} {'partner' if n == 1 else 'partners'}"
 
 
-def proto_compatible(peer_proto: int, peer_min_proto: int | None = None) -> bool:
+def proto_compatible(peer_proto: int, peer_min_proto: int | None = None, min_proto: int = MIN_PROTO) -> bool:
     if peer_min_proto is None:
         peer_min_proto = peer_proto
-    return max(MIN_PROTO, peer_min_proto) <= min(PROTO, peer_proto)
+    return max(min_proto, peer_min_proto) <= min(PROTO, peer_proto)
+
+
+def own_min_proto(allow_legacy: bool) -> int:
+    return MIN_PROTO if allow_legacy else KDF_PROTO
+
+
+def legacy_refusal(peer_proto: int) -> str:
+    return (
+        f"version mismatch: the other meter is an older release (link protocol {peer_proto}) and this one has "
+        "[link] allow_legacy = false; update the other meter"
+    )
 
 
 def _is_version_refusal(body: bytes) -> bool:
@@ -175,11 +223,13 @@ class MsgReader:
             self.buf += chunk
 
 
-def make_hello(name: str | None, nonce: bytes, ver: object = None, mid: str | None = None) -> bytes:
+def make_hello(
+    name: str | None, nonce: bytes, ver: object = None, mid: str | None = None, min_proto: int = MIN_PROTO
+) -> bytes:
     d = {
         "magic": "MHFU-LINK",
         "proto": PROTO,
-        "min_proto": MIN_PROTO,
+        "min_proto": min_proto,
         "game": addrs.GAME_ID.decode(),
         "name": (name or "")[:32],
         "nonce": nonce.hex(),
@@ -191,7 +241,7 @@ def make_hello(name: str | None, nonce: bytes, ver: object = None, mid: str | No
     return json.dumps(d, sort_keys=True).encode()
 
 
-def parse_hello(body: bytes) -> PeerInfo:
+def parse_hello(body: bytes, own_min: int = MIN_PROTO) -> PeerInfo:
     try:
         d = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
@@ -204,7 +254,9 @@ def parse_hello(body: bytes) -> PeerInfo:
     min_proto = d.get("min_proto", proto)
     if not isinstance(min_proto, int) or isinstance(min_proto, bool) or not 1 <= min_proto <= proto:
         raise LinkError("not a meter (bad hello)")
-    if not proto_compatible(proto, min_proto):
+    if own_min > MIN_PROTO and proto_compatible(proto, min_proto) and not proto_compatible(proto, min_proto, own_min):
+        raise LinkLegacyRefused(legacy_refusal(proto))
+    if not proto_compatible(proto, min_proto, own_min):
         raise LinkVersionError(
             f"version mismatch: the other meter speaks link protocol {proto}, this one {PROTO}; "
             "update both meters to the same release"
@@ -250,15 +302,17 @@ def _refuse(sock: socket.socket, reason: str) -> None:
 
 def handshake(
     sock: socket.socket,
-    key: bytes,
+    keys: LinkKeys,
     role: bytes,
     name: str | None,
     mid: str | None = None,
     gate: Callable[[PeerInfo], str | None] | None = None,
+    allow_legacy: bool = True,
 ) -> PeerInfo:
     sock.settimeout(HANDSHAKE_S)
     nonce = os.urandom(16)
-    hello = make_hello(name, nonce, mid=mid)
+    own_min = own_min_proto(allow_legacy)
+    hello = make_hello(name, nonce, mid=mid, min_proto=own_min)
     sock.sendall(MAGIC + pack_msg(T_HELLO, hello))
     if _recv_exact(sock, len(MAGIC)) != MAGIC:
         raise LinkError("not a meter (bad magic)")
@@ -268,7 +322,7 @@ def handshake(
     if t != T_HELLO:
         raise LinkError("not a meter (no hello)")
     try:
-        peer = parse_hello(body)
+        peer = parse_hello(body, own_min)
     except LinkError as e:
         _bye(sock, str(e))
         raise
@@ -279,6 +333,7 @@ def handshake(
         if why:
             _refuse(sock, why)
             raise LinkFull(why)
+    key = keys.for_proto(peer["proto"])
     sock.sendall(pack_msg(T_AUTH, auth_mac(key, role, nonce, peer["nonce"], hello)))
     t, mac = recv_msg(sock, 64)
     if t == T_BYE:
@@ -777,7 +832,7 @@ class Link:
         log: Callable[[str], None] = _log,
     ) -> None:
         self.lc = lc
-        self.key = key_bytes(lc.key)
+        self.keys = LinkKeys(lc.key)
         self.name_fn = name_fn
         self.log = log
         self.sink = LinkSink(self)
@@ -1098,7 +1153,7 @@ class Link:
     def _try_handshake(self, sock: socket.socket, role: bytes, addr: tuple[Any, ...]) -> Conn | None:
         gate = (lambda p: self._gate(p, addr)) if role == b"A" else None
         try:
-            peer = handshake(sock, self.key, role, self._name(), self._mid, gate)
+            peer = handshake(sock, self.keys, role, self._name(), self._mid, gate, self.lc.allow_legacy)
         except (LinkError, OSError) as e:
             msg = str(e) if isinstance(e, LinkError) else f"handshake failed: {e}"
             if isinstance(e, LinkFull):
@@ -1110,7 +1165,7 @@ class Link:
                     sock.close()
                 return None
             if isinstance(e, LinkVersionError):
-                self.update_needed = True
+                self.update_needed = self.update_needed or not isinstance(e, LinkLegacyRefused)
                 if msg != self._mismatch_logged:
                     self._mismatch_logged = msg
                     self.log(f"{addr[0]}:{addr[1]}: {msg}")

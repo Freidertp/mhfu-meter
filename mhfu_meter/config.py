@@ -25,6 +25,7 @@ class LinkConfig:
     name: str = ""
     merge: bool = True
     max_peers: int = 16
+    allow_legacy: bool = True
 
     def peer_addr(self) -> tuple[str, int] | None:
         peer = (self.peer or "").strip()
@@ -136,6 +137,8 @@ def _load_link(lc: LinkConfig, t: dict[str, Any]) -> None:
             setattr(lc, attr, text.strip())
     if isinstance(t.get("merge"), bool):
         lc.merge = t["merge"]
+    if isinstance(t.get("allow_legacy"), bool):
+        lc.allow_legacy = t["allow_legacy"]
     lc.enabled = bool((lc.listen or lc.peer) and not lc.problem())
     if isinstance(t.get("enabled"), bool) and not t["enabled"]:
         lc.enabled = False

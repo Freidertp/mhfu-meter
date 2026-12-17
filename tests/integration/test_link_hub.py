@@ -14,6 +14,7 @@ from mhfu_meter.linksynth import Plan, views
 from mhfu_meter.ramrec import FrameEncoder, open_recording
 from mhfu_meter.ramsynth import synthesize
 from tests.support import link_v18 as OLD
+from tests.support import link_v20 as V20
 
 QUIET = lambda m: None
 KEY = "hub-test"
@@ -39,7 +40,7 @@ def wait(cond, timeout=8.0):
 
 
 class Node:
-    def __init__(self, local, zed="Zed", listen=False, peer=None, max_peers=16, old=False, key=KEY):
+    def __init__(self, local, zed="Zed", listen=False, peer=None, max_peers=16, old=False, key=KEY, allow_legacy=True):
         self.local = local
         self.zed = zed
         lc = LinkConfig(
@@ -50,10 +51,11 @@ class Node:
             key=key,
             enabled=True,
             max_peers=max_peers,
+            allow_legacy=allow_legacy,
         )
         self.old = old
         self.logs: list[str] = []
-        self.link = (OLD.Link if old else L.Link)(lc, log=self.logs.append)
+        self.link = {"v20": V20.Link}.get(str(old), OLD.Link if old else L.Link)(lc, log=self.logs.append)
         self.link.name_fn = lambda: local
         self.count: dict[str, int] = {}
         self.locals: dict[str, set[str]] = {}
@@ -139,7 +141,7 @@ class Mesh(unittest.TestCase):
 
 class HelloTests(unittest.TestCase):
     def test_constants_and_mid(self):
-        self.assertEqual((L.PROTO, L.MIN_PROTO), (2, 1))
+        self.assertEqual((L.PROTO, L.MIN_PROTO, L.KDF_PROTO), (3, 1, 3))
         mid = os.urandom(8).hex()
         d = json.loads(L.make_hello("x", os.urandom(16), mid=mid))
         self.assertEqual(d["mid"], mid)
@@ -157,12 +159,14 @@ class HelloTests(unittest.TestCase):
 
     def test_negotiated_proto(self):
         d = json.loads(L.make_hello("x", os.urandom(16)))
+        self.assertEqual(L.parse_hello(json.dumps(d).encode())["proto"], 3)
+        d.update(proto=2, min_proto=1)
         self.assertEqual(L.parse_hello(json.dumps(d).encode())["proto"], 2)
         d.update(proto=1, min_proto=1)
         self.assertEqual(L.parse_hello(json.dumps(d).encode())["proto"], 1)
         d.update(proto=7, min_proto=1)
-        self.assertEqual(L.parse_hello(json.dumps(d).encode())["proto"], 2)
-        d.update(proto=7, min_proto=3)
+        self.assertEqual(L.parse_hello(json.dumps(d).encode())["proto"], 3)
+        d.update(proto=7, min_proto=4)
         with self.assertRaises(L.LinkVersionError):
             L.parse_hello(json.dumps(d).encode())
 
@@ -176,13 +180,13 @@ class NegotiationTests(Mesh):
         hub = self.add("Hunter", listen=True)
         d = self.add("Partner", peer=hub.port)
         self.link_up(hub, d)
-        self.assertEqual(hub.link._conn.proto, 2)
-        self.assertEqual(d.link._conn.proto, 2)
+        self.assertEqual(hub.link._conn.proto, 3)
+        self.assertEqual(d.link._conn.proto, 3)
         self.assertEqual(hub.link._conn.mid, d.mid)
         self.assertEqual(d.link._conn.mid, hub.mid)
         st = hub.link.status()
         self.assertEqual(st["peer"], "Partner")
-        self.assertEqual(st["partners"], [{"id": d.mid, "name": "Partner", "direct": True, "proto": 2}])
+        self.assertEqual(st["partners"], [{"id": d.mid, "name": "Partner", "direct": True, "proto": 3}])
         self.assertFalse(st["full"])
 
     def test_old_dialer_new_hub(self):
@@ -198,6 +202,54 @@ class NegotiationTests(Mesh):
         d = self.add("Partner", peer=hub.port)
         self.assertTrue(wait(lambda: d.link.connected() and hub.link.connected()))
         self.assertEqual(d.link._conn.proto, 1)
+
+    def test_v20_dialer_new_hub(self):
+        hub = self.add("Hunter", listen=True)
+        d = self.add("Partner", peer=hub.port, old="v20")
+        self.link_up(hub, d)
+        self.assertEqual(hub.link._conn.proto, 2)
+        self.assertEqual(d.link._conn.proto, 2)
+        self.assertEqual(hub.link._conn.mid, d.mid)
+
+    def test_new_dialer_v20_hub(self):
+        hub = self.add("Hunter", listen=True, old="v20")
+        d = self.add("Partner", peer=hub.port)
+        self.link_up(hub, d)
+        self.assertEqual(d.link._conn.proto, 2)
+        self.assertEqual(hub.link._conn.proto, 2)
+
+    def test_mixed_hub_relays_between_v20_and_new(self):
+        hub = self.add("Hunter", listen=True)
+        new = self.add("Partner", peer=hub.port)
+        v20 = self.add("Third", peer=hub.port, old="v20")
+        self.link_up(hub, new, v20)
+        protos = sorted(c.proto for c in hub.link._live())
+        self.assertEqual(protos, [2, 3])
+        for n in (hub, new, v20):
+            n.feed()
+        self.assertTrue(wait(lambda: new.count.get(v20.mid, 0) >= 40, 10), new.count)
+        self.assertTrue(wait(lambda: v20.count.get(new.mid, 0) >= 40, 10), v20.count)
+
+    def test_refuse_legacy_hub(self):
+        hub = self.add("Hunter", listen=True, allow_legacy=False)
+        d = self.add("Partner", peer=hub.port)
+        v20 = self.add("Third", peer=hub.port, old="v20")
+        old = self.add("Fourth", peer=hub.port, old=True)
+        self.link_up(hub, d)
+        self.assertEqual(hub.link._conn.proto, 3)
+        self.assertTrue(wait(lambda: "version mismatch" in v20.link.error and "version mismatch" in old.link.error))
+        self.assertTrue(wait(lambda: any("allow_legacy" in m for m in hub.logs)), hub.logs)
+        self.assertFalse(hub.link.update_needed)
+        self.assertTrue(v20.link.update_needed)
+        self.assertFalse(v20.link.connected() or old.link.connected())
+        self.assertEqual(len(hub.link._live()), 1)
+
+    def test_refuse_legacy_dialer(self):
+        hub = self.add("Hunter", listen=True, old="v20")
+        d = self.add("Partner", peer=hub.port, allow_legacy=False)
+        self.assertTrue(wait(lambda: "allow_legacy" in d.link.error), d.link.error)
+        self.assertFalse(d.link.update_needed)
+        self.assertFalse(d.link.connected() or hub.link.connected())
 
     def test_self_connection(self):
         a = self.add("Hunter", listen=True)

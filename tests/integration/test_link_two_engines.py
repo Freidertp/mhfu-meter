@@ -1,4 +1,6 @@
 import contextlib
+import hashlib
+import json
 import os
 import random
 import socket
@@ -20,6 +22,8 @@ from mhfu_meter.merge import LinkMerger, check_record
 from mhfu_meter.ramrec import Frame, encode_frames, open_recording
 from mhfu_meter.ramsynth import synthesize
 from mhfu_meter.tracker import Tracker
+from tests.support import link_v18 as V18
+from tests.support import link_v20 as V20
 from tests.support.data import RECORDINGS
 from tests.support.slow import slow
 
@@ -33,20 +37,27 @@ def _pair():
     return a, b
 
 
-def _hs(sock, key, role, name, out):
+def newer_hello():
+    d = json.loads(L.make_hello("x", os.urandom(16)))
+    d.update(proto=L.PROTO + 1, min_proto=L.PROTO + 1)
+    return json.dumps(d, sort_keys=True).encode()
+
+
+def _hs(sock, key, role, name, out, mod=L, **kw):
     try:
-        out[role] = L.handshake(sock, L.key_bytes(key), role, name)
+        keys = L.LinkKeys(key) if mod is L else mod.key_bytes(key)
+        out[role] = mod.handshake(sock, keys, role, name, **kw)
     except Exception as e:
         out[role] = e
 
 
-def run_handshake(key_a="k", key_b="k", hello_b=None):
+def run_handshake(key_a="k", key_b="k", hello_b=None, mod_a=L, mod_b=L, kw_a=None, kw_b=None):
     a, b = _pair()
     out = {}
-    ta = threading.Thread(target=_hs, args=(a, key_a, b"D", "Hunter", out))
+    ta = threading.Thread(target=_hs, args=(a, key_a, b"D", "Hunter", out, mod_a), kwargs=kw_a or {})
     ta.start()
     if hello_b is None:
-        _hs(b, key_b, b"A", "Partner", out)
+        _hs(b, key_b, b"A", "Partner", out, mod_b, **(kw_b or {}))
     else:
         hello_b(b, out)
     ta.join(5)
@@ -81,6 +92,95 @@ class ConfigTests(unittest.TestCase):
         self.assertIsNone(LinkConfig(peer="h:70000").peer_addr())
 
 
+class KeyTests(unittest.TestCase):
+    def test_kdf_is_scrypt_with_fixed_salt(self):
+        want = hashlib.scrypt(b"k", salt=L.KDF_SALT, n=1 << 15, r=8, p=1, maxmem=64 << 20, dklen=32)
+        self.assertEqual(L.derive_key("k"), want)
+        self.assertNotEqual(L.derive_key("k"), L.derive_key("K"))
+        self.assertEqual(L.legacy_key("k"), hashlib.sha256(b"k").digest())
+        self.assertNotEqual(L.derive_key("k"), L.legacy_key("k"))
+
+    def test_kdf_is_fast_enough(self):
+        t = time.perf_counter()
+        L.derive_key("a long shared passphrase")
+        self.assertLess(time.perf_counter() - t, 1.0)
+
+    def test_key_per_protocol_is_cached(self):
+        keys = L.LinkKeys("k")
+        self.assertEqual(keys.for_proto(1), L.legacy_key("k"))
+        self.assertEqual(keys.for_proto(2), L.legacy_key("k"))
+        self.assertEqual(keys.for_proto(3), L.derive_key("k"))
+        self.assertEqual(keys.for_proto(9), L.derive_key("k"))
+        self.assertIs(keys.for_proto(3), keys.for_proto(L.PROTO))
+
+    def test_refuse_legacy_hello(self):
+        d = json.loads(L.make_hello("x", os.urandom(16), min_proto=L.own_min_proto(False)))
+        self.assertEqual((d["proto"], d["min_proto"]), (L.PROTO, L.KDF_PROTO))
+        for proto in (1, 2):
+            d.update(proto=proto, min_proto=1)
+            with self.assertRaises(L.LinkLegacyRefused) as cm:
+                L.parse_hello(json.dumps(d).encode(), L.KDF_PROTO)
+            self.assertIn("allow_legacy", str(cm.exception))
+            self.assertEqual(L.parse_hello(json.dumps(d).encode())["proto"], proto)
+        d.update(proto=L.PROTO, min_proto=1)
+        self.assertEqual(L.parse_hello(json.dumps(d).encode(), L.KDF_PROTO)["proto"], L.PROTO)
+
+
+class HandshakeMatrixTests(unittest.TestCase):
+    def check_ok(self, out, proto):
+        self.assertIsInstance(out[b"D"], dict, out)
+        self.assertIsInstance(out[b"A"], dict, out)
+        self.assertEqual(out[b"D"]["name"], "Partner")
+        self.assertEqual(out[b"A"]["name"], "Hunter")
+        self.assertEqual({out[r]["proto"] for r in out if "proto" in out[r]}, {proto})
+
+    def test_new_new_uses_the_kdf_key(self):
+        self.check_ok(run_handshake(), L.KDF_PROTO)
+
+    def test_new_new_refusing_legacy(self):
+        out = run_handshake(kw_a={"allow_legacy": False}, kw_b={"allow_legacy": False})
+        self.check_ok(out, L.KDF_PROTO)
+        self.check_ok(run_handshake(kw_a={"allow_legacy": False}), L.KDF_PROTO)
+
+    def test_new_with_v20(self):
+        self.check_ok(run_handshake(mod_b=V20), 2)
+        self.check_ok(run_handshake(mod_a=V20), 2)
+
+    def test_new_with_v18(self):
+        self.check_ok(run_handshake(mod_b=V18), 1)
+        self.check_ok(run_handshake(mod_a=V18), 1)
+
+    def test_wrong_key_with_legacy_peer(self):
+        for mod in (V20, V18):
+            out = run_handshake(key_b="other", mod_b=mod)
+            self.assertIsInstance(out[b"D"], L.LinkError)
+            self.assertIn("key", str(out[b"D"]))
+
+    def test_new_refuses_v20_and_v18(self):
+        for mod in (V20, V18):
+            out = run_handshake(mod_b=mod, kw_a={"allow_legacy": False})
+            self.assertIsInstance(out[b"D"], L.LinkLegacyRefused)
+            self.assertIn("allow_legacy", str(out[b"D"]))
+            self.assertIsInstance(out[b"A"], mod.LinkVersionError)
+            self.assertIn("version mismatch", str(out[b"A"]))
+
+    def test_kdf_peer_with_legacy_key_fails(self):
+        def legacy_mac(sock, out):
+            nonce = os.urandom(16)
+            hello = L.make_hello("Partner", nonce)
+            sock.sendall(L.MAGIC + L.pack_msg(L.T_HELLO, hello))
+            sock.recv(len(L.MAGIC))
+            _t, body = L.recv_msg(sock)
+            peer = L.parse_hello(body)
+            sock.sendall(L.pack_msg(L.T_AUTH, L.auth_mac(L.legacy_key("k"), b"A", nonce, peer["nonce"], hello)))
+            with contextlib.suppress(OSError, L.LinkError):
+                L.recv_msg(sock)
+
+        out = run_handshake(hello_b=legacy_mac)
+        self.assertIsInstance(out[b"D"], L.LinkError)
+        self.assertIn("authentication failed", str(out[b"D"]))
+
+
 class HandshakeTests(unittest.TestCase):
     def test_ok(self):
         out = run_handshake()
@@ -95,18 +195,14 @@ class HandshakeTests(unittest.TestCase):
 
     def test_version_mismatch_is_clear(self):
         def newer(sock, out):
-            hello = (
-                L.make_hello("x", os.urandom(16))
-                .replace(b'"proto": 2', b'"proto": 3')
-                .replace(b'"min_proto": 1', b'"min_proto": 3')
-            )
+            hello = newer_hello()
             sock.sendall(L.MAGIC + L.pack_msg(L.T_HELLO, hello))
             with contextlib.suppress(OSError):
                 sock.recv(4096)
 
         out = run_handshake(hello_b=newer)
         self.assertIn("version mismatch", str(out[b"D"]))
-        self.assertIn("protocol 3", str(out[b"D"]))
+        self.assertIn(f"protocol {L.PROTO + 1}", str(out[b"D"]))
 
     def test_proto_compatible_ranges(self):
         P, M = L.PROTO, L.MIN_PROTO
@@ -153,11 +249,7 @@ class HandshakeTests(unittest.TestCase):
 
     def test_newer_peer_is_version_error(self):
         def newer(sock, out):
-            hello = (
-                L.make_hello("x", os.urandom(16))
-                .replace(b'"proto": 2', b'"proto": 3')
-                .replace(b'"min_proto": 1', b'"min_proto": 3')
-            )
+            hello = newer_hello()
             sock.sendall(L.MAGIC + L.pack_msg(L.T_HELLO, hello))
             with contextlib.suppress(OSError):
                 sock.recv(4096)
@@ -195,7 +287,7 @@ class HandshakeTests(unittest.TestCase):
         self.assertIsInstance(out[b"D"], L.LinkError)
 
     def test_role_tag(self):
-        k = L.key_bytes("k")
+        k = L.LinkKeys("k").for_proto(L.PROTO)
         n1, n2, h = os.urandom(16), os.urandom(16), b"{}"
         self.assertNotEqual(L.auth_mac(k, b"A", n1, n2, h), L.auth_mac(k, b"D", n1, n2, h))
 
@@ -774,11 +866,7 @@ class UpdateNeededTests(unittest.TestCase):
 
     @staticmethod
     def _newer(sock, out):
-        hello = (
-            L.make_hello("x", os.urandom(16))
-            .replace(b'"proto": 2', b'"proto": 3')
-            .replace(b'"min_proto": 1', b'"min_proto": 3')
-        )
+        hello = newer_hello()
         sock.sendall(L.MAGIC + L.pack_msg(L.T_HELLO, hello))
         with contextlib.suppress(OSError):
             sock.recv(4096)

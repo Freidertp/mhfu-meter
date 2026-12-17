@@ -94,6 +94,9 @@ message      u8 type, u32 length, body      (length <= MAX_MSG = 1 MiB; HELLO <=
 The reader skips message types it does not know, so types 9 to 15 were added without breaking older meters. A protocol 2
 meter neither sends nor accepts types 11 to 15 on a connection that negotiated protocol 1.
 
+Protocol 3 (release 21) has the same messages as protocol 2 and changes only how the authentication key is derived from
+the passphrase (see [Key derivation](#key-derivation)). "Protocol 2" in this document means protocol 2 or later.
+
 Sizes: a `DATA` or `RDATA` chunk may inflate to at most `MAX_INFLATE = 16 MiB`; the partial tail in the stream decoder
 is capped at `MAX_PENDING = 4 MiB`; a `RECORD` or `WANT` inflates to at most `MAX_RECORD_INFLATE = 8 MiB`.
 
@@ -142,7 +145,11 @@ Steps in `handshake()`:
 3. Version check: the ranges `[min_proto, proto]` of both sides must overlap (`proto_compatible`). Otherwise
    `BYE version mismatch: the other meter speaks link protocol N, this one M; update both meters to the same release`.
    The side that sees the mismatch sets `update_needed`, and the UI shows `Link: update needed`. This build has
-   `PROTO = 2` and `MIN_PROTO = 1`. The protocol of a connection is `min(PROTO, peer proto)`, decided per connection.
+   `PROTO = 3` and `MIN_PROTO = 1`. The protocol of a connection is `min(PROTO, peer proto)`, decided per connection.
+   With `[link] allow_legacy = false` the meter announces `min_proto = 3` (`own_min_proto`) and refuses a peer whose
+   range ends below 3 with `BYE version mismatch: the other meter is an older release (link protocol N) and this one
+   has [link] allow_legacy = false; update the other meter` (`LinkLegacyRefused`). The refusing side does not set
+   `update_needed`; the old peer sees our `min_proto` above its `proto` and sets it.
 4. **Link-full gate** (acceptor only, `Link._gate`): when `max_peers` live connections exist and the newcomer is not the
    same partner as one of them, the acceptor sends `BYE link full: the other meter already has N partners` (`1 partner`
    when `max_peers` is 1) and closes, before it sends its own `AUTH`. The dialer raises `LinkError` with
@@ -152,10 +159,31 @@ Steps in `handshake()`:
    `BYE authentication failed: check that [link] key is the same on both meters`.
 
 ```
-key   = SHA-256(passphrase as UTF-8)
+key   = derive(passphrase as UTF-8, negotiated protocol)      see Key derivation
 AUTH  = HMAC-SHA256(key, "mhfu-link-auth|" role "|" own_nonce "|" peer_nonce "|" own_HELLO_body)
 role  = "D" (dialer) or "A" (acceptor)
 ```
+
+### Key derivation
+
+The key depends on the protocol negotiated from the two HELLOs, which both sides know before either sends `AUTH`
+(`LinkKeys.for_proto`):
+
+| Negotiated protocol | Key | Function |
+|---|---|---|
+| 3 or later | `scrypt(passphrase, salt = "mhfu-meter link key, protocol 3", N = 2^15, r = 8, p = 1, 32 bytes)` | `derive_key` |
+| 1 or 2 (v10 to v20 peers) | `SHA-256(passphrase)` | `legacy_key` |
+
+scrypt with these parameters costs about 32 MiB of memory and 0.08 s on a 2018 desktop CPU (Intel Core i5-8600), well
+under a second on a low-end PC. The salt is fixed and protocol-specific: both meters must derive the same key from the
+passphrase alone, and the salt keeps tables computed for other uses of scrypt from applying. `Link` derives each key at
+most once per process, on the first handshake that needs it, under a lock, so later connections and reconnects pay
+nothing.
+
+`legacy_key` exists only so that a new meter can still link with v10 to v20 meters. It is used only when the peer's
+HELLO shows that it cannot speak protocol 3 (`proto` below 3), and never when `[link] allow_legacy = false`. Code
+scanning (CodeQL `py/weak-sensitive-data-hashing`) reports this function; the alert is expected and can be dismissed as
+"won't fix" with this paragraph as the justification, until a later release removes protocols 1 and 2.
 
 Nonces are 16 random bytes per connection (`os.urandom`). The verifier recomputes the MAC with the opposite role, the
 nonces swapped and the HELLO body it received. A MAC made for one role therefore never verifies as the other (no
@@ -186,8 +214,15 @@ Not protected:
 - **Integrity after the handshake.** An on-path attacker can inject, modify, drop or hijack the TCP stream once the
   handshake is done. The effect is limited to what the receiver does with frames: it displays numbers, and the size
   caps and `frame_ok` / `sanitize_frame` checks keep a bad stream from crashing the meter or growing memory.
-- **Offline guessing.** The key is an unsalted SHA-256 of the passphrase and the nonces and MAC are visible on the wire,
-  so a short passphrase can be brute-forced from a captured handshake. Use a long random passphrase.
+- **Offline guessing.** The nonces and MACs are visible on the wire, so a captured handshake allows guessing the
+  passphrase offline. On protocol 3 each guess costs one scrypt run, which slows such guessing by many orders of
+  magnitude; on protocol 1 and 2 connections (v10 to v20 peers) the key is a plain SHA-256 of the passphrase and a short
+  passphrase falls quickly. Use a long random passphrase either way.
+- **Downgrade to the legacy key.** HELLO is bound into the MAC, so an on-path attacker cannot make two new meters
+  complete a handshake on protocol 2. But each side sends its `AUTH` before it checks the other's, so anyone who reaches
+  a meter, or alters a HELLO in transit, can make it send one `AUTH` made with the legacy key, which can then be
+  attacked offline. Once every partner runs release 21 or later, set `[link] allow_legacy = false` on every meter to
+  close this.
 - **Partners with the key.** Any holder of the key is trusted equally. The hub forwards a partner's stream to other
   partners of the same party, so a malicious key holder can feed false numbers into those merges. A key holder can also
   send complete records that are saved into your quest history (`valid_record` checks structure, not truth). A
@@ -380,20 +415,23 @@ else `Link: ` plus up to three names and ` and N more`.
 
 ## Compatibility
 
-v10 to v18 meters speak protocol 1 only (`PROTO = 1`; v18 sends `min_proto` 1, none sends `mid`). This build negotiates
-per connection.
+v10 to v18 meters speak protocol 1 only (`PROTO = 1`; v18 sends `min_proto` 1, none sends `mid`). v19 and v20 speak
+protocols 1 and 2 with the legacy key. This build speaks 1 to 3 (with `allow_legacy = false`, only 3) and negotiates per
+connection.
 
 | Dialer | Hub | Result |
 |---|---|---|
 | v10 to v18 | this build | Protocol 1. The old meter gets the hub's own stream and the hub's `RECORD`/`WANT` only; its stream is relayed to the protocol 2 partners of its party. It merges only with the hub. |
 | this build | v10 to v18 | Protocol 1: each side has the other's stream, nothing more. The old hub keeps one connection (the newest wins). |
-| this build | this build | Protocol 2, everything above. |
+| v19 or v20 | this build, or the reverse | Protocol 2 with the legacy key: everything above. |
+| this build | this build | Protocol 3: protocol 2 with the scrypt key. |
+| v10 to v20 | this build with `allow_legacy = false`, or the reverse | Refused: `BYE version mismatch`. The old meter shows `Link: update needed`; this build logs that the other meter is an older release. |
 | Mixed party on one hub | | Protocol 2 meters merge every console of the party. The protocol 1 meter merges only with the hub; the others still get its stream through the hub. |
-| A future release with `min_proto` above 2 | any | `BYE version mismatch`; `Link: update needed`. |
+| A future release with `min_proto` above 3 | any | `BYE version mismatch`; `Link: update needed`. |
 
 A v10 to v18 meter sends no `mid`, so its reconnect replaces its old connection by name and IP, and its source id on
-this meter is `c<n>`. When the hub is full it is refused like any other newcomer. `tests/support/link_v18.py` holds the
-previous release's link module as the old side in the tests.
+this meter is `c<n>`. When the hub is full it is refused like any other newcomer. `tests/support/link_v18.py` (protocol 1) and
+`tests/support/link_v20.py` (protocol 2, legacy key) hold earlier releases' link modules as the old side in the tests.
 
 ## Merge (`merge.LinkMerger`)
 
@@ -596,6 +634,7 @@ line is `quest <id>: replaced N partial record(s) with the complete record from 
 |---|---|
 | Wrong key | Handshake ends with `BYE authentication failed`; the dialer retries with backoff; nothing is merged. |
 | Incompatible protocol | `BYE version mismatch`; `update_needed` is set until the next successful connection; chip `Link: update needed`. |
+| Old peer and `allow_legacy = false` | `BYE version mismatch: the other meter is an older release ...`; the old meter shows `Link: update needed`, this one only logs and keeps `update_needed` unset. The dialer retries with backoff. |
 | Hub full | `BYE link full`; the dialer shows `Link: full` and retries with backoff. Existing partners stay. |
 | Not a meter, scanner, wrong game | The acceptor closes. Texts starting `not a meter` are not logged; silent or instantly closing clients are (`handshake failed: timed out`, `connection closed`). A client that sends nothing frees its handshake slot after 8 s, but one that drips bytes can hold it longer. |
 | Silent partner | No message for 15 s closes the connection; the dialer reconnects. |
@@ -633,5 +672,6 @@ no pending or `acc` growth, and an HP that follows the owner's after `latency`; 
 
 ## Tests
 
-The live link tests (`tests/integration/test_link_*`, with `tests/support/link_v18.py` as the old-meter side) and how
+The live link tests (`tests/integration/test_link_*`, with `tests/support/link_v18.py` and `tests/support/link_v20.py`
+as the old-meter sides) and how
 to run them are listed in [testing.md](testing.md#live-link-tests).

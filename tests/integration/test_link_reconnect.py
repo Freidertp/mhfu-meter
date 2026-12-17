@@ -195,7 +195,7 @@ class AdoptTests(unittest.TestCase):
 
 class WireTests(unittest.TestCase):
     def test_record_messages_are_new_types_and_safe(self):
-        self.assertEqual(L.PROTO, 2)
+        self.assertEqual(L.PROTO, 3)
         self.assertGreater(min(L.T_RECORD, L.T_WANT), L.T_INFO)
         obj = {"wall": 1.0, "record": {"id": "x", "players": []}}
         self.assertEqual(L.unpack_json_z(L.pack_json_z(obj)), obj)

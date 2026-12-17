@@ -22,6 +22,10 @@ meter combines the streams of all consoles of the party. Everyone then sees and 
   (`max_peers`), including meters of other quests, which stay connected but are not merged into yours.
 - Meters from v10 to v18 can still connect to a v19 hub, but they only merge with the hub, not with the other connecting
   meters. For exact results with three or four players, everyone should update.
+- From release 21 the meters derive the link's secret key from `key` in a way that is much harder to guess from
+  captured traffic. They still connect to meters up to release 20, which use the older, weaker way. Once everyone has
+  updated, set `allow_legacy = false` in `[link]` on every meter to refuse the older ones (see
+  [configuration.md](configuration.md#link)).
 
 ## Roles
 
@@ -154,6 +158,7 @@ Messages appear in the terminal (Linux: `systemctl --user status mhfu-meter` or 
 | `disabled: set [link] key (the same passphrase on both meters)` | The `key` is missing. |
 | `authentication failed: check that [link] key is the same on both meters` | The keys differ. Case and spaces count. |
 | `version mismatch: the other meter speaks link protocol N, this one M; ...` | The meters are too far apart in release. Update both. The chip hover says `Link: update needed`. |
+| `version mismatch: the other meter is an older release (link protocol N) and this one has [link] allow_legacy = false; ...` | The other meter is release 20 or older and this meter refuses it. Update the other meter, or set `allow_legacy = true`. |
 | `cannot reach HOST:47290: timed out` (connecting meter) | Wrong port forwarding or firewall, the hub's public address changed, CG-NAT, or the hub meter is not running. Run `link-test` on both sides. |
 | `cannot reach ...: [Errno 111] Connection refused` (Windows: `[WinError 10061]`) | The hub's address answers but nothing listens: the hub meter is not running or lacks `listen = true`. |
 | `cannot listen on port 47290: ...Address already in use` | Another program or meter (for example the service plus a `link-test`) uses the port. |

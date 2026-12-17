@@ -50,8 +50,10 @@ protected against force pushes and deletion, and the repository uses secret scan
 - **Game and emulator.** The meter reads PPSSPP's memory and never writes to it. The read-only access mechanisms are
   described in [memory-access.md](docs/internals/memory-access.md).
 - **Live link authentication.** The link is off by default. A connection starts with a mutual HMAC-SHA256 handshake
-  keyed with `sha256(key)`, where `key` is the shared passphrase in `[link]`. Both sides prove they hold the key with
-  fresh nonces, and a mismatch closes the connection. Only RAM values and quest records cross the link, and the
+  keyed with a key derived from the shared passphrase in `[link] key` by scrypt (N = 2^15, r = 8, p = 1, fixed
+  protocol salt). Both sides prove they hold the key with fresh nonces, and a mismatch closes the connection. To link
+  with meters up to release 20, a meter falls back to their older key, a plain SHA-256 of the passphrase, only when the
+  other meter's hello shows it cannot do better; `[link] allow_legacy = false` refuses such meters. Only RAM values and quest records cross the link, and the
   receiver validates them. A meter never executes data from the network.
 - **Updater.** The Windows updater queries the GitHub Releases API over HTTPS and follows redirects only to other
   HTTPS URLs (the authorization header is dropped off `api.github.com`). It accepts a build only if the zip has the
@@ -69,6 +71,10 @@ protected against force pushes and deletion, and the repository uses secret scan
   with your party.
 - **The hub accepts connections on all interfaces** unless `bind` is set, and the port must be reachable by
   your partners. The key is the only access control. Use a long random key.
+- **Offline guessing of the key.** The handshake is visible on the network, so an observer can try passphrases
+  offline. scrypt makes each guess expensive, but the legacy SHA-256 key used with meters up to release 20 does not,
+  and while `allow_legacy` is true anyone who can reach your meter can obtain a handshake made with the legacy key. Use
+  a long random key, and set `allow_legacy = false` on every meter once all partners run release 21 or later.
 - **The update checksum does not defend against a compromised release.** The zip and its `.sha256` come from the same
   GitHub release, so the check detects corruption and truncation, and a mismatch between the two assets, not a
   maliciously published release. Windows builds are not code signed ([policy](docs/code-signing-policy.md)).

@@ -108,6 +108,7 @@ is set, `key` is non-empty and `peer` is valid.
 | `name` | string | `""` | | Name announced to the other meters. Empty uses your in-game hunter name. |
 | `max_peers` | integer | `16` | 1 to 64 | Most direct connections (accepted or dialed) at once. Anyone with the key can join, so this bounds the load. |
 | `merge` | boolean | `true` | | `false` connects and shows the link status but never combines results. |
+| `allow_legacy` | boolean | `true` | | Link with meters up to release 20, which use a weaker key derivation (see [SECURITY.md](../SECURITY.md#what-the-meter-does-not-protect)). `false` refuses them; set it on every meter once all partners run release 21 or later. |
 | `enabled` | boolean | derived | | Only `false` has an effect: it switches the link off and keeps the rest of the section. |
 
 ## `[update]`

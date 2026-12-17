@@ -15,6 +15,7 @@ from mhfu_meter.merge import check_record
 from mhfu_meter.model import Sample
 from mhfu_meter.ramsynth import synthesize
 from tests.support import link_v18 as OLD
+from tests.support import link_v20 as V20
 
 KEY = "multi-test"
 BASE = {"duration": 27.0, "hz": 50.0, "max_hp": 3000, "defmult": 0.9375, "first_hit": 3.0}
@@ -48,7 +49,7 @@ def synth_lobby(root, tag, duration, hz=50.0, wall=1.8e9, t0=5000.0):
     return d
 
 
-class SeenLink(L.Link):
+class SeenMixin:
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.seen = {}
@@ -74,11 +75,21 @@ class SeenLink(L.Link):
         return e[1] if e is not None and self._owner.get(sid) is e[0] else None
 
 
+class SeenLink(SeenMixin, L.Link):
+    pass
+
+
+class V20SeenLink(SeenMixin, V20.Link):
+    pass
+
+
 class Meter:
     def __init__(self, rec_dir, data_dir, lc, old=False):
         cfg = Config()
         cfg.data_dir = data_dir
-        self.link = (OldMeterLink if old else SeenLink)(lc, log=self._log)
+        self.link = {"v18": OldMeterLink, "v20": V20SeenLink}.get(str(old), OldMeterLink if old else SeenLink)(
+            lc, log=self._log
+        )
         self.logs = []
         self.link.flush_s = 0.01
         self.rm = ReplayMemory(rec_dir)
@@ -393,6 +404,18 @@ class OldPartnerTests(MultiBase):
         self.assertTrue(ok, det)
         self.assertEqual(old[0]["link"]["peers"], ["Hunter"])
         self.assertTrue(not exact or by_name(old[0]) == exp)
+
+    def test_v20_meter_mixed_in(self):
+        names = ("Hunter", "Partner", "Third")
+        dirs, exp = self.party("v20", names=names, owners=[(0.0, "A"), (8.0, "B"), (16.0, "C"), (24.0, "A")])
+        ms = run_mesh([{"dir": dirs[0]}, {"dir": dirs[1]}, {"dir": dirs[2], "old": "v20"}])
+        for i in (0, 1, 2):
+            rec = recs(ms[i])[0]
+            ok, _exact, det = check_record(rec)
+            self.assertTrue(ok, det)
+            self.assertTrue(rec["link"]["merged"] and rec["link"]["exact"], (rec["link"], ms[i].logs))
+            self.assertEqual(by_name(rec), exp)
+            self.assertEqual(sorted(rec["link"]["peers"]), sorted(others(names, i)))
 
     def test_old_meter_exact_when_third_never_owns(self):
         names = ("Hunter", "Partner", "Third")

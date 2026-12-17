@@ -6,6 +6,21 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
+## [Unreleased]
+
+### Security
+
+- Live link: the authentication key is now derived from the passphrase with scrypt instead of a single SHA-256, so a
+  captured handshake no longer allows fast offline guessing of the passphrase. Meters negotiate this as link protocol 3.
+  Meters up to release 20 still link as before, with their older key.
+- New `[link] allow_legacy` setting (default `true`). `false` refuses meters up to release 20; set it on every meter once
+  all partners have updated.
+
+### Changed
+
+- Build and lint dependencies of the CI and Windows release workflows are pinned with hashes, and Dependabot keeps
+  them up to date.
+
 ## [20]
 
 ### Fixed
