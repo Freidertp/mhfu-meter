@@ -20,3 +20,4 @@ mhfu_meter/_version.py
 htmlcov/
 .pytest_cache/
 .playwright-mcp/
+.hypothesis/

@@ -30,7 +30,7 @@ dependencies = []
 [project.optional-dependencies]
 linux-gtk = ["PyGObject", "pycairo"]
 windows-qt = ["PySide6-Essentials", "pycairo"]
-dev = ["ruff==0.17.7", "mypy==2.4.1", "coverage==7.18.0", "pre-commit"]
+dev = ["ruff==0.17.7", "mypy==2.4.1", "coverage==7.18.0", "hypothesis==6.177.1", "pre-commit"]
 
 [project.urls]
 Homepage = "https://github.com/Freidertp/mhfu-meter"
