@@ -1,8 +1,11 @@
 # Weapon icons extracted from the user's ISO
 
+How the meter reads weapon-class icons from the player's own game image, for contributors. Users: see `[icons]` in
+[configuration.md](../configuration.md).
+
 `mhfu_meter/isoicons.py` reads the 11 weapon-class icons (12x12 pixels) from the user's own game image and caches
 them as PNGs. No Capcom data is stored in the repository or shipped with the program: the extraction happens at
-runtime on the user's machine, and every failure only means the overlay keeps its built-in vector icons.
+runtime on the user's machine, and every failure only means the meter keeps its built-in vector icons.
 
 The `DATA.BIN` block cipher and its decode table follow the `mhef` project by Seth VanHeulen (GPLv3); the code
 re-implements it from its description. (The formal licence notice is maintained elsewhere in the repository.)
@@ -20,10 +23,12 @@ ISO9660 image
 
 ### 1. Find the ISO
 
-Candidate order (`candidate_isos`): `[icons] iso_path` from the meter's `config.toml`; the most recent game in
-PPSSPP's `ppsspp.ini` (`[Recent] FileName0`, read-only, only if it ends in `.iso` and exists).
-If neither gives an ISO, set `[icons] iso_path`. `python3 -m mhfu_meter extract-icons [--iso PATH]` forces extraction (exit status 1 on
-failure). The overlay calls `ensure_cache()` then `load_sprites()` at startup.
+Candidate order (`candidate_isos`): `[icons] iso_path` from the meter's `config.toml`; the most recent game in PPSSPP's
+`ppsspp.ini` (`[Recent] FileName0`, read-only, only if it ends in `.iso` and exists; the file locations are
+`paths.ppsspp_ini_candidates()`). If neither gives an ISO, set `[icons] iso_path`.
+`python3 -m mhfu_meter extract-icons [--iso ISO]` runs the extraction and prints the result (exit status 1 on failure).
+It always re-extracts, even when the cache is valid (`force=True`); `--iso` names the image to read, otherwise the
+candidates above apply. The meter calls `ensure_cache()` then `load_sprites()` at startup.
 
 ### 2. ISO9660
 
@@ -86,8 +91,8 @@ the full decoded atlas with the cells outlined, to validate or re-measure cells.
 
 ## Cache
 
-- Directory: `$XDG_CACHE_HOME/mhfu-meter/icons/` (default `~/.cache/mhfu-meter/icons/`; on Windows `%LOCALAPPDATA%\mhfu-meter\cache\icons\`, via
-  `paths.cache_dir()`), written atomically.
+- Directory: `icons/` under `paths.cache_dir()` (locations per platform in [configuration.md](../configuration.md)),
+  written atomically.
 - Files: `<key>.png` (12x12 ARGB32) for each key, and
   `manifest.json` with `version` (`MANIFEST_VERSION = 2`), `source` ISO path, `iso_size`, `iso_mtime`, `cells_sha256`
   and the `cells` positions.

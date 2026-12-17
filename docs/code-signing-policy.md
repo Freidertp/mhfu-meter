@@ -1,39 +1,50 @@
-# Code signing policy
+# Code signing policy and privacy
+
+The signing status of MHFU Meter releases, the rules a future signed release follows, and the complete list of network
+connections the meter makes. It is for users who decide whether to trust the build.
 
 Project: [MHFU Meter](https://github.com/Freidertp/mhfu-meter), a damage meter overlay for Monster Hunter Freedom Unite
 running in PPSSPP.
 
-Status: releases are not signed yet. This policy describes how signing will work once the project obtains a
-certificate (for example through the SignPath Foundation program).
+## Status
+
+Releases are not code-signed. Windows SmartScreen can warn when you run a downloaded zip for the first time
+([how to proceed](windows.md#smartscreen-warnings)). To check a download, compare the SHA-256 of
+`mhfu-meter-windows.zip` with the `.sha256` file and the release notes. Every release is built from this repository by
+GitHub Actions (see [release-process.md](release-process.md)).
+
+The workflow [`windows-build.yml`](../.github/workflows/windows-build.yml) contains an optional signing step through
+[SignPath](https://about.signpath.io). It runs only for a `push` event (only `main` triggers one) and only when the
+repository secret `SIGNPATH_API_TOKEN` and the variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` and
+`SIGNPATH_SIGNING_POLICY_SLUG` all exist. They do not exist today, so the step is skipped. Once they do, the workflow
+uploads the unsigned build, waits for the signed result, requires `mhfu-meter.exe` to carry a valid signature, and
+repeats the smoke test on the signed build. The release notes then state that the release is signed.
 
 ## What is signed
 
-The Windows release of MHFU Meter: `mhfu-meter.exe`, which also contains the updater helper (the updater re-runs the same
-executable with `--apply-update`). Only binaries built by the GitHub Actions workflow
-[`windows-build.yml`](../.github/workflows/windows-build.yml) from the source code in this repository are signed.
-Third-party libraries in the release folder (Qt, Python and others) are not signed by this project. Linux users run the
-source directly and nothing is signed there.
+Once signing is on: `mhfu-meter.exe`, which also contains the updater helper (the updater runs the same executable with
+`--apply-update`). Only binaries built by the workflow above from the source in this repository are signed. Libraries in
+the release folder (Qt, Python and others) are signed by their own vendors or not at all, not by this project. Linux
+users run the source directly, and nothing is signed there.
 
 ## Team roles
 
 - Committers and reviewers: the repository owner, [Freidertp](https://github.com/Freidertp)
 - Approvers: the repository owner, [Freidertp](https://github.com/Freidertp)
 
-Every release signing request is approved manually by an approver.
+An approver approves every signing request manually.
 
 ## Privacy policy
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+This program does not transfer any information to other networked systems unless the user or the person installing or
+operating it specifically requests it.
 
-Specifically, the program makes only these network connections:
+The program makes only these network connections:
 
-1. The optional live link between two meters. It is off by default, and only connects to the peer address the user
-   configures (or accepts the partner's connection on the port the user enables, TCP 47290 by default). See
-   [link.md](link.md).
-2. In the Windows build, the update check against the GitHub Releases of this repository
-   (`api.github.com`), at start and every 3 hours, plus the download of a newer release. It sends no game, player or
-   machine data. It is on by default and can be turned off with `enabled = false` in the `[update]` section of
-   `config.toml` (`%APPDATA%\mhfu-meter\config.toml`). Builds run from source and Linux builds never check for updates.
+| Connection | When | Data |
+|---|---|---|
+| Live link: TCP to the address in `[link] peer`, or a listening socket on `[link] port` (47290 by default) | Only if you configure `listen` or `peer` and a `key`. Off by default. See [link.md](link.md). | Numbers read from your game's memory, sent to the hub or partners you link with. A hub relays it to its other partners. |
+| Update check: HTTPS to `api.github.com` for this repository's latest release, and the download of a newer release (GitHub redirects the download to its own storage host) | Windows packaged build only. Periodically while the meter runs ([schedule](internals/updater.md#schedule-and-offer-controllerpy)). On by default; switch off with `enabled = false` in `[update]` ([configuration.md](configuration.md#update)). Never on Linux or from source. | A request for the latest release and its files. No game, player or machine data. A token is sent only if you set one, and only to `api.github.com`. |
 
-No telemetry, analytics or crash reports are sent anywhere. Everything else (history, recordings, icons, logs) stays on
-the user's machine.
+The meter has no telemetry, analytics or crash reporting. History, recordings, icons and logs stay on your machine. The
+meter reads PPSSPP's memory and, once, your game ISO to extract icons; neither leaves your machine.

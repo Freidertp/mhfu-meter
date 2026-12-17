@@ -27,6 +27,7 @@ jobs:
       - run: ruff format --check .
       - run: mypy
       - run: python tools/check_public.py
+      - run: python tools/check_links.py
 
   test:
     runs-on: ubuntu-24.04

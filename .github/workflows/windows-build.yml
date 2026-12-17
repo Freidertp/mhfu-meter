@@ -3,6 +3,17 @@ name: Windows release
 on:
   push:
     branches: [main]
+    # A push that changes only these files ships nothing new, so it neither builds nor publishes a release.
+    # Changes to this workflow are listed too: verify them with a manual run, which builds and tests but never publishes.
+    paths-ignore:
+      - "*.md"
+      - "docs/**"
+      - ".github/**"
+      - "LICENSE"
+      - ".editorconfig"
+      - ".pre-commit-config.yaml"
+      - "tools/check_links.py"
+      - "tools/check_public.py"
   workflow_dispatch:
 
 # A newer push supersedes a build still running, so releases always go out in order.

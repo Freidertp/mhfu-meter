@@ -30,3 +30,9 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: check-links
+        name: check Markdown links
+        entry: python3 tools/check_links.py
+        language: system
+        pass_filenames: false
+        files: '\.md$'

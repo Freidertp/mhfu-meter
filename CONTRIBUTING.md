@@ -1,14 +1,14 @@
 # Contributing
 
-Bug reports, recordings of odd behaviour and pull requests are welcome. Please read the
-[code of conduct](CODE_OF_CONDUCT.md) first.
+This guide covers the development setup, the checks CI runs and the pull request workflow. Bug reports, recordings of
+odd behaviour and pull requests are welcome. Read the [code of conduct](CODE_OF_CONDUCT.md) first.
 
 ## Setup
 
-Requirements: Python 3.11 or newer. The core is standard library only; development tools are in the `dev` extra
-(ruff, mypy, coverage, pre-commit).
+Requirements: Python 3.11 or newer. The core uses only the standard library. The `dev` extra installs ruff and mypy,
+pinned to the versions CI uses (`ruff==0.17.7`, `mypy==2.4.1`), plus coverage and pre-commit.
 
-Linux (native overlay): install GTK 4, gtk4-layer-shell, PyGObject and pycairo from your distribution. PyGObject comes
+Linux (GTK panel): install GTK 4, gtk4-layer-shell, PyGObject and pycairo from your distribution. PyGObject comes
 from the distribution, so create the virtual environment with access to system packages:
 
     git clone https://github.com/Freidertp/mhfu-meter.git
@@ -17,17 +17,17 @@ from the distribution, so create the virtual environment with access to system p
     .venv/bin/pip install -e .[dev]
     .venv/bin/python -m mhfu_meter --demo overlay
 
-Windows (Qt overlay):
+Windows (Qt panel):
 
     git clone https://github.com/Freidertp/mhfu-meter.git
     cd mhfu-meter
     py -m venv .venv
-    .venv\Scripts\pip install -e .[dev] PySide6-Essentials pycairo
+    .venv\Scripts\pip install -e .[dev,windows-qt]
     .venv\Scripts\python -m mhfu_meter --demo overlay
 
 `python3 -m mhfu_meter --help` lists every command. `--demo` uses synthetic data, so no game is needed.
 
-Then install the git hook, which runs the lint and format checks before each commit:
+Install the git hook. It runs ruff, mypy, `check_public.py` and `check_links.py` before each commit:
 
     pre-commit install
 
@@ -42,10 +42,11 @@ Then install the git hook, which runs the lint and format checks before each com
 | `ruff format .` | Format (`ruff format --check .` only reports). |
 | `mypy` | Type check of `mhfu_meter/`. |
 | `python3 tools/check_public.py` | Repository rules: no comments or docstrings, no personal data, English only. |
+| `python3 tools/check_links.py` | Checks that every relative Markdown link and anchor resolves. |
 
-CI runs lint, format, mypy, `check_public.py` and the tests on Linux, and the portable subset on Windows. Tests that
-need GTK, PySide6 or local RAM recordings skip themselves when those are missing. Test layout, tiers and the oracle:
-[docs/internals/testing.md](docs/internals/testing.md).
+CI runs lint, format, type and repository checks and the tests. The jobs are listed in
+[docs/internals/testing.md](docs/internals/testing.md#continuous-integration), which also covers test tiers and the
+oracle. Tests that need GTK, PySide6 or local RAM recordings skip themselves when those are missing.
 
 ## Code style
 

@@ -1,7 +1,7 @@
 # MHFU Meter
 
-A read-only, Skada-style damage meter overlay for Monster Hunter Freedom Unite in PPSSPP, with exact per-hunter damage
-when two consoles are linked.
+A read-only damage meter overlay for Monster Hunter Freedom Unite in PPSSPP, with exact per-hunter damage
+when the party's meters are linked.
 
 [![CI](https://github.com/Freidertp/mhfu-meter/actions/workflows/ci.yml/badge.svg)](https://github.com/Freidertp/mhfu-meter/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Freidertp/mhfu-meter)](https://github.com/Freidertp/mhfu-meter/releases/latest)
@@ -9,58 +9,96 @@ when two consoles are linked.
 ![Platform: Windows | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 
-![The overlay during a quest, cycling through its views](docs/images/hero.gif)
+![The panel during a quest, cycling through its views](docs/images/hero.gif)
+
+## Quick start
+
+### Requirements
+
+- Monster Hunter Freedom Unite, US release (game id `ULUS10391`), running in PPSSPP 1.20.x.
+- Windows 10 or 11, or Linux. On Linux the native panel needs a Wayland compositor with layer-shell (Hyprland, Sway
+  and other wlroots compositors, KDE Plasma). On other desktops (X11, XWayland, GNOME) the GTK host falls back to a
+  plain window; use `--host qt` for the Qt host. Details in [docs/cross-platform.md](docs/cross-platform.md).
+- macOS is not supported.
+
+### Install on Windows
+
+1. Download `mhfu-meter-windows.zip` from the [Releases](https://github.com/Freidertp/mhfu-meter/releases) page and
+   unzip it anywhere you can write to. Keep `mhfu-meter.exe` and the `_internal` folder together.
+2. Start PPSSPP and load the game, then run `mhfu-meter.exe`. A bar-chart icon appears in the tray.
+3. Releases are not code signed yet ([policy](docs/code-signing-policy.md)), so Windows SmartScreen may warn the first
+   time. To avoid it, right-click the zip before unzipping, open Properties, tick Unblock and press OK. Otherwise
+   choose More info, then Run anyway. Updates installed by the meter itself do not trigger the warning.
+
+No Python or admin rights are needed. The meter asks before installing an update. First run, troubleshooting and
+updates: [docs/windows.md](docs/windows.md).
+
+### Install on Linux
+
+Install GTK 4, gtk4-layer-shell, PyGObject and pycairo from your distribution (Python 3.11 or newer). Typical package
+names:
+
+| Distribution | Packages |
+|---|---|
+| Arch | `gtk4 gtk4-layer-shell python-gobject python-cairo` |
+| Debian / Ubuntu | `gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0 python3-gi python3-gi-cairo python3-cairo` |
+| Fedora | `gtk4 gtk4-layer-shell python3-gobject python3-cairo` |
+
+Then:
+
+```sh
+git clone https://github.com/Freidertp/mhfu-meter.git
+cd mhfu-meter
+python3 -m mhfu_meter          # or ./run.sh
+```
+
+Try it without the game: `python3 -m mhfu_meter --demo overlay`.
+
+Optional:
+
+- `pip install .[linux-gtk]` installs the `mhfu-meter` command.
+- For the Qt host (`--host qt`), install `PySide6-Essentials` and `pycairo` with pip.
+- `./install-service.sh` runs the meter as a systemd user service (`./install-service.sh uninstall` removes it).
+- `python3 -m mhfu_meter extract-icons --iso <path>` extracts weapon icons from your own game ISO.
+
+### Link several meters
+
+Put the same `key` in `[link]` on every meter, set `listen = true` on one (the hub) and `peer` on the others. Setup,
+router and firewall: [docs/link.md](docs/link.md). Test the connection with `python3 -m mhfu_meter link-test`.
+
+### Using the meter
+
+The panel never takes focus. Click `Damage` to change the view, click a player to see their attacks, right-click to go
+back, drag to move it. The gear menu holds Copy summary, Save PNG and Lock position, among others.
 
 ## Features
 
-- Live damage per source (hunters, Felyne, poison, monsters) with damage, share and DPS, plus a monster HP block with
-  stun, tranquilizer and poison buildup, enrage and capture marks.
+- Live damage per source (hunters, Felyne, poison, monsters) with damage, share and DPS.
+- A monster HP block with status buildup, enrage and capture marks, and the monster's area on all 28 maps.
 - Per-player drill-down into attacks, one row per ammo type for gunners.
 - Views: Damage, Parts, Taken, Carts, Stun, Status, Activity, Areas, Timeline, Hits, Compare, History and the Felyne
   kitchen (Food).
 - Quest history saved automatically, with pin, note, delete, prune, compare and a trend per target monster.
-- Auto mode: the overlay appears when a quest starts, lingers after it, then shows the quest log in the village.
-- Live link: the meters of up to four players merge all their consoles into one exact result.
-- Copy a summary or save a PNG from the menu; command line tools for history, RAM recording and replay, and a
+- Auto mode: the panel appears when a quest starts, lingers after it, then shows the quest log in the village.
+- Live link: the hub, a meter with `listen = true`, accepts up to `max_peers` connecting meters (default 16), and every
+  meter merges the consoles of its quest into one exact result. A quest has at most four hunters.
+- Ten themes, a native GTK host for Linux and a Qt host for Windows (also usable on Linux). The panel never takes
+  focus, and click-through is optional.
+- Windows builds offer updates from GitHub Releases ([docs/windows.md](docs/windows.md)).
+- Copy a summary or save a PNG from the menu. Command line tools cover history, recording and replay, and a
   self-check against an independent oracle (`python3 -m mhfu_meter --help`).
-- Themes, a native Linux host and a Qt host for Windows, no focus stealing, click-through.
 
 ## How it works
 
-### Reading the game
+The meter reads the emulated PSP RAM of a running PPSSPP and never writes to it, signals it or pauses it. It polls the
+RAM at 250 Hz by default, turns changes in each monster's per-hunter damage tally into hits, matches them against the
+monster's HP drops, and attributes the remainder (poison, other monsters, the Felyne comrade) by rule. Quests are
+checked against an independent decoder (`oracle.py`) in tests and through `selfcheck`.
 
-The meter reads the emulated PSP RAM of a running PPSSPP and never writes to it, signals it or pauses it.
-
-- Linux: PPSSPP maps emulated memory from a shared-memory file (`/dev/shm/ppsspp_0.ram`, already unlinked) and keeps the
-  descriptor open. The meter opens `/proc/<pid>/fd/<n>` with `O_RDONLY` and uses `pread`. No root, no ptrace.
-- Windows: the meter asks PPSSPP's main window for `Memory::base` (the host address of emulated RAM) with
-  `SendMessageTimeout`, opens the process with `PROCESS_VM_READ | PROCESS_QUERY_LIMITED_INFORMATION` only, and calls
-  `ReadProcessMemory`.
-
-Details and rejected alternatives: [memory-access.md](docs/internals/memory-access.md).
-
-### Attributing damage
-
-The game does not expose a damage log, so the meter reconstructs one from RAM polled at up to 250 Hz. Each monster
-carries a pending per-part damage array and a cumulative per-hunter damage tally. The tracker turns tally deltas into
-hits per hunter, matches them against the monster's HP drops, and attributes the remainder (poison, other monsters,
-Felyne comrade) by rule. Quests are checked against an independent decoder, `oracle.py`, in tests and through
-`selfcheck`. See [damage-attribution.md](docs/internals/damage-attribution.md).
-
-### Two consoles, one exact result
-
-In an ad-hoc quest only the console that simulates a monster applies hits through the pending array and the per-hunter
-tally. The other console sees bare HP drops and can only estimate who caused them; those numbers are marked `~`.
-
-With the live link, each meter sends the RAM reads of its own PPSSPP to the other over a direct TCP connection
-authenticated by a shared key (HMAC-SHA256 handshake, no TLS, only RAM numbers cross the wire). Each meter replays the
-partners' reads through their own decoders and aligns the streams on the quest timer. For every monster it then takes
-the fields from the console that owns it at that moment, builds a merged tracker and checks the result: the summed hit
-damage per monster must match the HP actually lost. Both meters save the same exact record. If the link fails, each
-meter keeps working alone. Protocol and merge: [live-link-protocol.md](docs/internals/live-link-protocol.md); setup:
-[docs/link.md](docs/link.md).
-
-### Architecture
+In an ad-hoc quest only the console that simulates a monster knows exactly who dealt each hit. The other consoles see
+bare HP drops and show estimates marked `~`. With the live link, each meter sends its own RAM reads to the others over
+TCP, authenticated by a shared key, and merges the streams into one exact record. If the link fails, each meter keeps
+working alone.
 
 ```mermaid
 flowchart TB
@@ -100,86 +138,27 @@ flowchart TB
     O["oracle.py, selfcheck.py"] -.->|verifies| T
 ```
 
-Module map and data flow of one poll tick: [architecture.md](docs/internals/architecture.md).
-
-## Quick start
-
-### Requirements
-
-- Monster Hunter Freedom Unite, US release (game id `ULUS10391`), running in PPSSPP 1.20.x.
-- Windows 10 or 11, or Linux. On Linux the native overlay needs a Wayland compositor with layer-shell (Hyprland, Sway and
-  other wlroots compositors, KDE Plasma). X11, XWayland and GNOME use the Qt host. Details in
-  [docs/cross-platform.md](docs/cross-platform.md).
-- macOS is not supported.
-
-### Install on Windows
-
-1. Download `mhfu-meter-windows.zip` from the [Releases](https://github.com/Freidertp/mhfu-meter/releases) page and
-   unzip it anywhere you can write to. Keep `mhfu-meter.exe` and the `_internal` folder together.
-2. Start PPSSPP and load the game, then run `mhfu-meter.exe`. A bar-chart icon appears in the tray.
-3. Releases are not code signed yet, so Windows SmartScreen may warn the first time. To avoid it, right-click the
-   zip before unzipping, open Properties, tick Unblock and press OK. Otherwise choose More info, then Run anyway.
-   Updates installed by the meter itself do not trigger the warning.
-
-The meter checks GitHub Releases for new versions and always asks before installing one. No Python or admin rights are
-needed. See [docs/windows.md](docs/windows.md).
-
-### Install on Linux
-
-Install GTK 4, gtk4-layer-shell, PyGObject and pycairo from your distribution (Python 3.11 or newer). Typical package
-names:
-
-| Distribution | Packages |
-|---|---|
-| Arch | `gtk4 gtk4-layer-shell python-gobject python-cairo` |
-| Debian / Ubuntu | `gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0 python3-gi python3-gi-cairo python3-cairo` |
-| Fedora | `gtk4 gtk4-layer-shell python3-gobject python3-cairo` |
-
-Then:
-
-```sh
-git clone https://github.com/Freidertp/mhfu-meter.git
-cd mhfu-meter
-python3 -m mhfu_meter          # or ./run.sh
-```
-
-Try it without the game: `python3 -m mhfu_meter --demo overlay`.
-
-Optional:
-
-- `pip install .[linux-gtk]` installs the `mhfu-meter` command.
-- On X11, XWayland or GNOME, install PySide6 (`pip install PySide6-Essentials`) and run with `--host qt`.
-- `./install-service.sh` runs the meter as a systemd user service (`./install-service.sh uninstall` removes it).
-- `python3 -m mhfu_meter extract-icons --iso <path>` extracts weapon icons from your own game ISO.
-
-### Using the meter
-
-The panel never takes focus. Click `Damage` to change the view, click a player to see their attacks, right-click to go
-back, drag to move it. The gear menu holds copy summary, save PNG and lock.
+Further reading: [memory-access.md](docs/internals/memory-access.md) (how RAM is read),
+[damage-attribution.md](docs/internals/damage-attribution.md),
+[live-link-protocol.md](docs/internals/live-link-protocol.md) and the module map in
+[architecture.md](docs/internals/architecture.md).
 
 ## Configuration
 
-The meter works without configuration. Optional settings live in `config.toml` (`~/.config/mhfu-meter/config.toml` on
-Linux, `%APPDATA%\mhfu-meter\config.toml` on Windows). The meter never writes this file. Every key is described in
+The meter works without configuration. Optional settings live in `config.toml`; every key and the file locations are in
 [docs/configuration.md](docs/configuration.md).
 
 ## Development
 
-```sh
-pip install -e .[dev]
-python3 -m unittest discover      # fast default run
-ruff check . && ruff format --check . && mypy
-python3 tools/check_public.py
-```
-
-Setup, the full suite and the code-style rules are in [CONTRIBUTING.md](CONTRIBUTING.md). Test strategy:
+Setup, checks and code style: [CONTRIBUTING.md](CONTRIBUTING.md). Test tiers and CI:
 [testing.md](docs/internals/testing.md).
 
 ## Roadmap
 
-- Code-sign the Windows build ([policy](docs/code-signing-policy.md)); until then SmartScreen warns on first install.
-- Linux packaging beyond a source checkout (a pip-installable `mhfu-meter` command exists; distribution packages do not).
-- Other game releases: every address is specific to the US build `ULUS10391`, so a new release needs its own memory map
+- Code-sign the Windows build ([policy](docs/code-signing-policy.md)).
+- Linux packaging beyond a source checkout (a pip-installable `mhfu-meter` command exists; distribution packages do
+  not).
+- Other game releases. Every address is specific to the US build `ULUS10391`, so a new release needs its own memory map
   first ([memory-map.md](docs/internals/memory-map.md)).
 
 ## FAQ
@@ -192,17 +171,17 @@ who did it. With the live link they become exact.
 **Does it affect the game or the emulator?** No. It only reads memory, never writes or signals, and uses no cheats or
 savestates.
 
-**Does it work online or ad-hoc?** The meter reads your own PPSSPP and does not touch networking. For a party on two
-consoles, use the live link for exact numbers.
+**Does it work with ad-hoc parties?** Yes. The meter reads your own PPSSPP and does not touch its networking. Without
+the live link, numbers for hunters on other consoles are estimates. With it, they are exact.
 
-**Where is my data stored?** Saved quests in `~/.local/share/mhfu-meter/` (Linux) or `%APPDATA%\mhfu-meter\` (Windows);
-settings, position and log in the state directory; icons in the cache directory. Full table in
-[docs/configuration.md](docs/configuration.md). Nothing is sent anywhere except the optional link to your partner and
-the update check on Windows.
+**Where is my data stored?** In per-user directories for saved quests, settings and cache, listed in
+[docs/configuration.md](docs/configuration.md). Nothing is sent anywhere except the optional live link and the update
+check on Windows ([network connections](docs/code-signing-policy.md)).
 
-**How do I uninstall?** Windows: delete the unzipped folder, `%APPDATA%\mhfu-meter` and `%LOCALAPPDATA%\mhfu-meter`.
-Linux: `./install-service.sh uninstall` if you installed the service, `pip uninstall mhfu-meter` if you used pip, then
-delete the clone and the directories above.
+**How do I uninstall?** Delete the unzipped folder (Windows) or the clone (Linux). On Linux, run
+`./install-service.sh uninstall` first if you installed the service, and `pip uninstall mhfu-meter` if you used pip.
+To remove saved quests and settings as well, delete the directories listed in
+[docs/configuration.md](docs/configuration.md).
 
 ## Screenshots
 
@@ -216,8 +195,8 @@ Rendered offscreen from the built-in demo (`--demo`) with synthetic data.
 
 ## Documentation
 
-See the [documentation index](docs/README.md): user guides, internals, [release process](docs/release-process.md) and the
-[changelog](CHANGELOG.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md).
+See the [documentation index](docs/README.md): user guides, internals, [release process](docs/release-process.md) and
+the [changelog](CHANGELOG.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md).
 Security reports: [SECURITY.md](SECURITY.md).
 
 ## License and disclaimer

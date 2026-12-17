@@ -1,33 +1,36 @@
 # Testing
 
-Tests use `unittest` (no pytest needed). Run everything from the repository root.
+Test tiers, commands, environment gates and what CI runs, for contributors. Tests use `unittest` (no pytest needed); run
+everything from the repository root. [CONTRIBUTING.md](../../CONTRIBUTING.md) links here.
 
 ## Layout
 
 | Directory | Contents | Needs |
 |---|---|---|
 | `tests/unit/` | Pure Python, fast: tracker, analysis, combat log, poller, names, ammo, attacks, paths, position, anchor, fonts (files), Windows backend with a fake Win32 API, updater, `test_layers` (module boundaries) | nothing |
-| `tests/integration/` | Anything multi-component or needing a toolkit: GTK/cairo rendering (`test_ui_*`, `test_kitchen`, `test_isoicons`, `test_link_ui_status`, `test_fonts_pango`), Qt host and text backend (`test_qt_host`, `test_textengine`), engines over localhost and the multi-partner hub, merge and labels (`test_link_two_engines`, `test_link_reconnect`, `test_link_reconnect_merge`, `test_link_hub`, `test_link_merge_multi`, `test_link_multi`), recording format and replay (`test_ram_recording`, `test_recording_stream`, `test_ammo_recording`), `test_selfcheck` | GTK4 + PyGObject, PySide6 (Qt modules skip without it) |
+| `tests/integration/` | Anything multi-component or needing a toolkit: GTK/cairo rendering (`test_ui_*`, `test_kitchen`, `test_isoicons`, `test_link_ui_status`, `test_fonts_pango`), Qt host and text backend (`test_qt_host`, `test_textengine`), engines over localhost and the multi-partner hub, merge and labels (`test_link_two_engines`, `test_link_reconnect`, `test_link_reconnect_merge`, `test_link_hub`, `test_link_merge_multi`, `test_link_multi`, `test_link_engines_multi`), recording format and replay (`test_ram_recording`, `test_recording_stream`, `test_ammo_recording`), `test_selfcheck` | GTK4 + PyGObject, PySide6 (Qt modules skip without it) |
 | `tests/e2e/` | End-to-end validation against the oracle (below) | GTK4 + PyGObject |
-| `tests/support/` | Shared helpers, no tests: `builders` (tracker samples, monsters, hunters), `fakes` (fake PSP memory), `hitlog` (analysis log builders), `frames` (random recording frames), `capture_adapter` (jsonl hit log to `Sample`s), `data` (local data paths), `slow` (the `@slow` decorator) | |
+| `tests/support/` | Shared helpers, no tests: `builders` (tracker samples, monsters, hunters), `fakes` (fake PSP memory), `hitlog` (analysis log builders), `frames` (random recording frames), `capture_adapter` (jsonl hit log to `Sample`s), `data` (local data paths), `slow` (the `@slow` decorator), `link_v18` (a v18 live-link meter for compatibility tests) | |
 
-`tests/unit/test_layers.py` parses the sources with `ast` and enforces two rules: modules outside `mhfu_meter/ui` never import
-`mhfu_meter.ui`, `gi`, `cairo` or `PySide6` (listed exceptions: `isoicons.py` uses cairo, `__main__.py` imports the UI entry
-points), and `oracle.py` imports none of `tracker`, `engine`, `analysis`.
+`tests/unit/test_layers.py` parses the sources with `ast` and enforces two rules: modules outside `mhfu_meter/ui` never
+import `mhfu_meter.ui`, `gi`, `cairo` or `PySide6` (listed exceptions: `isoicons.py` uses cairo, `__main__.py` imports
+the UI entry points), and `oracle.py` imports none of `tracker`, `engine`, `analysis`.
 
 ## Running
 
 ```
-python3 -m unittest discover                       # default run, about 2 minutes
-MHFU_SLOW=1 python3 -m unittest discover           # everything, 30 minutes or more (real-recording e2e tier)
+python3 -m unittest discover                       # default run: about 790 tests, a few minutes; skips depend on local data and PySide6
+MHFU_SLOW=1 python3 -m unittest discover           # adds the slow tier (long; used by CI)
 python3 -m unittest discover -s tests/unit -t .    # unit tests only (seconds)
 python3 -m unittest tests.integration.test_ui_themes -v    # one module
 python3 -m unittest discover --durations 20        # slowest tests
 ```
 
-The default run skips the slow tests: full theme x mode sweep, the real-recording replays (heavy bowgun breakdown, link merge
-with a real two-player recording) and the recording tiers of the end-to-end suite. Mark a test slow with `@slow` from
-`tests/support/slow.py` (it is `unittest.skipUnless(MHFU_SLOW == "1", ...)`). A test taking more than about 10 s belongs there.
+The default run skips the slow tests: full theme x mode sweep, the real-recording replays (heavy bowgun breakdown, link
+merge with a real two-player recording) and the recording tiers of the end-to-end suite. `MHFU_SLOW` also widens
+`test_link_engines_multi`'s randomized ownership sweep from 3 seeds to 25. Mark a test slow with `@slow` from
+`tests/support/slow.py` (it is `unittest.skipUnless(MHFU_SLOW == "1", ...)`). A test taking more than about 10 s belongs
+there.
 
 | Variable | Effect |
 |---|---|
@@ -37,17 +40,38 @@ with a real two-player recording) and the recording tiers of the end-to-end suit
 | `MHFU_E2E_VERBOSE=1` | e2e: print every passed and skipped check id |
 | `MHFU_E2E_PNG_DIR=dir` | e2e: keep the PNG snapshots (2x, one per mode x segment x drill-down; default is a temp dir, removed afterwards) |
 
+## Live link tests
+
+The `tests/integration/test_link_*` modules run the link, the merger and real `Engine` instances over localhost sockets
+and compare the merged result with the exact synthetic truth from `mhfu_meter/linksynth.py` (protocol and merge:
+[live-link-protocol.md](live-link-protocol.md); recipe for trying it by hand: [recordings.md](recordings.md)).
+
+| Module | Covers |
+|---|---|
+| `test_link_two_engines` | `ConfigTests` (port, enabled, key, `peer_addr`; `max_peers` is not tested here). `HandshakeTests` (right and wrong key, version mismatch, protocol ranges, old-build hello, scanner that is not a meter, message size cap, partial message kept across a read timeout). `PeerPipelineTests` (mid-stream start, sender offline, frame limits, out-of-range events dropped, sent frames pass the old receiver check). `BadReadOverConnTests`. `MergeTests` (exact on both sides, index mapping by name, hand-over gaps, latency and timer skew, partner drop, different party not merged; the hand-over sweep and random hand-overs are slow). `EnginePairTests` (both meters save the same record, cut connection recovers, sender never blocks). `EngineLinkInfoTests`, `UpdateNeededTests`. `RealRecordingTests` (slow; needs a local recording) |
+| `test_link_hub` | `HelloTests` (constants, `mid`, negotiated protocol, full message), `NegotiationTests` (old and new dialers and hubs, self connection), `OldInteropTests` (an old meter gets no relay messages), `FullHubTests` (refusal, existing partners untouched, same `mid` replaces, gate unit test), `MeshTests` (three and four meters, drop and rejoin, idle meter, two parties), `OwnerTests` (direct beats relayed, generation change on restart, unique `mid`-less ids), `MalformedTests` (bad `PEERS`, `RDATA`, `RGAP` close with `BYE`) |
+| `test_link_merge_multi` | The N-source merger without sockets: three and four consoles, index permutations, hand-over gaps, partner drops, other party ignored, six sources, `live_names()`, seeded random ownership plans (20 by default, 320 more with `MHFU_SLOW=1`) |
+| `test_link_engines_multi` | Three to four engines over sockets: ownership switching, mid-stream start, drops of dialer and hub-side connections (owner or not), an old meter mixed in (`tests/support/link_v18.py`), a full hub refuses the next dialer, two parties and an idle meter, random plans (3 seeds by default, 25 with `MHFU_SLOW=1`) |
+| `test_link_reconnect` | Partial records (`TrackerPartialTests`), same-quest matching, adoption of the complete record, the record wire messages, and a restart mid-quest that ends with one complete record on both meters |
+| `test_link_reconnect_merge` | No double count after a partner drops with unmatched hits, a late-joined merged record passes the check, `check_record` uses the first HP point of a partial start, a partial hunter list after reconnect is not merged |
+| `test_link_multi` | Chip labels (`LinkLabels`: one, merged names, none merged, "and N more", three-square cap, full, off), routing (`LinkRouting`: source id in the engine step, `peers` in the record's link dict), chip drawing (`LinkChipUi`: squares widen, full chip) |
+| `test_link_ui_status` | The title-bar chip: connected, square left of the gear, "Link lost", unconfigured, no key |
+
+`python3 -m mhfu_meter selfcheck` is the live counterpart of the oracle: it compares the running meter with the oracle
+while you play and logs differences (`mhfu_meter/selfcheck.py`; it needs a running game, so no test depends on it beyond
+`tests/integration/test_selfcheck.py`).
+
 ## Local data
 
 Recordings in `recordings/` and captures in `captures/` (jsonl hit logs, `captures/kitchen/` RAM snapshots) are large,
 personal and not part of the repository. Tests that need them skip themselves when the data is absent: `test_tracker`,
-`test_combat_log`, `test_ram_recording`, `test_recording_stream`, `test_kitchen`, `test_ammo_recording`, the real-recording class of
-`test_link_two_engines`, and e2e tiers C, S and R. A fresh clone therefore runs the pure-Python tests, the demo-engine UI tests
-and the e2e scenario tier. `DemoEngine` (`mhfu_meter/demo.py`) supplies deterministic synthetic quests for most UI tests;
-`DemoEngine(skip=N)` starts N demo seconds into the cycle.
+`test_combat_log`, `test_ram_recording`, `test_recording_stream`, `test_kitchen`, `test_ammo_recording`, the
+real-recording class of `test_link_two_engines`, and e2e tiers C, S and R. A fresh clone therefore runs the pure-Python
+tests, the demo-engine UI tests and the e2e scenario tier. `DemoEngine` (`mhfu_meter/demo.py`) supplies deterministic
+synthetic quests for most UI tests; `DemoEngine(skip=N)` starts N demo seconds into the cycle.
 
-Record your own with `python3 tools/record_ram.py` (see `recordings.md`); `tools/synth_recordings.py` and `mhfu_meter/ramsynth.py`
-turn captures into synthetic RAM recordings (`recordings/synthetic/`).
+Record your own with `python3 tools/record_ram.py` (see `recordings.md`); `tools/synth_recordings.py` and
+`mhfu_meter/ramsynth.py` turn captures into synthetic RAM recordings (`recordings/synthetic/`).
 
 ## Continuous integration
 
@@ -55,27 +79,27 @@ turn captures into synthetic RAM recordings (`recordings/synthetic/`).
 
 | Job | Steps |
 |---|---|
-| `lint` (Python 3.13) | `ruff check .`, `ruff format --check .`, `mypy`, `python tools/check_public.py` (pinned versions: `ruff==0.17.7`, `mypy==2.4.1`) |
+| `lint` (Python 3.13) | `ruff check .`, `ruff format --check .`, `mypy`, `python tools/check_public.py` (tracked files contain no personal data), `python tools/check_links.py` (relative Markdown links and anchors resolve); pinned `ruff==0.17.7`, `mypy==2.4.1` |
 | `test` (Ubuntu 24.04, xvfb, system PyGObject/GTK4) | `MHFU_SLOW=1 python3 -m coverage run -m unittest discover -v`, then the coverage report, also written to the job summary. Qt tests skip (no PySide6) |
 
 `.github/workflows/windows-build.yml` runs the portable subset on Windows with Qt offscreen: `tests.unit.test_mem_win`,
 `tests.unit.test_paths`, `tests.integration.test_recording_stream`, `tests.integration.test_link_two_engines`,
 `tests.integration.test_link_reconnect`, `tests.integration.test_qt_host`, `tests.unit.test_update`.
 
-Local lint and type check: `pip install -e ".[dev]"`, then the same four commands as the `lint` job. Coverage locally:
+Local lint and type check: `pip install -e ".[dev]"`, then the same commands as the `lint` job. Coverage locally:
 `python3 -m coverage run -m unittest discover && python3 -m coverage report`.
 
 ## End-to-end validation: game bytes to painted text
 
 Chain under test: RAM bytes, `Poller`, `Tracker`, snapshot / saved record, `analysis`, `views`, painted strings.
 
-The yardstick is `mhfu_meter/oracle.py`. It imports none of those stages, keeps its own offsets table (copied from the spec)
-and derives what happened from the raw fields alone. `oracle.compare()` checks pipeline output against it.
+The yardstick is `mhfu_meter/oracle.py`. It imports none of those stages, keeps its own offsets table (copied from the
+spec) and derives what happened from the raw fields alone. `oracle.compare()` checks pipeline output against it.
 `tests/e2e/ui_probe.py` records every string the painter draws (text, position, width, alignment, weight, whether it was
-ellipsized, weapon icon keys) by wrapping `Painter.text`/`icon` while each view is measured, grouped by `mode/segment/drill`
-and by visual row (strings with the same y); `tests/e2e/uicheck.py` asserts them. Numbers are formatted independently of
-the views in the checker (thousands separators for the "full" pref), and every mismatch names the view, the displayed text and
-the raw oracle value (`Mismatch.detail`).
+ellipsized, weapon icon keys) by wrapping `Painter.text`/`icon` while each view is measured, grouped by
+`mode/segment/drill` and by visual row (strings with the same y); `tests/e2e/uicheck.py` asserts them. Numbers are
+formatted independently of the views in the checker (thousands separators for the "full" pref), and every mismatch names
+the view, the displayed text and the raw oracle value (`Mismatch.detail`).
 
 | File | Role |
 |---|---|
@@ -94,15 +118,16 @@ Tiers:
 | S | `recordings/synthetic/*/` (captures re-encoded as RAM), real Poller | the oracle reads an image of exactly the bytes the Poller read, so both see the same frames |
 | R | `recordings/<timestamp>/` real RAM recordings | PNGs go to `recordings/<timestamp>/e2e/`; a recording still being written is skipped |
 
-The UI checks run under two themes' layouts (`glassmin_a`, the reference for result ids, and `skada`, which merges a row's numbers
-into one cell like `738 (25.4, 61.7%)`; `uicheck.cells()` unfolds them). Mutation tests prove the checkers work:
-`test_record_mutations`, `test_log_mutations`, `test_ui_catches_wrong_numbers` (a mutated number must be caught under every
-layout) and `test_clipped_numbers_are_flagged`.
+The UI checks run under two themes' layouts (`glassmin_a`, the reference for result ids, and `skada`, which merges a
+row's numbers into one cell like `738 (25.4, 61.7%)`; `uicheck.cells()` unfolds them). Mutation tests prove the checkers
+work: `test_record_mutations`, `test_log_mutations`, `test_ui_catches_wrong_numbers` (a mutated number must be caught
+under every layout) and `test_clipped_numbers_are_flagged`.
 
 ### What is checked (coverage)
 
-Columns: where it appears, the pipeline field, check ids, exactness, tiers (C captures, S synthetic, R real; "scenario" =
-generated hunt) and what a real hunt needs to exercise it. The raw game values each check reads are in the memory documentation.
+Columns: where it appears, the pipeline field, check ids, exactness, tiers (C captures, S synthetic, R real; "scenario"
+= generated hunt) and what a real hunt needs to exercise it. The raw game values each check reads are in the memory
+documentation.
 
 | On screen | Pipeline | Check ids | Exactness | Tiers; needs |
 |---|---|---|---|---|
@@ -134,12 +159,12 @@ generated hunt) and what a real hunt needs to exercise it. The raw game values e
 | Segments | `log` | ui.segments.* | totals add up | C S R |
 | Any number | | ui.clipped | never ellipsized | C S R |
 
-Not covered by an oracle: Activity (active %, weapon out), Areas (section ids), crit % and average hit, attack names, session
-aggregation beyond one quest.
+Not covered by an oracle: Activity (active %, weapon out), Areas (section ids), crit % and average hit, attack names,
+session aggregation beyond one quest.
 
-Multiplayer note encoded in the real-recording tests: a hit with no `acc[]` growth on this console is a `synced` log hit (a
-Felyne's special attacks, or every hit while the partner's console simulates the monster); synced hits only appear in that
-window and never as acc hits.
+Multiplayer note encoded in the real-recording tests: a hit with no `acc[]` growth on this console is a `synced` log hit
+(a Felyne's special attacks, or every hit while the partner's console simulates the monster); synced hits only appear in
+that window and never as acc hits.
 
 ## Offscreen preview tools
 
@@ -149,10 +174,10 @@ game art) so themes can be compared and documented. They need the GTK/Pango path
 
 | Tool | Produces |
 |---|---|
-| `tools/render_screenshots.py [--gif] [--social] [--all] [--out docs/images]` | The README images in `docs/images/`: the six screenshots (default), `hero.gif` (`--gif`, needs ffmpeg) and the 1280x640 `social-preview.png` (`--social`), all from the demo engine in the Skada theme |
-| `tools/render_previews.py [--themes a,b] [--states damage,attacks] [--out previews] [--scale 2]` | `previews/<theme>/<state>.png`, `previews/<theme>/overview.png`, `previews/compare_<state>.png`: every theme x a fixed set of overlay states over the generated background |
+| `tools/render_screenshots.py [--gif] [--social] [--all] [--out DIR] [--theme NAME] [--scale N]` | The README images (`--out` default `docs/images/`): the six screenshots (default), `hero.gif` (`--gif`, needs ffmpeg) and the 1280x640 `social-preview.png` (`--social`), all from the demo engine; `--theme` defaults to `skada`, `--scale` to 2 |
+| `tools/render_previews.py [--themes a,b] [--states damage,attacks] [--out previews] [--scale N] [--no-sheets]` | `previews/<theme>/<state>.png`, `previews/<theme>/overview.png`, `previews/compare_<state>.png`: every theme x a fixed set of panel states over the generated background |
 | `tools/render_tooltip_previews.py [--themes ...] [--out previews/tooltip]` | `<theme>_damage_tooltip.png` and `<theme>_drilldown_tooltip.png`: the floating tooltip with the pointer on the first bar / first attack row |
-| `tools/render_food.py [snapshot.bin] [out.png] [--hover N] [--style list\|a\|b\|c] [--more] [-v]` | The Food view from a kitchen RAM snapshot (`captures/kitchen/`); `--hover` takes a meal row number or `kind:N` such as `food_avoid:0` |
+| `tools/render_food.py [snapshot.bin] [out.png] [--hover N] [--style STYLE] [--more] [-v]` | The Food view from a kitchen RAM snapshot (`captures/kitchen/`); `--style` is a `[ui] food_style` value (default `list`); `--hover` takes a meal row number or `kind:N` such as `food_avoid:0` |
 
-`tools/render_previews.py` composes each panel over the background at the theme's zoom and `--scale`; hover states are set in
-state only (the floating tooltip is rendered by `render_tooltip_previews.py`).
+`tools/render_previews.py` composes each panel over the background at the theme's zoom and `--scale`; hover states are
+set in state only (the floating tooltip is rendered by `render_tooltip_previews.py`).

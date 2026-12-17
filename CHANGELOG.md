@@ -10,11 +10,11 @@ at v11. `pyproject.toml` carries the same number as its static version.
 
 ### Added
 
-- Live link for up to four players. The listening meter accepts many guests (`max_peers`, default 16) and passes each
+- Live link for up to four players. The hub accepts many connecting meters (`max_peers`, default 16) and passes each
   console's data on within your party, so every meter combines all consoles and saves the same exact result. Anyone with
-  the same key can join without changes on the host. Older meters still connect but only merge with the host.
+  the same key can join without changes on the hub. Older meters still connect but only merge with the hub.
 - The title bar chip shows one green square for each merged partner, and its tooltip lists the partner names.
-- `Link: full` is shown when the other meter has no room for more guests.
+- `Link: full` is shown when the other meter has no room for more connecting meters.
 - Area numbers for the three Tower maps and Snowy Mountains Peak.
 
 ### Fixed
@@ -76,7 +76,8 @@ own colours. Records, the live link and the updater are unchanged, so v15 links 
 ### Changed
 
 - The monster's target is a tag with an eye and the hunter's name, first on the line under the HP bar: filled with the
-  hunter's colour when the monster is after you, outlined for your partner or the Felyne. It replaces the old arrow and name.
+  hunter's colour when the monster is after you, outlined for your partner or the Felyne. It replaces the old arrow and
+  name.
 - Rage is one red "Enraged 0:22" tag at the right of that line, and a capturable monster shows a green "Capture" tag.
 - Stun, Tranq, Poison, Sleep and Paralysis are small bars, three per row, with "51 / 80" inside. A triggered status
   fills its bar and says "Stunned", "Poisoned", "Asleep", "Paralyzed" or "Tranquilized".
@@ -153,10 +154,10 @@ Maintenance release: code quality, tests and documentation. The meter behaves ex
 
 - Damage meter overlay for Monster Hunter Freedom Unite in PPSSPP, reading emulator memory read-only. GTK4 with
   layer-shell on Linux, Qt on Windows, plus a text view and a demo mode.
-- Skada theme and a theme system for the overlay views.
+- Skada theme and a theme system for the panel views.
 - Quest history: automatic saving, show, compare, pin, note, delete and prune commands.
-- Live link: two meters connect peer to peer and merge both consoles into exact numbers, with reconnect and partial quest
-  records completed from the partner.
+- Live link: two meters connect peer to peer and merge both consoles into exact numbers, with reconnect and partial
+  quest records completed from the partner.
 - Windows auto-updater from GitHub Releases: checksum verified, asks before installing, swaps through a helper and rolls
   back after crashed starts.
 - Weapon icons extracted at runtime from the user's own game ISO (`extract-icons`). No game assets are shipped.

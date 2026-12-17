@@ -6,7 +6,7 @@ body:
     id: version
     attributes:
       label: Meter version
-      description: Release number (for example v12) shown in the tray tooltip, or "dev" when run from source.
+      description: Release number (for example v19), shown in the tray tooltip on Windows. Write "dev" when you run from source.
     validations:
       required: true
   - type: input
@@ -20,13 +20,14 @@ body:
     id: host
     attributes:
       label: Host
-      options: [GTK (Linux), Qt (Windows), Text view, Not sure]
+      options: [GTK (Linux), Qt (Windows), Qt (Linux), Text view, Not sure]
     validations:
       required: true
   - type: input
     id: ppsspp
     attributes:
-      label: PPSSPP version and game region
+      label: PPSSPP version and game
+      description: PPSSPP version, and the game id if known. Only the US release (ULUS10391) is supported.
     validations:
       required: true
   - type: textarea
@@ -36,17 +37,22 @@ body:
     validations:
       required: true
   - type: textarea
+    id: link
+    attributes:
+      label: Live link setup
+      description: For live link problems, say how many meters are linked, which release each runs and which one is the hub.
+  - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
   - type: textarea
     id: log
     attributes:
-      label: meter.log excerpt
-      description: The lines around the problem. Remove anything private first.
+      label: Log excerpt
+      description: The lines around the problem, with anything private removed. On Windows the log is `%LOCALAPPDATA%\mhfu-meter\state\meter.log`. On Linux the meter logs to the terminal, or to `journalctl --user -u mhfu-meter` when it runs as the service.
       render: text
   - type: textarea
     id: recording
     attributes:
       label: RAM recording
-      description: If the numbers are wrong, attach a recording made with the record command, or say that you can provide one.
+      description: If the numbers are wrong, attach a RAM recording made with `python3 tools/record_ram.py` (needs a repository checkout, see docs/internals/recordings.md), or say that you can provide one.

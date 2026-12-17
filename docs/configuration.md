@@ -1,131 +1,184 @@
 # Configuration
 
-MHFU Meter works without any configuration. To change something, create a `config.toml` file. Every section and key is
-optional; a missing file, an unreadable file, a syntax error, or a value of the wrong type or outside its range simply
-falls back to the default for that key (or, for a TOML syntax error, for the whole file). The meter never writes this
-file.
+Every `config.toml` key of the MHFU Meter, with its type, default and effect, and every file and directory the meter
+reads or writes on Linux and Windows. This is the reference for users who want to change a setting.
 
-## Where the files are
+The meter works without any configuration. To change something, create a `config.toml` file. Every section and key is
+optional, and the meter never writes the file. Changes take effect when the meter restarts.
 
-| What | Linux | Windows |
-|---|---|---|
-| `config.toml` | `~/.config/mhfu-meter/config.toml` | `%APPDATA%\mhfu-meter\config.toml` (paste `%APPDATA%\mhfu-meter` into the Explorer address bar) |
-| Saved quests (`quests/`, `trash/`, `quest-meta.json`) | `~/.local/share/mhfu-meter/` | `%APPDATA%\mhfu-meter\` |
-| Window position, view choices (`position.json`, `ui.json`), log (`meter.log` on Windows) | `$XDG_STATE_HOME/mhfu-meter/` (default `~/.local/state/mhfu-meter/`) | `%LOCALAPPDATA%\mhfu-meter\state\` |
-| Extracted weapon icons | `$XDG_CACHE_HOME/mhfu-meter/icons/` (default `~/.cache/mhfu-meter/icons/`) | `%LOCALAPPDATA%\mhfu-meter\cache\icons\` |
-| PNG exports | `~/Pictures/mhfu-meter/` | `Pictures\mhfu-meter\` in your user folder |
+## Invalid values
 
-Changes take effect when the meter is restarted (Linux: `systemctl --user restart mhfu-meter` if you run it as the
-service; Windows: tray icon, right-click, Quit, then start it again).
+| Case | Result |
+|---|---|
+| File missing, unreadable or not valid TOML | All defaults. A file that is not valid UTF-8 is covered for every section except `[ui]` and the `[icons] style` key, which are read by a second loader that does not catch the decoding error. |
+| Key of the wrong type, or an unknown choice (`anchor = "middle"`) | The default for that key. |
+| Number outside the range in `[meter]` or `[link]` | The default for that key. |
+| Number outside the range in `[ui]` | The nearest allowed value (`opacity = 5` becomes `1.0`). |
+| Unknown key or section | Ignored. |
 
 ## Example
+
+A valid `config.toml` that sets one key from each section. Omit what you do not need.
 
 ```toml
 [meter]
 linger_s = 45
+max_quests = 500
 
 [names]
-you = "Hunter"
+you = "Ana"
+p2 = "Ben"
 
 [ui]
+theme = "skada"
 anchor = "top-left"
 opacity = 0.9
 scale = 1.2
 
+[icons]
+style = "tint"
+iso_path = "C:/Games/mhfu.iso"
+
 [link]
 peer = "203.0.113.7:47290"
 key = "<shared secret>"
+
+[update]
+enabled = true
 ```
+
+## Files and directories
+
+| What | Linux | Windows |
+|---|---|---|
+| `config.toml` (read only) | `~/.config/mhfu-meter/` | `%APPDATA%\mhfu-meter\` |
+| Saved quests: `quests/`, `trash/`, `quest-meta.json` | `~/.local/share/mhfu-meter/` | `%APPDATA%\mhfu-meter\` |
+| Window positions `position.json`, view choices `ui.json`, single-instance lock `qt-meter.lock` | `$XDG_STATE_HOME/mhfu-meter/` (default `~/.local/state/mhfu-meter/`) | `%LOCALAPPDATA%\mhfu-meter\state\` |
+| Log `meter.log` (packaged exe only; on Linux the output goes to the terminal or the systemd journal) | not used | `%LOCALAPPDATA%\mhfu-meter\state\` |
+| Extracted weapon icons `icons/` | `$XDG_CACHE_HOME/mhfu-meter/` (default `~/.cache/mhfu-meter/`) | `%LOCALAPPDATA%\mhfu-meter\cache\` |
+| Updater files: `updates/`, `versions/`, `state/update.json` | not used | `%LOCALAPPDATA%\mhfu-meter\` |
+| PNG exports `<quest id>-<view>.png` | `~/Pictures/mhfu-meter/` | `Pictures\mhfu-meter\` in your user folder |
+
+The config and data paths on Linux do not follow `XDG_CONFIG_HOME` or `XDG_DATA_HOME`. `[meter] data_dir` moves only
+the saved quests.
+
+The meter also reads these files, which belong to other programs:
+
+| What | Where |
+|---|---|
+| PPSSPP's emulated RAM, read only | Linux: shared-memory file descriptor of the `PPSSPP` process under `/proc`. Windows: the PPSSPP process, through the Win32 API. See [internals/memory-access.md](internals/memory-access.md). |
+| Your game ISO, to extract weapon icons once | `[icons] iso_path`, else the first `Recent` entry (`FileName0`) of PPSSPP's `ppsspp.ini`, if it is an existing `.iso` file. |
+| PPSSPP's `ppsspp.ini` | Linux: `~/.config/ppsspp/PSP/SYSTEM/`. Windows: `Documents\PPSSPP\PSP\SYSTEM\` or `Documents\PPSSPP\memstick\PSP\SYSTEM\`. |
 
 ## `[meter]`
 
-| Key | Default | Range | Meaning |
-|---|---|---|---|
-| `poll_hz` | `250` | 5 to 1000 | How often memory is read during a quest. Outside quests the meter polls about 8 times a second, and once a second when no game is found. |
-| `include_small` | `false` | true / false | Also list small monsters in the monster list. |
-| `max_hits` | `50` | 1 to 1000 | Recent hits kept for the Hits view. |
-| `linger_s` | `30` | 0 to 86400 | Seconds the result stays up after a quest ends (auto mode). |
-| `auto_show` | `true` | true / false | Show the meter only during quests and linger, then the quest log (auto mode). `false` keeps it always visible. |
-| `idle_history` | `true` | true / false | Outside quests, after the linger, keep the meter up showing the quest log while at least one quest is saved. `false` hides it instead. |
-| `max_quests` | `200` | 0 to 100000 | Saved quests kept. The oldest unpinned ones beyond this are moved to `trash/`; pinned quests are never removed. `0` keeps everything. |
-| `data_dir` | see the table above | path | Where saved quests live. `~` is expanded. |
+| Key | Type | Default | Range | Effect |
+|---|---|---|---|---|
+| `poll_hz` | integer | `250` | 5 to 1000 | Memory reads per second during a quest. Outside a quest the meter reads 8 times a second, and once a second when no game is found. |
+| `include_small` | boolean | `false` | | Count and list small monsters too. |
+| `max_hits` | integer | `50` | 1 to 1000 | Recent hits kept for the Hits view. |
+| `linger_s` | integer | `30` | 0 to 86400 | Seconds the result stays up after a quest ends in auto mode. |
+| `auto_show` | boolean | `true` | | Auto mode: show the panel during quests with a large monster and for `linger_s` after, then the quest log, plus while the Felyne Kitchen is open outside a quest, and hide it otherwise. `false` keeps it always visible and also removes the tray icon. Applies to the `auto` command, which the Windows exe and the Linux service run. |
+| `idle_history` | boolean | `true` | | In auto mode, keep the quest log up outside quests while at least one quest is saved. `false` hides the panel instead. |
+| `max_quests` | integer | `200` | 0 to 100000 | Saved quests kept. Pinned quests do not count toward this limit and are never removed. Older unpinned quests beyond it move to `trash/`, which keeps the newest 20. `0` keeps everything. |
+| `data_dir` | string | see "Files and directories" | non-empty path | Where saved quests live. `~` expands to your home folder. |
 
 ## `[names]`
 
-Labels for hunters whose in-game name is not known. The in-game name is used when it can be read; these apply otherwise.
+Labels for hunters whose in-game name cannot be read. The in-game name wins when it is available.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `you` | `You` | Label of the local hunter. |
-| `p2`, `p3`, `p4` | `P2`, `P3`, `P4` | Labels for the other party slots. |
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `you` | string | `You` | Label of the local hunter. |
+| `p2`, `p3`, `p4` | string | `P2`, `P3`, `P4` | Labels for the other party slots. |
 
 ## `[link]`
 
-Live link between meters. See [link.md](link.md) for how to set it up. The link is active when `listen` is true or
-`peer` is set, and a `key` is given.
+The live link between meters. Setup is in [link.md](link.md), the protocol in
+[internals/live-link-protocol.md](internals/live-link-protocol.md). The link is active when `listen` is true or `peer`
+is set, `key` is non-empty and `peer` is valid.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `listen` | `false` | Accept the partner's connection on `port`. |
-| `port` | `47290` | TCP port to listen on, and the default port of `peer`. 1 to 65535. |
-| `bind` | `""` | Local address to listen on. Empty means all interfaces; an address containing `:` selects IPv6. |
-| `peer` | `""` | `host`, `host:port` or `[v6]:port` of the partner to connect to. |
-| `key` | `""` | Shared secret, identical on all meters. Required. |
-| `name` | `""` | Name announced to the partners. Empty uses your in-game hunter name. |
-| `max_peers` | `16` | Most partners that may be connected to this meter at once, 1 to 64. Protection against abuse; anyone with the key can join. |
-| `merge` | `true` | `false` only shows the link status and never combines results. |
-| `enabled` | derived | Set to `false` to switch the link off without deleting the rest of the section. |
+| Key | Type | Default | Range | Effect |
+|---|---|---|---|---|
+| `listen` | boolean | `false` | | Act as a hub: accept partners on `port`. |
+| `port` | integer | `47290` | 1 to 65535 | TCP port to listen on, and the default port of `peer`. |
+| `bind` | string | `""` | | Local address to listen on. Empty means all IPv4 interfaces. An address that contains `:` selects IPv6. |
+| `peer` | string | `""` | | Hub to connect to: `host`, `host:port` or `[v6]:port`. A bad value disables the link. |
+| `key` | string | `""` | | Shared passphrase, identical on every meter. Surrounding spaces are trimmed. Required: without it the link stays off, and the log says "set [link] key". |
+| `name` | string | `""` | | Name announced to the other meters. Empty uses your in-game hunter name. |
+| `max_peers` | integer | `16` | 1 to 64 | Most direct connections (accepted or dialed) at once. Anyone with the key can join, so this bounds the load. |
+| `merge` | boolean | `true` | | `false` connects and shows the link status but never combines results. |
+| `enabled` | boolean | derived | | Only `false` has an effect: it switches the link off and keeps the rest of the section. |
 
 ## `[update]`
 
-Windows packaged build only (see [windows.md](windows.md)). Ignored on Linux and in source checkouts.
+Windows packaged build only. Linux and source checkouts never check for updates. See [windows.md](windows.md) for what
+users see and [internals/updater.md](internals/updater.md) for the design.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `enabled` | `true` | `false` disables the update check. |
-| `token` | `""` | Optional GitHub access token with read-only access to the repository. Not needed for a public repository; only for a private fork. |
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `enabled` | boolean | `true` | `false` turns the update check off. |
+| `token` | string | `""` | GitHub access token with read-only access, sent only to `api.github.com`. Needed only for a private fork. |
 
 ## `[icons]`
 
-| Key | Default | Meaning |
-|---|---|---|
-| `style` | `tint` | Weapon icon style: `tint` (game icons tinted to the bar colour), `original` (game icons as they are), `vector` (icons drawn by the meter; no ISO needed). |
-| `iso_path` | unset | Path to your own game ISO, used once to extract the weapon icons. By default the meter uses the most recent ISO in PPSSPP's recent-files list. A portable PPSSPP is not found automatically; set this key. Without an ISO the meter falls back to drawn icons. Nothing from the game is bundled. |
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `style` | string | `tint` | `tint`: game icons tinted to the bar colour. `original`: game icons as they are. `vector`: icons drawn by the meter, no ISO needed. |
+| `iso_path` | string | unset | Your own game ISO, used once to extract the weapon icons. `~` expands. |
 
-If no ISO is found, the meter writes one line to its log saying so (once per start) and draws the icons itself. Set
-`iso_path` to get the game icons.
-
-Use forward slashes in Windows paths, for example `iso_path = "C:/Games/mhfu.iso"`. You can also run
-`python3 -m mhfu_meter extract-icons --iso <path>`.
+Without `iso_path` the meter uses the first `Recent` entry (`FileName0`) of PPSSPP's `ppsspp.ini`, if it is an existing
+`.iso` file (a `.cso` gives none). A portable PPSSPP is not found automatically, so set the key. If no ISO is found, the
+meter logs one line saying so and draws the icons itself. Nothing from the game is bundled. Use forward slashes in
+Windows paths. To extract the icons by hand, run `python3 -m mhfu_meter extract-icons --iso <path>`; see
+[internals/iso-icons.md](internals/iso-icons.md).
 
 ## `[ui]`
 
-| Key | Default | Range / values | Meaning |
-|---|---|---|---|
-| `theme` | `skada` | `skada`, `card`, `current`, `glass`, `glassmin_a`, `glassmin_b`, `glassmin_c`, `hud`, `hunter`, `minimal` | Visual theme. An unknown name falls back to the default. |
-| `anchor` | `top-right` | `top-left`, `top-right`, `bottom-left`, `bottom-right` | Screen corner the panel sticks to. |
-| `margin_x` | `24` | 0 to 4000 | Distance from the left or right screen edge. |
-| `margin_y` | `64` | 0 to 4000 | Distance from the top or bottom screen edge. |
-| `width` | theme default | 200 to 1200 | Panel width in layout pixels (before the theme's zoom). Leave unset to use the theme's own width. |
-| `scale` | `1.0` | 0.5 to 4.0 | Size multiplier (multiplied with the theme's zoom). |
-| `opacity` | `0.85` | 0.1 to 1.0 | Panel background opacity. |
-| `monitor` | `""` | monitor name | Screen to show the panel on. Empty uses the screen showing PPSSPP, else the primary screen. |
-| `click_through` | `false` | true / false | Mouse clicks go through the panel to the game (the panel cannot be clicked). |
-| `numbers` | `full` | `full`, `short` | `1,234` or `1.2k`. Your choice in the menu is remembered and takes precedence. |
-| `rank_numbers` | `false` | true / false | Number the rows. The menu choice is remembered and takes precedence. |
-| `font` | `""` | font family | Preferred font family. Themes keep their own fallbacks. |
-| `drill_cols` | `short` | `full`, `short` | Attack drill-down columns: `full` shows Damage, %, Hits and Average; `short` shows Damage and % (the rest in the tooltip). |
-| `status_inline` | `false` | true / false | Show status buildup next to the ammo name instead of only in the tooltip. |
-| `show_total` | `false` | true / false | Show a Total row in the Damage view (otherwise the total is in the tooltip of the title). |
-| `food_style` | `a` | `list`, `a`, `b`, `c` | Layout of the Felyne Kitchen view: `list` shows every pair; `a`, `b`, `c` are compact layouts. |
+Themes are listed in [internals/themes.md](internals/themes.md).
 
-The panel position you set by dragging is stored in `position.json` (per monitor), not in `config.toml`. The view you
-last used, number format, and lock state are stored in `ui.json`.
+| Key | Type | Default | Range or values | Effect |
+|---|---|---|---|---|
+| `theme` | string | `skada` | `skada`, `card`, `current`, `glass`, `glassmin_a`, `glassmin_b`, `glassmin_c`, `hud`, `hunter`, `minimal` | Visual theme. An unknown name selects `skada`. |
+| `anchor` | string | `top-right` | `top-left`, `top-right`, `bottom-left`, `bottom-right` | Screen corner the panel sticks to. |
+| `margin_x` | integer | `24` | 0 to 4000 | Distance from the left or right screen edge. |
+| `margin_y` | integer | `64` | 0 to 4000 | Distance from the top or bottom screen edge. |
+| `width` | integer | the theme's width | 200 to 1200 | Panel width before scaling. A `width` that is present but invalid (wrong type) gives 320, not the theme's width. |
+| `scale` | number | `1.0` | 0.5 to 4.0 | Size multiplier, applied on top of the theme's own zoom. |
+| `opacity` | number | `0.85` | 0.1 to 1.0 | Panel background opacity. |
+| `monitor` | string | `""` | monitor name | Screen to show the panel on. Empty: the screen that shows PPSSPP where the host can tell (Windows, Hyprland), else the primary screen. A name that matches no screen selects the primary screen on the Qt host and the first monitor on the GTK host. |
+| `click_through` | boolean | `false` | | Mouse clicks pass through the panel to the game, so the panel cannot be clicked. |
+| `numbers` | string | `full` | `full`, `short` | `1,234` or `1.2k`. |
+| `rank_numbers` | boolean | `false` | | Number the rows. |
+| `font` | string | `""` | font family | Preferred font family. Themes keep their own fallbacks. |
+| `drill_cols` | string | `short` | `full`, `short` | Columns of the attack drill-down: `full` shows Damage, %, Hits and Average, `short` shows Damage and %. |
+| `status_inline` | boolean | `false` | | Show status buildup next to the ammo name instead of only in the tooltip. |
+| `show_total` | boolean | `false` | | Show a Total row in the Damage view. |
+| `food_style` | string | `a` | `list`, `a`, `b`, `c` | Layout of the Felyne Kitchen view. |
 
-## Command line
+Choices made in the panel menu are stored in `ui.json` and win over `config.toml`: the view and segment, `numbers`,
+`rank_numbers` and the lock state. The position you set by dragging is stored per monitor in `position.json`.
 
-| Option | Meaning |
+## Command line and environment
+
+Run the meter as `python3 -m mhfu_meter [--demo] [--host gtk|qt] [command]`, or `mhfu-meter.exe` on Windows. With no
+command, Windows runs `auto` and Linux runs `overlay`, chosen by the platform alone.
+
+| Command | Effect |
+|---|---|
+| `overlay` | The panel, always visible. |
+| `auto` | The panel with the show and hide rules from `[meter]`, plus the tray icon on the Qt host (only while `auto_show` is `true`). |
+| `text` | A plain-text view in the terminal. |
+| `history [n]`, `show <id>`, `compare <species>` | Read saved quests. |
+| `pin <id>`, `unpin <id>`, `note <id> <text>`, `delete <id>`, `prune` | Manage saved quests. |
+| `record <file>`, `replay <file>` | Record raw samples, or replay them. See [internals/recordings.md](internals/recordings.md). |
+| `extract-icons [--iso <path>]` | Extract the weapon icons. |
+| `link-test` (or `--link-test`) | Test the live link without playing. See [link.md](link.md). |
+| `selfcheck` | Compare the live meter with an independent decoder while you play. |
+
+| Option or variable | Effect |
 |---|---|
 | `--demo` | Use synthetic data instead of the game. |
-| `--host gtk\|qt` or `MHFU_HOST` | Overlay toolkit. Default: Qt on Windows, GTK on Linux. |
-| `link-test` | Test the live link without playing; see [link.md](link.md). |
+| `--host gtk\|qt`, `MHFU_HOST` | Choose the UI host. See [cross-platform.md](cross-platform.md). |
+| `MHFU_QT_PLATFORM` | Linux, Qt host: set Qt's `QT_QPA_PLATFORM` explicitly. |
+| `MHFU_TEXT=pango\|qt` | Force the text engine. |

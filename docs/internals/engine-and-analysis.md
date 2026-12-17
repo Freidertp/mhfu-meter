@@ -1,8 +1,10 @@
 # Engine, snapshots, analysis and quest storage
 
-Sources: `mhfu_meter/engine.py`, `tracker.py`, `analysis.py`, `store.py`, `history.py`. Memory layout and the damage
-attribution algorithm are in [memory-map.md](memory-map.md) and
-[damage-attribution.md](damage-attribution.md); this document covers what sits around them.
+The engine, the snapshot and log schemas, the analysis functions and the quest storage format, for contributors who
+consume snapshots or records. Sources: `mhfu_meter/engine.py`, `tracker.py`, `analysis.py`, `store.py`, `history.py`.
+Memory layout and the attribution algorithm are in [memory-map.md](memory-map.md) and
+[damage-attribution.md](damage-attribution.md). The UI that renders snapshots is in [ui.md](ui.md), the kitchen decoder
+in [kitchen.md](kitchen.md).
 
 ## Engine
 
@@ -21,34 +23,21 @@ attribution algorithm are in [memory-map.md](memory-map.md) and
 | `local_name()` | In-game name of the local hunter once seen (announced to the link partner). |
 | `link_info()` | The `snapshot()["link"]` dict. |
 
-### Quest lifecycle (`Tracker`)
+### Quest lifecycle
 
-* A quest starts when the active overlay becomes `game_task.ovl` and the hunter list is not empty. It ends when the
-  overlay changes, the emulator/game goes away, or the quest timer goes up by more than 3 s (a new quest without a
-  visible overlay change).
-* Elapsed time is `(timer_start - timer) / 30` (the quest timer counts down in 30 fps frames). The timer freezes at
-  the kill.
-* Outcome, checked in this order: `abandoned` (end byte 7); `fail` (3 carts, timer reached 0, or end byte 5);
-  `clear` (quest state byte was ever 2, or every large monster seen is dead); otherwise `ended`. `captured` is set
-  on a clear with a large monster still alive that was tranquilized.
-* Carts = faints of player hunters only (a Felyne comrade fainting is not a cart), plus a seed derived from the
-  reward/penalty values when the meter joined a quest after a cart.
-* A record is built only if the quest had hits, faints or a large monster.
-* Combat clock: the one definition of combat time is "first damaging hit on a large monster until all large
-  monsters are dead (or the quest ended / now)". DPS everywhere (`sources[].dps`, `totals`, records,
-  compact view, history, summary text) is damage over this clock (divisor `max(combat, 1.0)`). It is published as
-  `log.combat = [start, end]` in seconds since quest start. Monster and phase segments use their own window.
-* Partial quests: `Engine` sets `tracker.detect_join = True`. A quest is flagged `joined` when no non-quest sample
-  was seen since the meter started (or since the game went offline) and the first timer value is not within 5 s of
-  a whole multiple of 5 minutes (quest limits are 5-minute multiples), i.e. the start was missed. A quest cut by
-  `Engine.finish()` (the meter closing) is flagged `cut`; the emulator closing is a normal end. The record gets
-  `partial = "start" | "end" | "both"`. Partial records never count for best times or the session table.
+Start, end, outcome, carts, combat clock and partial quests are defined in
+[damage-attribution.md](damage-attribution.md#quest-lifecycle). Two facts matter here. `Engine` sets
+`tracker.detect_join = True`, so a quest first seen mid-run is flagged partial. `Engine.finish()` (the meter closing)
+closes a running quest as cut. A record is built only if the quest had hits, faints or a large monster. Records flagged
+`partial` do not count in the session table, in `analysis.species_runs` and `best_delta`, or in the best-clear marks of
+the quest log. The `snapshot()["compare"]` block is computed by `Tracker._compare` from the history summaries and does
+not exclude partial clears.
 
 ### Saving (`Engine._save_finished`)
 
 1. `Tracker.pop_finished()`; with a link, `_pick_records` chooses merged or local per quest (see the link doc).
-2. If a meal was eaten in the village (`kitchen` decode, armed until the "has eaten" flag clears) it is stored once in
-   the next saved record as `meal`.
+2. If a meal was eaten in the village (kitchen decode, armed until the "has eaten" flag clears) it is stored once in the
+   next saved record as `meal`.
 3. The record is appended to `session()` and `Store.save`d. A failed write is kept in `last_error`.
 4. After saving: `Store.prune(max_quests)` and the tracker's history (`Store.list(100)`) is refreshed. With a link,
    `_after_save` offers the record to the partner or asks for a complete one (see the link doc).
@@ -70,8 +59,8 @@ attribution algorithm are in [memory-map.md](memory-map.md) and
         "captured": False,
         "players": 2,
         "owned": None | bool,  # does this console simulate the first living large monster
-        "partial": None | "start" | "end" | "both",
-    },  # only once the quest has ended
+        "partial": None | "start" | "end" | "both",  # only once the quest has ended
+    },
     "monsters": [  # large first, then by slot; small ones only with include_small
         {
             "key": "090c7ae0#1",
@@ -138,11 +127,11 @@ attribution algorithm are in [memory-map.md](memory-map.md) and
 }
 ```
 
-Source ids: `h0`..`h3` are hunters by in-game index (including Felyne comrades), `poison`, `monster` (label
-"Monsters"), `remote` (label "Others": damage on a monster simulated by the other console that could not be
-attributed), `other` (label "Other"). Hunter labels: in-game name, else the `[names]` config (`you` for the local
-hunter, `p2`..`p4`), else "You" / "P<n>". `est` / `est_damage` mark inferred damage, shown with a `~` prefix.
-`compare` uses saved `clear` runs against the first target species.
+Source ids: `h0`..`h3` are hunters by in-game index (including Felyne comrades), `poison`, `monster` (label "Monsters"),
+`remote` (label "Others": damage on a monster simulated by the other console that could not be attributed), `other`
+(label "Other"). Hunter labels: in-game name, else the `[names]` config (`you` for the local hunter, `p2`..`p4`), else
+"You" / "P<n>". `est` / `est_damage` mark inferred damage, shown with a `~` prefix. `compare` uses saved `clear` runs
+against the first target species.
 
 `snapshot()["link"]` (from `Engine.link_info`):
 
@@ -150,18 +139,24 @@ hunter, `p2`..`p4`), else "You" / "P<n>". `est` / `est_damage` mark inferred dam
 |---|---|
 | `configured` | `[link]` has `listen` or `peer`. |
 | `state` | `"on"` or `"off"`. |
-| `peer` | Partner's announced name while connected. |
+| `peer` | Names of the connected partners while up (at most three, then "and N more"), else `None`. |
+| `peers` | List of those names. |
+| `count` | While up, the number of merged partners capped at 3 (at least 1); else 0. |
 | `merged` | The merged view is currently the one shown. |
-| `label` | `"Link: <peer>"`, `"Link: on"`, `"Link: off"` or `"Link: update needed"`. |
-| `update_needed` | The two meters have no link protocol in common. |
+| `label` | `"Link: <peer>"`, `"Link: on"`, `"Link: update needed"`, `"Link: full"` or `"Link: off"`. |
+| `update_needed` | The meters have no link protocol in common. |
+| `full` | The hub refused the connection because it has `max_peers` partners. |
 | `error` | Last connection error, or the config problem when no link is built. |
 | `rtt_ms`, `listening` | Only when a link exists. |
 
+`state` is `"on"` while a connection is up and `"off"` otherwise, including while a link waits for a partner. The wire
+side (`Link.status()`) is described in [live-link-protocol.md](live-link-protocol.md).
+
 ## Combat log (`log`)
 
-`snapshot()["log"]` (None outside a quest) and the saved record's `"log"` have the same shape, so every analysis
-works on live and saved quests. Times are seconds since quest start. Serialized hits are cached and never mutated
-after being handed out.
+`snapshot()["log"]` (`None` before the first quest) and the saved record's `"log"` have the same shape, so every
+analysis works on live and saved quests. Times are seconds since quest start. Serialized hits are cached and never
+mutated after being handed out.
 
 ```python
 "log": {"v": 1,
@@ -180,19 +175,19 @@ after being handed out.
 ```
 
 Hit fields: `pre` = damage dealt before the meter joined (seeded from the per-hunter tally, one aggregated hit per
-hunter), `syn` = relayed/synced hit with no per-hit detail, `est` = inferred, `dot` = poison damage over time
-credited to the hunter who poisoned the monster, `kov` = effective stun buildup, `st` = effective status buildup,
-`ms` = monster status flags at the hit (2 asleep, 8 paralyzed), `hpb` = monster HP before the hit.
-Hunter HP rules: a drop is a `hit` (monster from the hunter's latched attack node, else the only live large monster in
-the hunter's section, else None); a rise is a `heal`, merged with the previous heal of that hunter if under 1.5 s old;
-nothing is logged while fainted, and the respawn refill is not a heal. `drawn_s` integrates time with the weapon drawn
-inside the combat window.
+hunter), `syn` = relayed/synced hit with no per-hit detail, `est` = inferred, `dot` = poison damage over time credited
+to the hunter who poisoned the monster, `kov` = effective stun buildup, `st` = effective status buildup, `ms` = monster
+status flags at the hit (2 asleep, 8 paralyzed), `hpb` = monster HP before the hit. Hunter HP rules: a drop is a `hit`
+(monster from the hunter's latched attack node, else the only live large monster in the hunter's section, else None); a
+rise is a `heal`, merged with the previous heal of that hunter if under 1.5 s old; nothing is logged while fainted, and
+the respawn refill is not a heal. `drawn_s` integrates time with the weapon drawn inside the combat window.
 
 ## Analysis (`analysis.py`)
 
-Pure and stdlib-only; no I/O; never raises on odd data (a bad value yields an empty table). Input is the `log` plus a
-`labels` dict `{src_id: {label, local, kind, weapon, name}}` built by `labels_of(obj)` from a snapshot or record
-(`log_of` converts old records that have no `log`).
+Pure: no I/O, and it imports only small data modules of the package (`ammo`, `attacks`, `kitchen` for `meal_line`,
+`weapons`). It does not raise on odd data (a bad value yields an empty table). Input is the `log` plus a `labels` dict
+`{src_id: {label, local, kind, weapon, name}}` built by `labels_of(obj)` from a snapshot or record (`log_of` converts
+old records that have no `log`).
 
 | Function | Result |
 |---|---|
@@ -220,21 +215,21 @@ Pure and stdlib-only; no I/O; never raises on odd data (a bad value yields an em
 <data_dir>/quest-meta.json       {"<id>": {"pinned": true, "note": "..."}}
 ```
 
-* **Ids** are `YYYYMMDD-HHMMSS` of the quest start (local time) and must match `[A-Za-z0-9_.-]+`. `save()` appends
-  `-2`, `-3`, ... on a collision unless `replace=True`.
-* **Atomic writes**: temp file in the same directory, `fsync`, `os.replace`. Corrupt or malformed files are skipped
-  by `list()`; a failed write leaves no temp file behind.
-* **`list(limit)`** returns summaries newest first (0 = all) with `pinned` and `note` merged in. Summaries are cached
-  per file by `(mtime_ns, size)` because records carry the whole log. Summary keys: `id, started, duration_s,
-  outcome, captured, carts, targets, target_species, players, total_damage, partial, span`.
-* **Pin / note**: stored only in `quest-meta.json`; an entry is dropped when it has neither. Notes are whitespace-
+- **Ids** are `YYYYMMDD-HHMMSS` of the quest start (local time) and must match `[A-Za-z0-9_.-]+`. `save()` appends `-2`,
+  `-3`, ... on a collision unless `replace=True`.
+- **Atomic writes**: temp file in the same directory, `fsync`, `os.replace`. Corrupt or malformed files are skipped by
+  `list()`; a failed write leaves no temp file behind.
+- **`list(limit)`** returns summaries newest first (0 = all) with `pinned` and `note` merged in. Summaries are cached
+  per file by `(mtime_ns, size)` because records carry the whole log. Summary keys:
+  `id, started, duration_s, outcome, captured, carts, targets, target_species, players, total_damage, partial, span`.
+- **Pin / note**: stored only in `quest-meta.json`; an entry is dropped when it has neither. Notes are whitespace-
   normalised and cut to 60 characters.
-* **Delete** moves the file to `trash/` (never unlinks a quest), stamps the trash file's mtime, drops its metadata,
-  then trims `trash/` to the 20 newest files. `delete_all(keep_pinned=True)` moves everything except pinned quests.
-* **Prune** (`[meter] max_quests`, default 200, 0 = unlimited): when the quest count exceeds the limit, the oldest
-  unpinned quests beyond the newest `max_quests` unpinned ones go to `trash/`. Pinned quests are never pruned. It
-  runs after every save and via `prune`.
-* A record file is JSON with these keys (all produced by `Tracker.build_record`):
+- **Delete** moves the file to `trash/` (never unlinks a quest), stamps the trash file's mtime, drops its metadata, then
+  trims `trash/` to the 20 newest files. `delete_all(keep_pinned=True)` moves everything except pinned quests.
+- **Prune** (`[meter] max_quests`, default 200, 0 = unlimited): when the quest count exceeds the limit, the oldest
+  unpinned quests beyond the newest `max_quests` unpinned ones go to `trash/`. Pinned quests are never pruned. It runs
+  after every save and via `prune`.
+- A record file is JSON with these keys (all produced by `Tracker.build_record`):
 
 | Key | Content |
 |---|---|
@@ -249,15 +244,16 @@ Pure and stdlib-only; no I/O; never raises on odd data (a bad value yields an em
 | `link` | Added by the Engine when a link was configured: see below. |
 | `supersedes` | Ids of partial records replaced by this adopted record. |
 
-* `link` is `{merged: true, exact, peer, est_damage, hp_lost, peer_frames, acq_sync, offset_s}` for a merged
-  record, `{merged: false, peer, reason}` when the merge was not used, and `{from_peer: true, peer, ...}` on a record
-  adopted from the partner.
-* Old files lack `name`, `local`, `weapon`, `span`; readers use `.get`.
+- `link` is `{merged: true, exact, peer, peers, est_damage, hp_lost, peer_frames, acq_sync, offset_s}` for a merged
+  record, `{merged: false, peer, peers, reason}` when the merge was not used, and `{from_peer: true, peer, ...}` on a
+  record adopted from the partner.
+- Old files lack `name`, `local`, `weapon`, `span`; readers use `.get`.
 
 ### `history.py`
 
-`clamp_off`, `page_label` (`"9-16 of 37"`), and `session_line(table)` (quest count, local damage, local dps, carts of
-the session row; with no local row the top damage dealer is used). `ROWS = 2` rows move per mouse-wheel notch.
+`clamp_off`, `page_label` (`"9-16 of 37"`), `best_clear_ids`, `history_word` and `session_line(table)` (quest count,
+local damage, local dps, carts of the session row; with no local row the top damage dealer is used). `ROWS = 2` rows
+move per mouse-wheel notch.
 
 ## Command line management
 
