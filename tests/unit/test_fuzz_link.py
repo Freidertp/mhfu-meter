@@ -5,6 +5,7 @@ import json
 import socket
 import struct
 import tempfile
+import threading
 import unittest
 import zlib
 
@@ -24,7 +25,6 @@ from mhfu_meter.ramrec import Frame, FrameEncoder, open_recording
 from mhfu_meter.ramsynth import synthesize
 from tests.support.fuzz_strategies import deep, json_values
 
-LIMIT_SOCK_BYTES = 100000
 HEX = "0123456789abcdef"
 
 
@@ -522,6 +522,12 @@ def message_for(draw_slot):
 reader_messages = st.lists(message_for(st.integers(0, 3)), max_size=10)
 
 
+def feed(sock, data):
+    with contextlib.suppress(OSError):
+        sock.sendall(data)
+        sock.shutdown(socket.SHUT_WR)
+
+
 def run_reader(msgs, proto, tail=b""):
     reasons = []
     lnk = L.Link(LinkConfig(listen=True, port=0, key="k", enabled=True), log=reasons.append)
@@ -530,10 +536,10 @@ def run_reader(msgs, proto, tail=b""):
         conn = L.Conn(lnk, a, b"A", {"name": "x", "mid": "a" * 16, "proto": proto}, ("127.0.0.1", 1))
         lnk._add_conn(conn)
         data = b"".join(L.pack_msg(t, body) for t, body in msgs) + tail
-        assert len(data) < LIMIT_SOCK_BYTES
-        b.sendall(data)
-        b.shutdown(socket.SHUT_WR)
+        writer = threading.Thread(target=feed, args=(b, data), daemon=True)
+        writer.start()
         conn._reader()
+        writer.join(5)
         assert conn.closed.is_set()
     finally:
         a.close()
