@@ -41,6 +41,10 @@ slow tests under coverage; it runs weekly, on demand and as part of every releas
 [internals/testing.md](internals/testing.md#continuous-integration). The `CodeQL` and `Scorecard` workflows scan the
 repository separately and do not affect releases.
 
+The lint job installs `.github/requirements-lint.txt` (ruff, mypy, zizmor and their dependencies, with hashes) using
+`--require-hashes`. To update it, edit `.github/requirements-lint.in` and run the `uv pip compile` command shown at the
+top of the `.txt` file.
+
 ## What the release workflow does
 
 `windows-build.yml` has three jobs. `build` runs on `windows-latest` (Python 3.13, 90 minute limit, read-only
