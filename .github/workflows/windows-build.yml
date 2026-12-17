@@ -187,9 +187,9 @@ jobs:
           $py = (Get-Command python).Source
           python -m venv "$env:RUNNER_TEMP\sbom"
           & "$env:RUNNER_TEMP\sbom\Scripts\python.exe" -m pip install --quiet cyclonedx-bom==9.0.2
-          & "$env:RUNNER_TEMP\sbom\Scripts\cyclonedx-py.exe" environment --pyproject pyproject.toml --of JSON --output-reproducible -o mhfu-meter-windows.cdx.json $py
+          & "$env:RUNNER_TEMP\sbom\Scripts\cyclonedx-py.exe" environment --pyproject pyproject.toml --of JSON -o mhfu-meter-windows.cdx.json $py
           if (-not (Test-Path mhfu-meter-windows.cdx.json)) { Write-Error "SBOM not written"; exit 1 }
-          python -c "import json; d = json.load(open('mhfu-meter-windows.cdx.json', encoding='utf-8')); print(len(d.get('components', [])), 'components')"
+          python -c "import json, sys; d = json.load(open('mhfu-meter-windows.cdx.json', encoding='utf-8')); print(len(d.get('components', [])), 'components'); sys.exit(0 if d.get('serialNumber') and d.get('specVersion') and d.get('bomFormat') == 'CycloneDX' else 'SBOM lacks serialNumber, specVersion or bomFormat')"
 
       - name: Write the release notes
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

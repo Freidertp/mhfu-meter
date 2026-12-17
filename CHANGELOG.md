@@ -6,9 +6,10 @@ Release numbers are plain integers (v11, v12, ...), one per build of the Windows
 updater compares them as numbers. Builds up to v10 were published before this repository went public, so it continues
 at v11. `pyproject.toml` carries the same number as its static version.
 
-## [22]
+## [23]
 
-Release 21 was not published (its build number went to a test run of the release workflow).
+Releases 21 and 22 were not published: 21 went to a test run of the release workflow, and 22 stopped at the SBOM
+attestation (the SBOM had no serial number). This release ships their changes.
 
 ### Security
 
@@ -201,7 +202,7 @@ Maintenance release: code quality, tests and documentation. The meter behaves ex
 - RAM recording and replay (`record`, `replay`) and `selfcheck` against an independent oracle.
 - Bundled font "Archivo Meter Condensed" (SIL OFL 1.1).
 
-[22]: https://github.com/Freidertp/mhfu-meter/releases/tag/v22
+[23]: https://github.com/Freidertp/mhfu-meter/releases/tag/v23
 [20]: https://github.com/Freidertp/mhfu-meter/releases/tag/v20
 [19]: https://github.com/Freidertp/mhfu-meter/releases/tag/v19
 [18]: https://github.com/Freidertp/mhfu-meter/releases/tag/v18
